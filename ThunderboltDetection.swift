@@ -5,7 +5,7 @@ import Foundation
 func NumThunderboltConnectedDevices() -> Int{
 
     //get only devices connected via Thunderbolt
-    let thunderboltDevices = IOServiceMatching("IOThunderboltRemoteNode")
+    let thunderboltDevices = IOServiceMatching("IOThunderboltXDomainLink")
     
     //initalize iterator
     var iterator: io_iterator_t = 0
