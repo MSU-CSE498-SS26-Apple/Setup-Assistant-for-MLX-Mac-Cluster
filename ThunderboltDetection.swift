@@ -31,6 +31,13 @@ func NumThunderboltConnectedDevices() -> Int{
         if service == 0 {
             break
         }
+        
+        // Get Device Name property from IOThunderboltXDomainLink
+        let cfDeviceName = IORegistryEntryCreateCFProperty(service, "Device Name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        
+        // Cast cf data type to String
+        let name = (cfDeviceName as? String) ?? "(no name)"
+        print("USB device detected:", name)
 
         numConnected += 1
         IOObjectRelease(service) //Release memory
