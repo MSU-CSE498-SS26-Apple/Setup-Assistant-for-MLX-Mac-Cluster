@@ -24,16 +24,31 @@ func usbDeviceAddedCallback(
             break
         }
 
-        // Get node property
-        let cf = IORegistryEntryCreateCFProperty(
+        // Get node properties
+        let cfDeviceName = IORegistryEntryCreateCFProperty(
             service,
-            kUSBProductString as CFString,
+            "Device Name" as CFString,
             kCFAllocatorDefault,
             0
         )?.takeRetainedValue()
         
-        let name = (cf as? String) ?? "(no name)"
-        print("USB device detected:", name)
+        let cfVendorName = IORegistryEntryCreateCFProperty(
+            service,
+            "Vendor Name" as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue()
+        
+        if cfDeviceName == nil && cfVendorName == nil{
+            print("USB device detected: still being loaded at notification")
+            return
+        }
+        
+        let deviceName = (cfDeviceName as? String) ?? "(no name)"
+        let vendorName = (cfVendorName as? String) ?? "(no vendor)"
+        
+        
+        print("USB device detected:", deviceName, vendorName)
     }
 }
 
@@ -53,7 +68,7 @@ let runLoopSource = IONotificationPortGetRunLoopSource(notifyPort).takeUnretaine
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .defaultMode)
 
 //get only devices connected via Thunderbolt
-let matching = IOServiceMatching("IOUSBHostDevice") // TODO: test this and IOThunderboltXDomainLink in the lab
+let matching = IOServiceMatching("IOThunderboltXDomainLink")
 
 //initalize iterator
 var iterator: io_iterator_t = 0
