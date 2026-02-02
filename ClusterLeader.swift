@@ -12,6 +12,9 @@ final class ClusterLeader {
     // TCP server listening for connections.
     private let listener: NWListener
     
+    // Store connected peers
+    private var connectedPeers: [[String: Any]] = []
+    
     // Invalid port error.
     enum ClusterLeaderError: Error {
         case invalidPort(UInt16)
@@ -22,7 +25,7 @@ final class ClusterLeader {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
             throw ClusterLeaderError.invalidPort(port)
         }
-
+        
         self.listener = try NWListener(
             using: .tcp,
             on: endpointPort
@@ -58,17 +61,18 @@ final class ClusterLeader {
                 switch type {
                 case "hello":
                     
-                    //Extract info.
-                    let hostname = json["hostname"] as? String ?? "unknown"
-                    let nodeID = json["node_id"] as? String ?? "unknown"
+                    // Store peer info
+                    self.connectedPeers.append(json)
+                    
+                    // Print device info
+                    self.printDeviceInfo(json)
 
-                    print("HELLO from \(hostname) [\(nodeID)]")
-
-                    //Send acknowledgement back.
+                    //Send acknowledgement back
                     sendJSON([
-                        "type": "ack"
+                        "type": "ack",
+                        "cluster_size": self.connectedPeers.count
                     ], over: connection)
-
+                    
                 default:
                     print("Unknown message:", json)
                 }
@@ -78,4 +82,51 @@ final class ClusterLeader {
         //Start listener.
         listener.start(queue: .main)
     }
+
+// Print device information
+private func printDeviceInfo(_ json: [String: Any]) {
+    print("\n Device Connected:")
+    print("  Node ID: \(json["node_id"] ?? "unknown")")
+    print("  Hostname: \(json["hostname"] ?? "unknown")")
+    
+    if let deviceName = json["device_name"] as? String {
+        print("  Device Name: \(deviceName)")
+    }
+    
+    if let deviceModel = json["device_model"] as? String {
+        print("  Device Model: \(deviceModel)")
+    }
+    
+    if let systemName = json["system_name"] as? String {
+        print("  System Name: \(systemName)")
+    }
+    
+    if let systemVersion = json["system_version"] as? String {
+        print("  System Version: \(systemVersion)")
+    }
+    
+    if let osVersion = json["os_version"] as? String {
+        print("  OS Version: \(osVersion)")
+    }
+    
+    if let memory = json["physical_memory"] as? UInt64 {
+        let memoryGB = Double(memory) / 1_073_741_824.0
+        print("  Physical Memory: \(String(format: "%.2f", memoryGB)) GB")
+    }
+    
+    if let ipAddresses = json["ip_addresses"] as? [String], !ipAddresses.isEmpty {
+        print("  IP Addresses: \(ipAddresses.joined(separator: ", "))")
+    }
+    
+    print("\n Total devices in cluster: \(connectedPeers.count)\n")
 }
+
+// Get current cluster status
+func getClusterStatus() -> [String: Any] {
+    return [
+        "total_peers": connectedPeers.count,
+        "peers": connectedPeers
+    ]
+}
+}
+
