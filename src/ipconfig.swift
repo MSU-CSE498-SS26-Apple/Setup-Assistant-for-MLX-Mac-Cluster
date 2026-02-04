@@ -7,7 +7,7 @@ struct Host {
     var ports: [Port]
 }
 
-struct NodeNode: Hashable {
+struct NodePair: Hashable {
     let src: Int
     let dst: Int
 }
@@ -18,13 +18,13 @@ struct NodePort: Hashable {
 }
 
 struct IPConfigurator {
-    var ips: [NodeNode: [(String, String)]] = [:]
+    var ips: [NodePair: [(String, String)]] = [:]
     var hosts: [String]
     var tb_hosts: [Host]
 
     init(hosts: [String], tb_hosts: [Host], uuid_reverse_index: [String: (Int, Int)]) {
         var assigned: Set<NodePort> = []
-        var ips: [NodeNode: [(String, String)]] = [:]
+        var ips: [NodePair: [(String, String)]] = [:]
         var ip0: Int = 09
         var ip1: Int = 0
 
@@ -47,8 +47,8 @@ struct IPConfigurator {
                 let iface_src: String = p.iface
                 let iface_dst: String = tb_hosts[dst_node].ports[dst_port].iface
 
-                ips[NodeNode(src: src_node, dst: dst_node), default: []].append((iface_src, ip_src))
-                ips[NodeNode(src: dst_node, dst: src_node), default: []].append((iface_dst, ip_dst))
+                ips[NodePair(src: src_node, dst: dst_node), default: []].append((iface_src, ip_src))
+                ips[NodePair(src: dst_node, dst: src_node), default: []].append((iface_dst, ip_dst))
 
 
                 assigned.insert(NodePort(node: src_node, port: src_port))
@@ -70,6 +70,7 @@ struct IPConfigurator {
         self.tb_hosts = tb_hosts
     }
 }
+
 
 
 // Demo
