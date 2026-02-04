@@ -92,6 +92,6 @@ struct IPConfigurator {
 // let ipconf: IPConfigurator = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
 
 // So "output would be"
-// var ips: [NodeNode: [(String, String)]] = [:]
+// var ips: [NodePair: [(String, String)]] = [:]
 // var hosts: [String]
 // var tb_hosts: [Host]
