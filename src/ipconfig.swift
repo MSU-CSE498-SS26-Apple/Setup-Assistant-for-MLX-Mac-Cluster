@@ -1,10 +1,25 @@
+import Foundation
+
 struct Port {
     var iface: String
     var uuid: String
     var connected_to: String?
 }
 struct Host {
+    var rank: Int
+    var ssh_hostname: String
     var ports: [Port]
+}
+
+struct ThunderboltPort {
+    var iface: String
+    var uuid: String
+    var connected_to: String?
+}
+
+struct ThunderboltHost {
+    var name: String
+    var ports: [ThunderboltPort]
 }
 
 struct NodePair: Hashable {
@@ -19,13 +34,13 @@ struct NodePort: Hashable {
 
 struct IPConfigurator {
     var ips: [NodePair: [(String, String)]] = [:]
-    var hosts: [String]
-    var tb_hosts: [Host]
+    var hosts: [Host]
+    var tb_hosts: [ThunderboltHost]
 
-    init(hosts: [String], tb_hosts: [Host], uuid_reverse_index: [String: (Int, Int)]) {
+    init(hosts: [Host], tb_hosts: [ThunderboltHost], uuid_reverse_index: [String: (Int, Int)]) {
         var assigned: Set<NodePort> = []
         var ips: [NodePair: [(String, String)]] = [:]
-        var ip0: Int = 09
+        var ip0: Int = 0
         var ip1: Int = 0
 
         for (src_node, h) in tb_hosts.enumerated() {
@@ -50,7 +65,6 @@ struct IPConfigurator {
                 ips[NodePair(src: src_node, dst: dst_node), default: []].append((iface_src, ip_src))
                 ips[NodePair(src: dst_node, dst: src_node), default: []].append((iface_dst, ip_dst))
 
-
                 assigned.insert(NodePort(node: src_node, port: src_port))
                 assigned.insert(NodePort(node: dst_node, port: dst_port))
 
@@ -71,27 +85,82 @@ struct IPConfigurator {
     }
 }
 
+struct HostfileEntry: Codable {
+    let ssh: String
+    let ips: [String]
+    let rdma: [String]
+}
+
+func configure_ring(hosts: [Host], ips: IPConfigurator, ring: ([Int], Int)) {
+    let (ring_list, count) = ring
+    var hostfile: [HostfileEntry] = []
+
+    for (idx, node) in ring_list.enumerated() {
+        let h = hosts[node]
+        
+        let peer = ring_list[(idx - 1 + ring_list.count) % ring_list.count]
+
+        let ipList: [String] =
+            (ips.ips[NodePair(src: node, dst: peer)] ?? [])
+                .prefix(count)
+                .map { $0.1 }
+
+        hostfile.append(
+            HostfileEntry(
+                ssh: h.ssh_hostname,
+                ips: ipList,
+                rdma: []
+            )
+        )
+    }
+
+    // Major change, setup doesnt happen here.
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+    do {
+        let data = try encoder.encode(hostfile)
+        if let json = String(data: data, encoding: .utf8) {
+            print(json)
+        } else {
+            print("Failed to convert JSON data to UTF-8 string")
+        }
+    } catch {
+        print("JSON encoding failed:", error)
+    }
+}
+
+// // Demo
+
+// // Input constance and marco
+
+// let p0_th: ThunderboltPort = ThunderboltPort(iface: "eth0", uuid: "p0", connected_to: "p1")
+// let p1_th: ThunderboltPort = ThunderboltPort(iface: "eth1", uuid: "p1", connected_to: "p0")
 
 
-// Demo
-
-// Input constance and marco
 
 // let p0: Port = Port(iface: "eth0", uuid: "p0", connected_to: "p1")
 // let p1: Port = Port(iface: "eth1", uuid: "p1", connected_to: "p0")
 
-// let tb_hosts: [Host] = [Host(ports: [p0]), Host(ports: [p1])]
+
+// let tb_hosts: [ThunderboltHost] = [ThunderboltHost(name: "hi", ports: [p0_th]), ThunderboltHost(name: "bye",ports: [p1_th])]
 
 // let uuid_reverse_index: [String: (Int, Int)] = ["p0": (0, 0), "p1": (1, 0)]
 
-// let hosts: [String] = ["host0", "host1"]
+// let hosts: [Host] = [
+//     Host(rank: 0, ssh_hostname: "host0", ports: [p0]),
+//     Host(rank: 1, ssh_hostname: "host1", ports: [p1])
+// ]
 
-
-// Setup
+// // Setup
 
 // let ipconf: IPConfigurator = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
 
-// So "output would be"
-// var ips: [NodePair: [(String, String)]] = [:]
-// var hosts: [String]
-// var tb_hosts: [Host]
+// // So "output would be"
+// // var ips: [NodePair: [(String, String)]] = [:]
+// // var hosts: [String]
+// // var tb_hosts: [Host]
+
+
+// configure_ring(hosts: hosts, ips: ipconf, ring: (([0, 1], 2)))
