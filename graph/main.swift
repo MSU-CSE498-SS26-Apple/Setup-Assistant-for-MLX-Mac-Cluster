@@ -36,7 +36,7 @@ func makeFakeHostInfos() -> [HostInfo] {
     return [
         HostInfo(hostUUID: "HOST-0", name: "mac-0", ip: "10.0.0.10", wifiConnected: true,  wifiSSID: "TestWiFi", wifiMAC: "aa:bb:cc:00:00:00"),
         HostInfo(hostUUID: "HOST-1", name: "mac-1", ip: "10.0.0.11", wifiConnected: true,  wifiSSID: "TestWiFi", wifiMAC: "aa:bb:cc:11:11:11"),
-        HostInfo(hostUUID: "HOST-2", name: "mac-2", ip: "10.0.0.12", wifiConnected: false, wifiSSID: nil,      wifiMAC: "aa:bb:cc:22:22:22")
+        HostInfo(hostUUID: "HOST-2", name: "mac-2", ip: "10.0.0.12", wifiConnected: false, wifiSSID: nil, wifiMAC: "aa:bb:cc:22:22:22")
     ]
 }
 
@@ -44,30 +44,49 @@ func makeFakeHostInfos() -> [HostInfo] {
 let tbHosts = makeFakeTBHosts()
 let nodes = makeFakeHostInfos()
 
-let uuidIndex = buildReverseIndex(tbHosts: tbHosts)
-let matrix = makeConnectivityMatrix(tbHosts: tbHosts, uuidReverseIndex: uuidIndex)
-let edges = edgesFromMatrix(matrix)
-
-print("CONNECTIVITY MATRIX")
-for row in matrix {
-    print(row)
-}
-
 do {
-    let ipAssignments = try computeIPAssignments(tbHosts: tbHosts, uuidReverseIndex: uuidIndex)
+    let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
 
-    let graph = GraphModel(
-        nodes: nodes,
-        matrix: matrix,
-        edges: edges,
-        ipAssignments: ipAssignments
-    )
+    print("CONNECTIVITY MATRIX")
+    for row in graph.matrix { print(row) }
 
-    printConnectivitySummary(nodes: nodes, edges: edges)
+    printConnectivitySummary(nodes: graph.nodes, edges: graph.edges)
 
-    print("\n Graph JSON")
-    print(exportGraphJSON(graph))
+    print("\nGraph JSON\n")
+    print(try GraphExport.toJSON(graph))
+
+    // Optional: UI-friendly dict
+    // print(GraphExport.toDict(graph))
 } catch {
-    print("IP assignment failed: \(error)")
+    print("Graph build failed: \(error)")
 }
+
+
+// old stuff lol
+//let uuidIndex = buildReverseIndex(tbHosts: tbHosts)
+//let matrix = makeConnectivityMatrix(tbHosts: tbHosts, uuidReverseIndex: uuidIndex)
+//let edges = edgesFromMatrix(matrix)
+//
+//print("CONNECTIVITY MATRIX")
+//for row in matrix {
+//    print(row)
+//}
+//
+//do {
+//    let ipAssignments = try computeIPAssignments(tbHosts: tbHosts, uuidReverseIndex: uuidIndex)
+//
+//    let graph = GraphModel(
+//        nodes: nodes,
+//        matrix: matrix,
+//        edges: edges,
+//        ipAssignments: ipAssignments
+//    )
+//
+//    printConnectivitySummary(nodes: nodes, edges: edges)
+//
+//    print("\n Graph JSON")
+//    print(exportGraphJSON(graph))
+//} catch {
+//    print("IP assignment failed: \(error)")
+//}
 
