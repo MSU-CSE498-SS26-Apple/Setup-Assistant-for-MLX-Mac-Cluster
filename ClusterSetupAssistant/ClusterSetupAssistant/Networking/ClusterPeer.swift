@@ -37,7 +37,8 @@ final class ClusterPeer {
         var info: [String: Any] = [
             "type": "hello",
             "node_id": self.nodeID,
-            "hostname": self.hostname
+            "hostname": self.hostname,
+            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory)
         ]
         
         // OS version and physical memory.

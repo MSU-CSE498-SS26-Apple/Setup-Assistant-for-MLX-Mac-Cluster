@@ -161,13 +161,15 @@ final class ClusterLeader {
     private func registerSelf() {
         let processInfo = ProcessInfo.processInfo
 
+
         let selfInfo: [String: Any] = [
             "node_id": UUID().uuidString,
             "hostname": Host.current().localizedName ?? "Leader",
             "os_version": processInfo.operatingSystemVersionString,
             "physical_memory": processInfo.physicalMemory,
             "ip_addresses": [],
-            "role": "leader"
+            "role": "leader",
+
         ]
 
         connectedPeers.append((connection: nil, info: selfInfo))
