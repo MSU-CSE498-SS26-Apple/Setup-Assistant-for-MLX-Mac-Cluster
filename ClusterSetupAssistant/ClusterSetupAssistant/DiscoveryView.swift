@@ -99,7 +99,6 @@ struct DiscoveryView: View {
     }
 
     func startLeader() {
-        deviceListener.start()
 
         do {
             let newLeader = try ClusterLeader()

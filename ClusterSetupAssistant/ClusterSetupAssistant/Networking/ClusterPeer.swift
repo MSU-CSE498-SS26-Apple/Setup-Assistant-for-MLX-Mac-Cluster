@@ -20,6 +20,7 @@ final class ClusterPeer {
         
         let params = NWParameters.tcp
         params.requiredInterfaceType = .wiredEthernet
+        params.includePeerToPeer = true
 
         self.connection = NWConnection(to: endpoint, using: params)
 

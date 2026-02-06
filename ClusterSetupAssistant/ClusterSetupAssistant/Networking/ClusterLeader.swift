@@ -28,10 +28,17 @@ final class ClusterLeader {
         
         let params = NWParameters.tcp
         params.requiredInterfaceType = .wiredEthernet
+        params.includePeerToPeer = true
 
         self.listener = try NWListener(
             using: params,
             on: endpointPort
+        )
+        
+        self.listener.service = NWListener.Service(
+            name: Host.current().localizedName ?? "ClusterLeader",
+            type: serviceType,
+            domain: nil
         )
 
     }

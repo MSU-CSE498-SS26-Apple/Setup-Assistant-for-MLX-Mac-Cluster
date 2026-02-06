@@ -27,7 +27,13 @@ final class DeviceBrowser : ObservableObject{
 
     
     init() {
-        self.browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil),using: .tcp)
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wiredEthernet
+        params.includePeerToPeer = true
+        self.browser = NWBrowser(
+            for: .bonjour(type: serviceType, domain: nil),
+            using: params
+        )
         // Check if the object has been created successfully
         self.browser?.stateUpdateHandler = { newState in
             switch newState {
