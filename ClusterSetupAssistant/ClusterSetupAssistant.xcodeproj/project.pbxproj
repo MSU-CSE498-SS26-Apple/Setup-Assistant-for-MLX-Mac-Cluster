@@ -7,15 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		1692916B2F347A5B0007E74C /* config.py in Resources */ = {isa = PBXBuildFile; fileRef = 169291662F347A5B0007E74C /* config.py */; };
-		1692916C2F347A5B0007E74C /* setup_host.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291692F347A5B0007E74C /* setup_host.swift */; };
 		1692916D2F347A5B0007E74C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291632F347A5B0007E74C /* Models.swift */; };
 		1692916E2F347A5B0007E74C /* ReverseIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291642F347A5B0007E74C /* ReverseIndex.swift */; };
 		169291702F347A5B0007E74C /* Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291602F347A5B0007E74C /* Export.swift */; };
 		169291712F347A5B0007E74C /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1692915F2F347A5B0007E74C /* Connectivity.swift */; };
 		169291732F347A5B0007E74C /* IPConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291612F347A5B0007E74C /* IPConfig.swift */; };
-		169291752F347CCC0007E74C /* ipconfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291682F347A5B0007E74C /* ipconfig.swift */; };
-		169291772F34800B0007E74C /* AdapterConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291762F3480010007E74C /* AdapterConfig.swift */; };
 		169291792F348CC90007E74C /* FinalGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291782F348CC30007E74C /* FinalGraph.swift */; };
 		1692917B2F349B260007E74C /* GraphTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1692917A2F349B1F0007E74C /* GraphTest.swift */; };
 /* End PBXBuildFile section */
@@ -270,7 +266,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1692916B2F347A5B0007E74C /* config.py in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -295,13 +290,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				169291752F347CCC0007E74C /* ipconfig.swift in Sources */,
-				1692916C2F347A5B0007E74C /* setup_host.swift in Sources */,
 				169291792F348CC90007E74C /* FinalGraph.swift in Sources */,
 				1692916D2F347A5B0007E74C /* Models.swift in Sources */,
 				1692916E2F347A5B0007E74C /* ReverseIndex.swift in Sources */,
 				169291702F347A5B0007E74C /* Export.swift in Sources */,
-				169291772F34800B0007E74C /* AdapterConfig.swift in Sources */,
 				169291712F347A5B0007E74C /* Connectivity.swift in Sources */,
 				169291732F347A5B0007E74C /* IPConfig.swift in Sources */,
 				1692917B2F349B260007E74C /* GraphTest.swift in Sources */,
