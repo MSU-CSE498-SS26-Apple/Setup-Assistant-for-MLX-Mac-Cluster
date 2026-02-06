@@ -40,10 +40,6 @@
 		169291622F347A5B0007E74C /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		169291632F347A5B0007E74C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		169291642F347A5B0007E74C /* ReverseIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReverseIndex.swift; sourceTree = "<group>"; };
-		169291662F347A5B0007E74C /* config.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = config.py; sourceTree = "<group>"; };
-		169291672F347A5B0007E74C /* configure_ring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = configure_ring.swift; sourceTree = "<group>"; };
-		169291682F347A5B0007E74C /* ipconfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ipconfig.swift; sourceTree = "<group>"; };
-		169291692F347A5B0007E74C /* setup_host.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = setup_host.swift; sourceTree = "<group>"; };
 		169291762F3480010007E74C /* AdapterConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdapterConfig.swift; sourceTree = "<group>"; };
 		169291782F348CC30007E74C /* FinalGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinalGraph.swift; sourceTree = "<group>"; };
 		1692917A2F349B1F0007E74C /* GraphTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphTest.swift; sourceTree = "<group>"; };
@@ -52,9 +48,22 @@
 		A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B175266E2F367E4B00D10C80 /* Exceptions for "ClusterSetupAssistant" folder in "ClusterSetupAssistant" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ClusterState.swift,
+			);
+			target = A9CECB0C2F2BE1F8001B1274 /* ClusterSetupAssistant */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B175266E2F367E4B00D10C80 /* Exceptions for "ClusterSetupAssistant" folder in "ClusterSetupAssistant" target */,
+			);
 			path = ClusterSetupAssistant;
 			sourceTree = "<group>";
 		};
@@ -115,10 +124,6 @@
 		1692916A2F347A5B0007E74C /* src */ = {
 			isa = PBXGroup;
 			children = (
-				169291662F347A5B0007E74C /* config.py */,
-				169291672F347A5B0007E74C /* configure_ring.swift */,
-				169291682F347A5B0007E74C /* ipconfig.swift */,
-				169291692F347A5B0007E74C /* setup_host.swift */,
 			);
 			name = src;
 			path = ../src;
