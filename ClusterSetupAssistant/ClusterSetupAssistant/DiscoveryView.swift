@@ -17,6 +17,10 @@ struct DiscoveryView: View {
 
 
     @State private var statusText: String = "Not connected"
+    @State private var leader: ClusterLeader?
+    @State private var peer: ClusterPeer?
+
+
 
     var body: some View {
         VStack(spacing: 20) {
@@ -97,22 +101,23 @@ struct DiscoveryView: View {
     func startLeader() {
         deviceListener.start()
 
-        DispatchQueue.global().async {
-            do {
-                let leader = try ClusterLeader()
-                leader.start()
-            } catch {
-                print("Failed to start leader:", error)
-            }
+        do {
+            let newLeader = try ClusterLeader()
+            self.leader = newLeader
+            newLeader.start()
+        } catch {
+            print("Failed to start leader:", error)
         }
     }
 
     func startPeer(_ device: DiscoveredDevice) {
-        let peer = ClusterPeer(
+        let newPeer = ClusterPeer(
             endpoint: device.endpoint,
             nodeID: UUID().uuidString
         )
-        peer.start()
+        self.peer = newPeer
+        newPeer.start()
     }
+
 }
 

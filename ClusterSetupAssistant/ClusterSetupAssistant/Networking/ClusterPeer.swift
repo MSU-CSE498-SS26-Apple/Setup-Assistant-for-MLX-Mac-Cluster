@@ -125,6 +125,9 @@ final class ClusterPeer {
                         print("Received ACK from leader")
                         
                         self.clusterData["joined"] = true
+                        DispatchQueue.main.async {
+                                ClusterState.shared.totalPeers += 1
+                            }
                         
                     case "cluster_update":
                         // Store all the cluster data.
