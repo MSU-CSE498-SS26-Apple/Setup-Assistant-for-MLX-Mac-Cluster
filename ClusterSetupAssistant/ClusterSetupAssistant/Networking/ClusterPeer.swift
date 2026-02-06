@@ -124,6 +124,8 @@ final class ClusterPeer {
                     case "ack":
                         print("Received ACK from leader")
                         
+                        self.clusterData["joined"] = true
+                        
                     case "cluster_update":
                         // Store all the cluster data.
                         self.clusterData = json

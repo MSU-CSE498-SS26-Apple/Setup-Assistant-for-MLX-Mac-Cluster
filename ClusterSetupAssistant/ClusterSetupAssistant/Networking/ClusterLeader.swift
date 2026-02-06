@@ -13,7 +13,7 @@ final class ClusterLeader {
     private let listener: NWListener
     
     // Store connection and peer info
-    private var connectedPeers: [(connection: NWConnection, info: [String: Any])] = []
+    private var connectedPeers: [(connection: NWConnection?, info: [String: Any])] = []
     
     // Invalid port error.
     enum ClusterLeaderError: Error {
@@ -42,11 +42,11 @@ final class ClusterLeader {
         
         //Output state info to user.
         registerSelf()
-        broadcastClusterState()
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:
                 print("ClusterLeader listening on port \(self.listener.port!)")
+                self.broadcastClusterState()
             case .failed(let error):
                 print("Leader failed:", error)
             default:
@@ -105,8 +105,10 @@ final class ClusterLeader {
             print("\nBroadcasting cluster state to \(connectedPeers.count) peers")
             
             for (connection, _) in connectedPeers {
+                guard let connection = connection else { continue }
                 sendJSON(clusterData, over: connection)
             }
+
             ClusterState.shared.update(from: clusterData)
         }
 
@@ -161,11 +163,7 @@ final class ClusterLeader {
             "role": "leader"
         ]
 
-        // Placeholder connection
-        connectedPeers.append(
-            (connection: NWConnection(to: .hostPort(host: .ipv4(.loopback), port: 9), using: .tcp),
-             info: selfInfo)
-        )
+        connectedPeers.append((connection: nil, info: selfInfo))
     }
 
 
