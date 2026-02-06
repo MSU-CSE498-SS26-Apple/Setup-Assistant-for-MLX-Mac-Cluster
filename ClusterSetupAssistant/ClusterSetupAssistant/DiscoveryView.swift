@@ -5,54 +5,114 @@
 //  Created by Marco Antonio de Oliveira Batista on 1/30/26.
 //
 
+
 import SwiftUI
 import Network
 
 struct DiscoveryView: View {
+
     @StateObject var deviceListener = DeviceListener()
     @StateObject var deviceBrowser = DeviceBrowser()
-    
-    @State var currentStates: [String] = []
-    
+    @StateObject private var clusterState = ClusterState.shared
+
+
+    @State private var statusText: String = "Not connected"
+
     var body: some View {
-        HStack{
-            Spacer()
-        VStack {
-            
-            ForEach(currentStates, id: \.self) { state in
-                Text(state).font(.headline)
+        VStack(spacing: 20) {
+
+            Text(statusText)
+                .font(.headline)
+
+            Button("Connect to Cluster") {
+                connect()
             }
-            Spacer()
-            
-            Button("Advertise this device"){
-                deviceListener.start()
-                currentStates.append("Advertising...")
+
+            if !deviceBrowser.discoveredDevices.isEmpty {
+                VStack {
+                    Text("Discovered Leader")
+                        .font(.subheadline)
+
+                    ForEach(deviceBrowser.discoveredDevices) { device in
+                        Text(device.name)
+                            .font(.caption)
+                    }
+                }
             }
-            Button("Look for devices"){
-                deviceBrowser.start()
-                currentStates.append("Looking for devices...")
-            }
-            Button("Stop All"){
-                deviceBrowser.stop()
-                deviceListener.stop()
-                currentStates.removeAll()
-            }
-            Spacer()
-            
-            if !deviceBrowser.discoveredDevices.isEmpty{
-                HStack{
-                    ForEach(deviceBrowser.discoveredDevices, id: \.self) { device in
-                        VStack(){
-                            Circle().fill(.blue.gradient).frame(width: 50, height: 50)
-                            Text(device.debugDescription).font(.caption)
+        }
+        .padding()
+        
+        if clusterState.totalPeers > 0 {
+            VStack(alignment: .leading, spacing: 8) {
+
+                Text("Cluster Devices (\(clusterState.totalPeers))")
+                    .font(.headline)
+
+                ForEach(clusterState.peers.indices, id: \.self) { index in
+                    let peer = clusterState.peers[index]
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(peer["hostname"] as? String ?? "Unknown")
+                            .font(.subheadline)
+                            .bold()
+
+                        if let os = peer["os_version"] as? String {
+                            Text("OS: \(os)")
+                        }
+
+                        if let mem = peer["physical_memory"] as? UInt64 {
+                            let gb = Double(mem) / 1_073_741_824
+                            Text(String(format: "Memory: %.2f GB", gb))
+                        }
+
+                        if let ips = peer["ip_addresses"] as? [String] {
+                            Text("IP: \(ips.joined(separator: ", "))")
                         }
                     }
-                }.padding().glassEffect()
+                    .padding(8)
+                    .background(Color.gray.opacity(0.1))
+                    .cornerRadius(8)
+                }
             }
-            
         }
-        
-            Spacer()
+
+    }
+
+
+    func connect() {
+        statusText = "Searching for cluster leader..."
+        deviceBrowser.start()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            if let leader = deviceBrowser.discoveredDevices.first {
+                statusText = "Joining cluster"
+                startPeer(leader)
+            } else {
+                statusText = "Creating new cluster"
+                startLeader()
+            }
         }
     }
+
+    func startLeader() {
+        deviceListener.start()
+
+        DispatchQueue.global().async {
+            do {
+                let leader = try ClusterLeader()
+                leader.start()
+            } catch {
+                print("Failed to start leader:", error)
+            }
+        }
+    }
+
+    func startPeer(_ device: DiscoveredDevice) {
+        let peer = ClusterPeer(
+            endpoint: device.endpoint,
+            nodeID: UUID().uuidString
+        )
+        peer.start()
+    }
 }
+

@@ -37,6 +37,8 @@ final class ClusterLeader {
     func start() {
         
         //Output state info to user.
+        registerSelf()
+        broadcastClusterState()
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:
@@ -75,7 +77,7 @@ final class ClusterLeader {
                         "type": "ack",
                         "cluster_size": self.connectedPeers.count
                     ], over: connection)
-                    
+                  
                     self.broadcastClusterState()
                     
                 default:
@@ -101,6 +103,7 @@ final class ClusterLeader {
             for (connection, _) in connectedPeers {
                 sendJSON(clusterData, over: connection)
             }
+            ClusterState.shared.update(from: clusterData)
         }
 
 
@@ -141,6 +144,26 @@ final class ClusterLeader {
         
         print("\n Total devices in cluster: \(connectedPeers.count)\n")
     }
+    
+    private func registerSelf() {
+        let processInfo = ProcessInfo.processInfo
+
+        let selfInfo: [String: Any] = [
+            "node_id": UUID().uuidString,
+            "hostname": Host.current().localizedName ?? "Leader",
+            "os_version": processInfo.operatingSystemVersionString,
+            "physical_memory": processInfo.physicalMemory,
+            "ip_addresses": [],
+            "role": "leader"
+        ]
+
+        // Placeholder connection
+        connectedPeers.append(
+            (connection: NWConnection(to: .hostPort(host: .ipv4(.loopback), port: 9), using: .tcp),
+             info: selfInfo)
+        )
+    }
+
 
     // Get current cluster status
     func getClusterStatus() -> [String: Any] {

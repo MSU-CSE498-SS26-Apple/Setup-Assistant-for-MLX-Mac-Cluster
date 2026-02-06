@@ -13,10 +13,18 @@ import Combine
 let serviceType: String = "_clustersetupassistant._tcp"
 let appName: String = "ClusterSetupAssistant"
 
-/// Manages local Bonjour browsing
+struct DiscoveredDevice: Identifiable, Hashable {
+    let id = UUID()
+    let name: String
+    let endpoint: NWEndpoint
+}
+
+
+
 final class DeviceBrowser : ObservableObject{
     private var browser: NWBrowser?
-    @Published var discoveredDevices: [NWEndpoint] = []
+    @Published var discoveredDevices: [DiscoveredDevice] = []
+
     
     init() {
         self.browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil),using: .tcp)
@@ -39,16 +47,21 @@ final class DeviceBrowser : ObservableObject{
                 
                 switch change {
                 case .added(let result):
-                    print("Added \(result.endpoint)")
-                    // 1. Extract the Service Name (the Bonjour Hostname)
-                    if case let .service(name, type, domain, interface) = result.endpoint {
-                        print("Found Hostname: \(name)")
-                        self.discoveredDevices.append(result.endpoint)
+                    if case let .service(name, _, _, _) = result.endpoint {
+                        let device = DiscoveredDevice(
+                            name: name,
+                            endpoint: result.endpoint
+                        )
+
+                        DispatchQueue.main.async {
+                            self.discoveredDevices.append(device)
+                        }
                     }
+
                     
                 case .removed(let result):
                     print("Removed \(result.endpoint)")
-                    self.discoveredDevices.removeAll{ $0 == result.endpoint }
+                    self.discoveredDevices.removeAll{ $0.endpoint == result.endpoint }
                     
                 default:
                     print("no change")
