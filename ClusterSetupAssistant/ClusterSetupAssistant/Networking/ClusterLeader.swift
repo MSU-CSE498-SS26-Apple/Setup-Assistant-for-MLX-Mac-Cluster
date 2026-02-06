@@ -26,10 +26,14 @@ final class ClusterLeader {
             throw ClusterLeaderError.invalidPort(port)
         }
         
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wiredEthernet
+
         self.listener = try NWListener(
-            using: .tcp,
+            using: params,
             on: endpointPort
         )
+
     }
 
 

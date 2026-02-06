@@ -18,8 +18,11 @@ final class ClusterPeer {
     // Constructor.
     init(endpoint: NWEndpoint, nodeID: String) {
         
-        // Create TCP connection with leader at given endpoint.
-        self.connection = NWConnection(to: endpoint, using: .tcp)
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wiredEthernet
+
+        self.connection = NWConnection(to: endpoint, using: params)
+
         
         //Store unique ID.
         self.nodeID = nodeID
