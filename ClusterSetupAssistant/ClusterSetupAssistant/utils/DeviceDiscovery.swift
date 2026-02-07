@@ -31,7 +31,6 @@ struct Device: Identifiable, Hashable {
     
     var isLeader: Bool {
         if let rank = txt["leader"]{
-            print(rank)
             return rank == "true" ? true : false
         }
         return false
@@ -134,44 +133,20 @@ struct Device: Identifiable, Hashable {
         }
         
         self.browser?.browseResultsChangedHandler = { results, changes  in
-            for change in changes {
-                switch change {
-                    
-                    // A new service appeared in the network -> add to devices
-                    case .added(let result):
-                        print("Added \(result.endpoint)")
-                        // Get the Bonjour endpoint
-                        if case let .bonjour(txtRecord) = result.metadata {
-                            let newDevice = Device(id: result.endpoint.debugDescription, endpoint: result.endpoint, txt: txtRecord.dictionary)
-                            self.deviceSet.insert(newDevice)
-                        }
-                        print(self.devices)
-                        
-                    // A service went offline or device left the network -> remove device
-                    case .removed(let result):
-                        print("Removed \(result.endpoint)")
-                        if case let .bonjour(txtRecord) = result.metadata {
-                            self.deviceSet.remove(Device(id: result.endpoint.debugDescription, endpoint: result.endpoint, txt: txtRecord.dictionary))
-                        }
-                    
-                    // The service is the same, but its metadata (TXT records) or IP changed -> update device
-                    case .changed(let old, let new, _):
-                        // Remove old instance
-                        if case let .bonjour(txtRecord) = old.metadata {
-                            let updated = Device(id: new.endpoint.debugDescription, endpoint: old.endpoint, txt: txtRecord.dictionary)
-                            self.deviceSet.remove(updated)
-                        }
-                        // Add new instance
-                        if case let .bonjour(txtRecord) = new.metadata {
-                            let updated = Device(id: new.endpoint.debugDescription, endpoint: new.endpoint, txt: txtRecord.dictionary)
-                            self.deviceSet.insert(updated)
-                        }
-                        
-                    default:
-                        print("No change")
-                        break
+            
+            let currentDevices = results.compactMap { result -> Device? in
+                guard case let .bonjour(txtRecord) = result.metadata else { return nil }
+                guard let id = txtRecord["id"] else {
+                    return nil
                 }
+                return Device(
+                    id: id,
+                    endpoint: result.endpoint,
+                    txt: txtRecord.dictionary
+                )
             }
+
+            self.deviceSet = Set(currentDevices)
         }
         self.browser?.start(queue: .main)
     }

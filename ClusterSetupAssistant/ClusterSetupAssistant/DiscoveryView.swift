@@ -11,7 +11,8 @@ import Network
 
 struct DiscoveryView: View {
 
-    var discoveryService = DiscoveryService(isLeader: true)
+    var isLeader: Bool = false
+    var discoveryService = DiscoveryService(isLeader: false)
     
     @StateObject private var clusterState = ClusterState.shared
 
@@ -36,8 +37,8 @@ struct DiscoveryView: View {
                         .font(.subheadline)
 
                     ForEach(discoveryService.devices.filter { $0.isLeader }) { device in
-                            Text(device.name)
-                                .font(.caption)
+                        Text(device.name)
+                            .font(.caption)
                     }
                 }
             }
@@ -82,19 +83,20 @@ struct DiscoveryView: View {
     func connect() {
         statusText = "Searching for cluster leader..."
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            if let leader = discoveryService.devices.first {
+        if isLeader {
+            statusText = "Creating new cluster"
+            startLeader()
+            
+        } else {
+            if let leader = discoveryService.devices.first(where: { $0.isLeader }) {
                 statusText = "Joining cluster"
                 startPeer(leader)
-            } else {
-                statusText = "Creating new cluster"
-                startLeader()
             }
         }
+        
     }
 
     func startLeader() {
-
         do {
             let newLeader = try ClusterLeader()
             self.leader = newLeader
@@ -104,10 +106,10 @@ struct DiscoveryView: View {
         }
     }
 
-    func startPeer(_ device: Device) {
+    func startPeer(_ leader: Device) {
         let newPeer = ClusterPeer(
-            endpoint: device.endpoint,
-            nodeID: UUID().uuidString
+            endpoint: leader.endpoint,
+            nodeID: leader.id
         )
         self.peer = newPeer
         newPeer.start()
