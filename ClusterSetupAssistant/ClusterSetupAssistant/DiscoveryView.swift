@@ -11,8 +11,7 @@ import Network
 
 struct DiscoveryView: View {
 
-    @StateObject var deviceListener = DeviceListener()
-    @StateObject var deviceBrowser = DeviceBrowser()
+    var discoveryService = DiscoveryService()
     @StateObject private var clusterState = ClusterState.shared
 
 
@@ -32,12 +31,12 @@ struct DiscoveryView: View {
                 connect()
             }
 
-            if !deviceBrowser.discoveredDevices.isEmpty {
+            if !discoveryService.devices.isEmpty {
                 VStack {
                     Text("Discovered Leader")
                         .font(.subheadline)
 
-                    ForEach(deviceBrowser.discoveredDevices) { device in
+                    ForEach(discoveryService.devices) { device in
                         Text(device.name)
                             .font(.caption)
                     }
@@ -85,10 +84,9 @@ struct DiscoveryView: View {
 
     func connect() {
         statusText = "Searching for cluster leader..."
-        deviceBrowser.start()
-
+        
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            if let leader = deviceBrowser.discoveredDevices.first {
+            if let leader = discoveryService.devices.first {
                 statusText = "Joining cluster"
                 startPeer(leader)
             } else {
@@ -109,7 +107,7 @@ struct DiscoveryView: View {
         }
     }
 
-    func startPeer(_ device: DiscoveredDevice) {
+    func startPeer(_ device: Device) {
         let newPeer = ClusterPeer(
             endpoint: device.endpoint,
             nodeID: UUID().uuidString
