@@ -117,6 +117,7 @@ final class ClusterLeader {
             }
 
             ClusterState.shared.update(from: clusterData)
+            buildAndBroadcastGraph()
         }
 
 
@@ -183,5 +184,47 @@ final class ClusterLeader {
             "peers": connectedPeers
         ]
     }
+    
+    private func buildAndBroadcastGraph() {
+        let peers = connectedPeers.map { $0.info }
+
+        let hosts = TCPGraphAdapter.makeHostInfos(from: peers)
+        let tbHosts = TCPGraphAdapter.makeStubTBHosts(from: hosts)
+
+        do {
+            let graph = try FinalGraph.buildGraph(nodes: hosts, tbHosts: tbHosts)
+
+            let graphJSON: [String: Any] = [
+                "type": "graph_update",
+                "nodes": graph.nodes.map {
+                    [
+                        "hostUUID": $0.hostUUID,
+                        "name": $0.name,
+                        "ip": $0.ip
+                    ]
+                },
+                "edges": graph.edges.map {
+                    [
+                        "from": $0.from,
+                        "to": $0.to,
+                        "weight": $0.weight
+                    ]
+                },
+                "matrix": graph.matrix
+            ]
+
+            for (connection, _) in connectedPeers {
+                guard let connection else { continue }
+                sendJSON(graphJSON, over: connection)
+            }
+
+            GraphState.shared.update(graph: graph)
+
+        } catch {
+            print("Graph build failed:", error)
+            GraphState.shared.fail(error)
+        }
+    }
+
 }
 

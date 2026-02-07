@@ -132,9 +132,10 @@ final class ClusterPeer {
                             }
                         
                     case "cluster_update":
-                        // Store all the cluster data.
-                        self.clusterData = json
-                        self.printClusterUpdate()
+                        ClusterState.shared.update(from: json)
+                    
+                    case "graph_update":
+                        GraphDecoder.decodeAndApply(json)
                         
                     default:
                         print("Unknown message type:", type)

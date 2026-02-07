@@ -9,7 +9,6 @@ import Foundation
 
 enum TCPGraphAdapter {
 
-    /// Convert TCP peer dictionaries into graph HostInfo nodes
     static func makeHostInfos(from peers: [[String: Any]]) -> [HostInfo] {
         peers.compactMap { peer in
             guard
