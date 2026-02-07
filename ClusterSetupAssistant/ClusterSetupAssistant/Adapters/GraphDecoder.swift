@@ -21,4 +21,46 @@ enum GraphDecoder {
             GraphState.shared.fail(error)
         }
     }
+    
+    func printClusterSnapshot(_ graph: GraphModel) {
+        print("\n Cluster Info!")
+
+        print("\nNodes:")
+        for (i, node) in graph.nodes.enumerated() {
+            print("""
+            [\(i)]
+              hostUUID: \(node.hostUUID)
+              name: \(node.name)
+              ip: \(node.ip)
+              wifiConnected: \(node.wifiConnected?.description ?? "unknown")
+              wifiSSID: \(node.wifiSSID ?? "unknown")
+            """)
+        }
+
+        print("\nEdges:")
+        for edge in graph.edges {
+            let a = graph.nodes[edge.from].name
+            let b = graph.nodes[edge.to].name
+            print("  \(a) <-> \(b)  type=\(edge.type)  weight=\(edge.weight)")
+        }
+
+        print("\nMatrix:")
+        for row in graph.matrix {
+            print("  \(row)")
+        }
+
+        if let ips = graph.ipAssignments {
+            print("\nIP info:")
+            for (k, v) in ips {
+                print("  \(k):")
+                for ip in v {
+                    print("    \(ip.interface) -> \(ip.ip)")
+                }
+            }
+        } else {
+            print("\nIP info: (not assigned yet)")
+        }
+
+    }
+
 }
