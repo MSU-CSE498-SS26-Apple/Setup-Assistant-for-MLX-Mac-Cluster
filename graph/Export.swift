@@ -35,9 +35,11 @@ enum GraphExport {
         }
 
         // ip assignments for each host
-        let ipAssignments: [String: Any] = graph.ipAssignments.mapValues { arr in
-            arr.map { ["interface": $0.interface, "ip": $0.ip] }
-        }
+        let ipAssignments: [String: Any] =
+            graph.ipAssignments?.mapValues { arr in
+                arr.map { ["interface": $0.interface, "ip": $0.ip] }
+            } ?? [:]
+
 
         return [
             "nodes": nodes,
