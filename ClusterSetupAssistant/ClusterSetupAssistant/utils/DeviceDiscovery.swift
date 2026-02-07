@@ -13,12 +13,13 @@ import Observation
 
 // Important to keep these short
 let serviceType: String = "_csa._tcp"
-let appName: String = "CSA"
+let appName: String = "Cluster Setup Assistant"
 
 /// Holds a device
 struct Device: Identifiable, Hashable {
     let id: String
     let endpoint: NWEndpoint
+    let txt: [String : String]
     
     // Helper to get the human readable name
     var name: String {
@@ -26,6 +27,14 @@ struct Device: Identifiable, Hashable {
             return name
         }
         return "Unknown Device"
+    }
+    
+    var isLeader: Bool {
+        if let rank = txt["leader"]{
+            print(rank)
+            return rank == "true" ? true : false
+        }
+        return false
     }
 }
 
@@ -42,7 +51,11 @@ struct Device: Identifiable, Hashable {
     private var listener: NWListener?
     private var browser: NWBrowser?
     
-    init() {
+    var isLeader: Bool = false
+    
+    init(isLeader: Bool = false) {
+        self.isLeader = isLeader
+        
         // Initialize advertiser and Browser
         self.startListener()
         self.startBrowser()
@@ -54,13 +67,19 @@ struct Device: Identifiable, Hashable {
         do {
             // Create service name. This should unique but also human readable
             let deviceName = Host.current().localizedName ?? "Mac"
-            let shortID = String(UUID().uuidString.prefix(4))
-            let serviceName = "\(appName) – \(deviceName) (\(shortID))"
+            let serviceName = "\(appName) – \(deviceName)"
             
             let listener = try NWListener(using: .tcp)
             
+            let deviceInfo: [String : String] = [
+                "id": UUID().uuidString,
+                "leader": String(self.isLeader)
+            ]
+            
+            let txt = NWTXTRecord(deviceInfo)
+            
             // Advertise via Bonjour
-            listener.service = NWListener.Service(name: serviceName, type: serviceType, domain: nil)
+            listener.service = NWListener.Service(name: serviceName, type: serviceType, domain: nil, txtRecord: txt)
 
             // Called when a matching service is identified
             listener.newConnectionHandler = { connection in
@@ -100,7 +119,7 @@ struct Device: Identifiable, Hashable {
         params.requiredInterfaceType = .wiredEthernet
         params.includePeerToPeer = true
         
-        self.browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil),using: params)
+        self.browser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: params)
         // Check if the object has been created successfully
         self.browser?.stateUpdateHandler = { newState in
             switch newState {
@@ -121,24 +140,32 @@ struct Device: Identifiable, Hashable {
                     // A new service appeared in the network -> add to devices
                     case .added(let result):
                         print("Added \(result.endpoint)")
-                        // Get the NWEndpoint.service (Bonjour) endpoint
-                        if case let .service(name, _, _, _) = result.endpoint {
-                            print("Found Hostname: \(name)")
-                            let newDevice = Device(id: result.endpoint.debugDescription, endpoint: result.endpoint)
+                        // Get the Bonjour endpoint
+                        if case let .bonjour(txtRecord) = result.metadata {
+                            let newDevice = Device(id: result.endpoint.debugDescription, endpoint: result.endpoint, txt: txtRecord.dictionary)
                             self.deviceSet.insert(newDevice)
                         }
+                        print(self.devices)
                         
                     // A service went offline or device left the network -> remove device
                     case .removed(let result):
                         print("Removed \(result.endpoint)")
-                        self.deviceSet.remove(Device(id: result.endpoint.debugDescription, endpoint: result.endpoint))
+                        if case let .bonjour(txtRecord) = result.metadata {
+                            self.deviceSet.remove(Device(id: result.endpoint.debugDescription, endpoint: result.endpoint, txt: txtRecord.dictionary))
+                        }
                     
                     // The service is the same, but its metadata (TXT records) or IP changed -> update device
                     case .changed(let old, let new, _):
-                        print("Changed \(old.endpoint) to \(new.endpoint)")
-                        self.deviceSet.remove(Device(id: old.endpoint.debugDescription, endpoint: old.endpoint))
-                        let updated = Device(id: new.endpoint.debugDescription, endpoint: new.endpoint)
-                        self.deviceSet.insert(updated)
+                        // Remove old instance
+                        if case let .bonjour(txtRecord) = old.metadata {
+                            let updated = Device(id: new.endpoint.debugDescription, endpoint: old.endpoint, txt: txtRecord.dictionary)
+                            self.deviceSet.remove(updated)
+                        }
+                        // Add new instance
+                        if case let .bonjour(txtRecord) = new.metadata {
+                            let updated = Device(id: new.endpoint.debugDescription, endpoint: new.endpoint, txt: txtRecord.dictionary)
+                            self.deviceSet.insert(updated)
+                        }
                         
                     default:
                         print("No change")

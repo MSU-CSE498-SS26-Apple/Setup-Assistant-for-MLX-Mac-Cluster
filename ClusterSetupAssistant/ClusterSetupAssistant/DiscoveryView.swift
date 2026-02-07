@@ -11,15 +11,14 @@ import Network
 
 struct DiscoveryView: View {
 
-    var discoveryService = DiscoveryService()
+    var discoveryService = DiscoveryService(isLeader: true)
+    
     @StateObject private var clusterState = ClusterState.shared
 
 
     @State private var statusText: String = "Not connected"
     @State private var leader: ClusterLeader?
     @State private var peer: ClusterPeer?
-
-
 
     var body: some View {
         VStack(spacing: 20) {
@@ -36,15 +35,15 @@ struct DiscoveryView: View {
                     Text("Discovered Leader")
                         .font(.subheadline)
 
-                    ForEach(discoveryService.devices) { device in
-                        Text(device.name)
-                            .font(.caption)
+                    ForEach(discoveryService.devices.filter { $0.isLeader }) { device in
+                            Text(device.name)
+                                .font(.caption)
                     }
                 }
             }
         }
         .padding()
-        
+
         if clusterState.totalPeers > 0 {
             VStack(alignment: .leading, spacing: 8) {
 
@@ -78,9 +77,7 @@ struct DiscoveryView: View {
                 }
             }
         }
-
     }
-
 
     func connect() {
         statusText = "Searching for cluster leader..."
