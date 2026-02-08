@@ -12,7 +12,9 @@ import Network
 struct DiscoveryView: View {
 
     var isLeader: Bool = false
-    var discoveryService = DiscoveryService(isLeader: false)
+
+    @State private var discoveryService = DiscoveryService(isLeader: false)
+
     
     @StateObject private var clusterState = ClusterState.shared
 
