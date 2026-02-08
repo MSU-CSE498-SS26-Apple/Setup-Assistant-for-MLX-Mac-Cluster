@@ -8,8 +8,6 @@ import Network
 import Foundation
 
 final class ClusterLeader {
-    
-    let serviceType: String = "_csa._tcp"
 
 
     // TCP server listening for connections.
@@ -42,12 +40,6 @@ final class ClusterLeader {
             on: endpointPort
         )
         
-        self.listener.service = NWListener.Service(
-            name: Host.current().localizedName ?? "ClusterLeader",
-            type: serviceType,
-            domain: nil
-        )
-
     }
 
 
