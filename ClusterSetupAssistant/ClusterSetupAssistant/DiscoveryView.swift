@@ -144,14 +144,39 @@ struct DiscoveryView: View {
 
     }
         
-        func startPeer(_ leader: Device) {
-            let newPeer = ClusterPeer(
-                endpoint: leader.endpoint,
-                nodeID: UUID().uuidString
-            )
-            self.peer = newPeer
-            newPeer.start()
+    func startPeer(_ leader: Device) {
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wiredEthernet
+        params.includePeerToPeer = true
+
+        let connection = NWConnection(to: leader.endpoint, using: params)
+
+        connection.stateUpdateHandler = { state in
+            print("Peer resolve state:", state)
+
+            switch state {
+            case .ready:
+                print("Service resolved, TCP ready")
+
+                let newPeer = ClusterPeer(
+                    connection: connection,
+                    nodeID: UUID().uuidString
+                )
+
+                self.peer = newPeer
+                newPeer.start()
+
+            case .failed(let error):
+                print("Peer resolve failed:", error)
+
+            default:
+                break
+            }
         }
+
+        connection.start(queue: .main)
+    }
+
         
         
     }

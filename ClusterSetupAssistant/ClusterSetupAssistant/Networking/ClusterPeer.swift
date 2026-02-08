@@ -16,21 +16,12 @@ final class ClusterPeer {
     var clusterData: [String: Any] = [:]
     
     // Constructor.
-    init(endpoint: NWEndpoint, nodeID: String) {
-        
-        let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
-        params.includePeerToPeer = true
-
-        self.connection = NWConnection(to: endpoint, using: params)
-
-        
-        //Store unique ID.
+    init(connection: NWConnection, nodeID: String) {
+        self.connection = connection
         self.nodeID = nodeID
-        
-        //Get this device's name.
         self.hostname = Host.current().localizedName ?? "unknown"
     }
+
     
     // Gather device info
     private func getDeviceInfo() -> [String: Any] {
