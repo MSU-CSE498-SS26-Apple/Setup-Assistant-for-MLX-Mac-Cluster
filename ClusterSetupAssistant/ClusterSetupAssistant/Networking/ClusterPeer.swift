@@ -116,8 +116,7 @@ final class ClusterPeer {
             switch state {
             case .ready:
                 print("Connected to ClusterLeader")
-                
-                sendJSON(getDeviceInfo(), over: self.connection)
+            
 
                 receiveJSON(from: self.connection) { json in
                     guard let type = json["type"] as? String else { return }
@@ -141,6 +140,8 @@ final class ClusterPeer {
                         print("Unknown message type:", type)
                     }
                 }
+                sendJSON(getDeviceInfo(), over: self.connection)
+                sendPeerReady()
 
             case .failed(let error):
                 print("Peer failed:", error)
@@ -165,6 +166,14 @@ final class ClusterPeer {
         
             print(clusterData)
         }
+    
+        private func sendPeerReady() {
+            sendJSON([
+                "type": "peer_ready",
+                "node_id": nodeID
+            ], over: self.connection)
+        }
+
 
 }
 

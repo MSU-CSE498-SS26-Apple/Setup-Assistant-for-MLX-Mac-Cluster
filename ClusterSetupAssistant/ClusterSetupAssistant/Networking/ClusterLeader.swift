@@ -15,6 +15,10 @@ final class ClusterLeader {
     // Store connection and peer info
     private var connectedPeers: [(connection: NWConnection?, info: [String: Any])] = []
     
+    // Wait for peers
+    private var readyPeers = Set<String>()
+
+    
     // Invalid port error.
     enum ClusterLeaderError: Error {
         case invalidPort(UInt16)
@@ -53,7 +57,6 @@ final class ClusterLeader {
             switch state {
             case .ready:
                 print("ClusterLeader listening on port \(self.listener.port!)")
-                self.broadcastClusterState()
             case .failed(let error):
                 print("Leader failed:", error)
             default:
@@ -90,6 +93,13 @@ final class ClusterLeader {
                     ], over: connection)
                   
                     self.broadcastClusterState()
+                
+                case "peer_ready":
+                    if let id = json["node_id"] as? String {
+                        print("Peer ready:", id)
+                        self.readyPeers.insert(id)
+                        self.maybeBroadcastGraph()
+                    }
                     
                 default:
                     print("Unknown message:", json)
@@ -194,37 +204,35 @@ final class ClusterLeader {
         do {
             let graph = try FinalGraph.buildGraph(nodes: hosts, tbHosts: tbHosts)
 
-            let graphJSON: [String: Any] = [
-                "type": "graph_update",
-                "nodes": graph.nodes.map {
-                    [
-                        "hostUUID": $0.hostUUID,
-                        "name": $0.name,
-                        "ip": $0.ip
-                    ]
-                },
-                "edges": graph.edges.map {
-                    [
-                        "from": $0.from,
-                        "to": $0.to,
-                        "weight": $0.weight
-                    ]
-                },
-                "matrix": graph.matrix
-            ]
+            let graphJSON: [String: Any] = GraphExport.toDict(graph)
+                .merging(["type": "graph_update"]) { $1 }
 
             for (connection, _) in connectedPeers {
                 guard let connection else { continue }
                 sendJSON(graphJSON, over: connection)
             }
 
-            GraphState.shared.update(graph: graph)
+            GraphDecoder.decodeAndApply(graphJSON)
 
         } catch {
             print("Graph build failed:", error)
             GraphState.shared.fail(error)
         }
     }
+    
+    private func maybeBroadcastGraph() {
+        let expectedPeers = connectedPeers
+            .compactMap { $0.info["node_id"] as? String }
+
+        guard readyPeers.count >= expectedPeers.count else {
+            print("Waiting for peers to be ready")
+            return
+        }
+
+        print("All peers ready — building graph")
+        buildAndBroadcastGraph()
+    }
+
 
 }
 

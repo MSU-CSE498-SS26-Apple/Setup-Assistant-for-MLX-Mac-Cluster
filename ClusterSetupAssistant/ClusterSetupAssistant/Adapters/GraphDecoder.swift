@@ -13,6 +13,8 @@ enum GraphDecoder {
         do {
             let data = try JSONSerialization.data(withJSONObject: json)
             let graph = try JSONDecoder().decode(GraphModel.self, from: data)
+            
+            printClusterSnapshot(graph)
 
             GraphState.shared.update(graph: graph)
 
@@ -22,7 +24,7 @@ enum GraphDecoder {
         }
     }
     
-    func printClusterSnapshot(_ graph: GraphModel) {
+    static func printClusterSnapshot(_ graph: GraphModel) {
         print("\n Cluster Info!")
 
         print("\nNodes:")
