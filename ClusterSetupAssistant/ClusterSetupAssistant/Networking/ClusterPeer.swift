@@ -129,6 +129,7 @@ final class ClusterPeer {
                         DispatchQueue.main.async {
                                 ClusterState.shared.totalPeers += 1
                             }
+                        self.sendPeerReady()
                         
                     case "cluster_update":
                         ClusterState.shared.update(from: json)
@@ -141,7 +142,6 @@ final class ClusterPeer {
                     }
                 }
                 sendJSON(getDeviceInfo(), over: self.connection)
-                sendPeerReady()
 
             case .failed(let error):
                 print("Peer failed:", error)

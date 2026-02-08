@@ -77,6 +77,15 @@ final class ClusterLeader {
                 switch type {
                 case "hello":
                     
+                    guard let id = json["node_id"] as? String else { return }
+
+                       guard !self.connectedPeers.contains(where: {
+                           $0.info["node_id"] as? String == id
+                       }) else {
+                           print("Duplicate peer ignored:", id)
+                           return
+                       }
+                    
                     var deviceInfo = json
                     deviceInfo.removeValue(forKey: "type")
                     
@@ -127,7 +136,7 @@ final class ClusterLeader {
             }
 
             ClusterState.shared.update(from: clusterData)
-            buildAndBroadcastGraph()
+
         }
 
 
@@ -180,6 +189,7 @@ final class ClusterLeader {
             "physical_memory": processInfo.physicalMemory,
             "ip_addresses": [],
             "role": "leader",
+            "is_self": true
 
         ]
 
@@ -222,6 +232,7 @@ final class ClusterLeader {
     
     private func maybeBroadcastGraph() {
         let expectedPeers = connectedPeers
+            .filter { $0.info["role"] as? String != "leader" }
             .compactMap { $0.info["node_id"] as? String }
 
         guard readyPeers.count >= expectedPeers.count else {
