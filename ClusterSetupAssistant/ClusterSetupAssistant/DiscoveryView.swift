@@ -146,7 +146,7 @@ struct DiscoveryView: View {
         
     func startPeer(_ leader: Device) {
         let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
+        //params.requiredInterfaceType = .wiredEthernet
         params.includePeerToPeer = true
 
         let connection = NWConnection(to: leader.endpoint, using: params)

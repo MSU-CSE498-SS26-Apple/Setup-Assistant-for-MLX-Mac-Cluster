@@ -123,6 +123,19 @@ final class ClusterPeer {
                self.handleMessage(json)
            }
            sendJSON(self.getDeviceInfo(), over: self.connection)
+        
+        connection.stateUpdateHandler = { state in
+            print("Peer state:", state)
+
+            if case .waiting(let error) = state {
+                print("Waiting:", error)
+            }
+
+            if case .failed(let error) = state {
+                print("Failed:", error)
+            }
+        }
+
     }
     
 
