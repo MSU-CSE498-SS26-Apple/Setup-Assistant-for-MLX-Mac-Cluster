@@ -14,15 +14,15 @@ struct DiscoveryView: View {
     var isLeader: Bool = false
     
     @State private var discoveryService = DiscoveryService()
-
+    
     
     @StateObject private var clusterState = ClusterState.shared
-
-
+    
+    
     @State private var statusText: String = "Not connected"
     @State private var leader: ClusterLeader?
     @State private var peer: ClusterPeer?
-
+    
     var body: some View {
         VStack {
             VStack(spacing: 20) {
@@ -86,7 +86,7 @@ struct DiscoveryView: View {
                     }
                 }
             }
-    
+            
         }
         .onAppear {
             discoveryService.start()
@@ -97,7 +97,7 @@ struct DiscoveryView: View {
         self.isLeader = isLeader
         _discoveryService = State(wrappedValue: DiscoveryService(isLeader: isLeader))
     }
-
+    
     func connect() {
         statusText = "Searching for cluster leader..."
         
@@ -121,27 +121,39 @@ struct DiscoveryView: View {
         }
     }
     
-
+    
     func startLeader() {
-        do {
+    
             discoveryService.becomeLeader()
-            let newLeader = try ClusterLeader(nodeID: discoveryService.leaderID)
+            
+            if discoveryService.listener == nil {
+                discoveryService.start()
+            }
+            
+            guard let listener = discoveryService.listener else {
+                print("Listener not ready")
+                return
+            }
+            let newLeader = ClusterLeader(
+                nodeID: discoveryService.leaderID,
+                listener: listener
+            )
+            
             self.leader = newLeader
             newLeader.start()
-        } catch {
-            print("Failed to start leader:", error)
+
+    }
+        
+        func startPeer(_ leader: Device) {
+            let newPeer = ClusterPeer(
+                endpoint: leader.endpoint,
+                nodeID: UUID().uuidString
+            )
+            self.peer = newPeer
+            newPeer.start()
         }
+        
+        
     }
-
-    func startPeer(_ leader: Device) {
-        let newPeer = ClusterPeer(
-            endpoint: leader.endpoint,
-            nodeID: UUID().uuidString
-        )
-        self.peer = newPeer
-        newPeer.start()
-    }
-
-
-}
+    
 

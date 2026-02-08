@@ -48,7 +48,7 @@ struct Device: Identifiable, Hashable {
         deviceSet.sorted { $0.name < $1.name }
     }
     
-    private var listener: NWListener?
+    var listener: NWListener?
     private var browser: NWBrowser?
     
     var isLeader: Bool = false
@@ -59,6 +59,8 @@ struct Device: Identifiable, Hashable {
         // Only start browser, not listener yet
         self.startBrowser()
     }
+    
+
     
     /// Starts the advertisement of this device
     private func startListener() {
@@ -78,30 +80,9 @@ struct Device: Identifiable, Hashable {
             
             // Advertise via Bonjour
             listener.service = NWListener.Service(name: serviceName, type: serviceType, domain: nil, txtRecord: txt)
-
-            // Called when a matching service is identified
-            listener.newConnectionHandler = { connection in
-                // Accept and start the incoming connection
-                connection.start(queue: .main)
-            }
             
-            // Called when NWListener state changes
-            listener.stateUpdateHandler = { newState in
-                switch newState {
-                case .ready:
-                    print("DeviceListener: Listener ready on \(String(describing: listener.port))")
-                case .failed(let error):
-                    print("DeviceListener: Listener failed with error: \(error)")
-                case .cancelled:
-                    print("DeviceListener: Listener cancelled")
-                default:
-                    break
-                }
-            }
-
             self.listener = listener
-            self.listener?.start(queue: .main)
-            
+
         } catch {
             // Handle initialization failure
             print("DeviceListener: Failed to create NWListener: \(error)")
@@ -155,21 +136,8 @@ struct Device: Identifiable, Hashable {
     }
     
     func becomeLeader() {
-        guard !isLeader else { return }
         isLeader = true
-        
-        // Stop and restart on a background queue to avoid blocking
-        DispatchQueue.global(qos: .userInitiated).async {
-            self.listener?.cancel()
-            
-            // Small delay
-            Thread.sleep(forTimeInterval: 0.5)
-            
-            DispatchQueue.main.async {
-                self.startListener()
-                print("Re-advertised as leader")
-            }
-        }
+        print("Marked self as leader")
     }
     
     deinit{

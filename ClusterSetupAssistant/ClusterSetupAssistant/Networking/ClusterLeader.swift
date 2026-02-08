@@ -20,31 +20,12 @@ final class ClusterLeader {
     // Wait for peers
     private var readyPeers = Set<String>()
 
-    
-    // Invalid port error.
-    enum ClusterLeaderError: Error {
-        case invalidPort(UInt16)
-    }
-
     //Constructor (defaults to port 5555).
-    init( nodeID: String, port: UInt16 = 5555) throws {
+    init(nodeID: String, listener: NWListener) {
         self.nodeID = nodeID
-        guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
-            throw ClusterLeaderError.invalidPort(port)
-        }
-        
-        let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
-        params.includePeerToPeer = true
-
-        self.listener = try NWListener(
-            using: params,
-            on: endpointPort
-        )
-        
+        self.listener = listener
     }
-
-
+       
     //Listens for new connections.
     func start() {
         
@@ -53,7 +34,7 @@ final class ClusterLeader {
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:
-                print("ClusterLeader listening on port \(self.listener.port!)")
+                print("ClusterLeader listening")
             case .failed(let error):
                 print("Leader failed:", error)
             default:
