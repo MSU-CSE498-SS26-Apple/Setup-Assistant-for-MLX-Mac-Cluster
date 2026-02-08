@@ -58,62 +58,60 @@ final class ClusterLeader {
                 break
             }
         }
-
+        
         // Handler for when new peer connects.
         listener.newConnectionHandler = { connection in
             print("Incoming peer connection")
-
-            // Accept the connection.
             connection.start(queue: .main)
-
-            receiveJSON(from: connection) { json in
-                guard let type = json["type"] as? String else { return }
-
-                switch type {
-                case "hello":
-                    
-                    guard let id = json["node_id"] as? String else { return }
-
-                       guard !self.connectedPeers.contains(where: {
-                           $0.info["node_id"] as? String == id
-                       }) else {
-                           print("Duplicate peer ignored:", id)
-                           return
-                       }
-                    
-                    var deviceInfo = json
-                    deviceInfo.removeValue(forKey: "type")
-                    
-                    // Store peer info
-                    self.connectedPeers.append((connection: connection, info: deviceInfo))
-                    
-                    // Print device info
-                    self.printDeviceInfo(json)
-
-                    //Send acknowledgement back
-                    sendJSON([
-                        "type": "ack",
-                        "cluster_size": self.connectedPeers.count
-                    ], over: connection)
-                  
-                    self.broadcastClusterState()
-                
-                case "peer_ready":
-                    if let id = json["node_id"] as? String {
-                        print("Peer ready:", id)
-                        self.readyPeers.insert(id)
-                        self.maybeBroadcastGraph()
-                    }
-                    
-                default:
-                    print("Unknown message:", json)
-                }
-            }
+            self.handleConnection(connection)
         }
-
         //Start listener.
         listener.start(queue: .main)
     }
+
+    private func handleConnection(_ connection: NWConnection) {
+        receiveJSON(from: connection) { json in
+            guard let type = json["type"] as? String else { return }
+
+            switch type {
+            case "hello":
+                guard let id = json["node_id"] as? String else { return }
+
+                guard !self.connectedPeers.contains(where: {
+                    $0.info["node_id"] as? String == id
+                }) else {
+                    print("Duplicate peer ignored:", id)
+                    return
+                }
+
+                var deviceInfo = json
+                deviceInfo.removeValue(forKey: "type")
+
+                self.connectedPeers.append((connection: connection, info: deviceInfo))
+                self.printDeviceInfo(json)
+
+                sendJSON([
+                    "type": "ack",
+                    "cluster_size": self.connectedPeers.count
+                ], over: connection)
+
+                self.broadcastClusterState()
+
+            case "peer_ready":
+                if let id = json["node_id"] as? String {
+                    print("Peer ready:", id)
+                    self.readyPeers.insert(id)
+                    self.maybeBroadcastGraph()
+                }
+
+            default:
+                print("Unknown message:", json)
+            }
+
+            self.handleConnection(connection)
+        }
+    }
+
     
     // Broadcast cluster state to all connected peers
         private func broadcastClusterState() {

@@ -117,6 +117,7 @@ final class ClusterPeer {
             case .ready:
                 print("Connected to ClusterLeader")
             
+                sendJSON(getDeviceInfo(), over: self.connection)
 
                 receiveJSON(from: self.connection) { json in
                     guard let type = json["type"] as? String else { return }
@@ -141,7 +142,6 @@ final class ClusterPeer {
                         print("Unknown message type:", type)
                     }
                 }
-                sendJSON(getDeviceInfo(), over: self.connection)
 
             case .failed(let error):
                 print("Peer failed:", error)
