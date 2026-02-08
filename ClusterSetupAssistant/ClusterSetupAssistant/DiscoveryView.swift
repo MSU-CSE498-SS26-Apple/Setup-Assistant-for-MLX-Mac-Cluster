@@ -11,16 +11,15 @@ import Network
 
 struct DiscoveryView: View {
 
-    @StateObject var deviceListener = DeviceListener()
-    @StateObject var deviceBrowser = DeviceBrowser()
+    var isLeader: Bool = false
+    var discoveryService = DiscoveryService(isLeader: false)
+    
     @StateObject private var clusterState = ClusterState.shared
 
 
     @State private var statusText: String = "Not connected"
     @State private var leader: ClusterLeader?
     @State private var peer: ClusterPeer?
-
-
 
     var body: some View {
         VStack(spacing: 20) {
@@ -32,12 +31,12 @@ struct DiscoveryView: View {
                 connect()
             }
 
-            if !deviceBrowser.discoveredDevices.isEmpty {
+            if !discoveryService.devices.isEmpty {
                 VStack {
                     Text("Discovered Leader")
                         .font(.subheadline)
 
-                    ForEach(deviceBrowser.discoveredDevices) { device in
+                    ForEach(discoveryService.devices.filter { $0.isLeader }) { device in
                         Text(device.name)
                             .font(.caption)
                     }
@@ -45,7 +44,7 @@ struct DiscoveryView: View {
             }
         }
         .padding()
-        
+
         if clusterState.totalPeers > 0 {
             VStack(alignment: .leading, spacing: 8) {
 
@@ -79,27 +78,25 @@ struct DiscoveryView: View {
                 }
             }
         }
-
     }
-
 
     func connect() {
         statusText = "Searching for cluster leader..."
-        deviceBrowser.start()
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            if let leader = deviceBrowser.discoveredDevices.first {
+        
+        if isLeader {
+            statusText = "Creating new cluster"
+            startLeader()
+            
+        } else {
+            if let leader = discoveryService.devices.first(where: { $0.isLeader }) {
                 statusText = "Joining cluster"
                 startPeer(leader)
-            } else {
-                statusText = "Creating new cluster"
-                startLeader()
             }
         }
+        
     }
 
     func startLeader() {
-
         do {
             let newLeader = try ClusterLeader()
             self.leader = newLeader
@@ -109,10 +106,10 @@ struct DiscoveryView: View {
         }
     }
 
-    func startPeer(_ device: DiscoveredDevice) {
+    func startPeer(_ leader: Device) {
         let newPeer = ClusterPeer(
-            endpoint: device.endpoint,
-            nodeID: UUID().uuidString
+            endpoint: leader.endpoint,
+            nodeID: leader.id
         )
         self.peer = newPeer
         newPeer.start()

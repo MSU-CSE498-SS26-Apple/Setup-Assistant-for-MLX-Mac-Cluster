@@ -1,5 +1,5 @@
 //
-//  DeviceDiscovery.swift
+//  DiscoveryService.swift
 //  ClusterSetupAssistant
 //
 //  Created by Marco Antonio de Oliveira Batista on 1/29/26.
@@ -9,103 +9,84 @@ import Network
 import Foundation
 import SwiftUI
 import Combine
+import Observation
 
-let serviceType: String = "_clustersetupassistant._tcp"
-let appName: String = "ClusterSetupAssistant"
+// Important to keep these short
+let serviceType: String = "_csa._tcp"
+let appName: String = "Cluster Setup Assistant"
 
-struct DiscoveredDevice: Identifiable, Hashable {
-    let id = UUID()
-    let name: String
+/// Holds a device
+struct Device: Identifiable, Hashable {
+    let id: String
     let endpoint: NWEndpoint
-}
-
-
-
-final class DeviceBrowser : ObservableObject{
-    private var browser: NWBrowser?
-    @Published var discoveredDevices: [DiscoveredDevice] = []
-
+    let txt: [String : String]
     
-    init() {
-        let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
-        params.includePeerToPeer = true
-        self.browser = NWBrowser(
-            for: .bonjour(type: serviceType, domain: nil),
-            using: params
-        )
-        // Check if the object has been created successfully
-        self.browser?.stateUpdateHandler = { newState in
-            switch newState {
-            case .ready:
-                print("DeviceBrowser: Browsing ready")
-            case .failed(let error):
-                print("DeviceBrowser: Browsing failed with error: \(error)")
-            default:
-                break
-            }
+    // Helper to get the human readable name
+    var name: String {
+        if case let .service(name, _, _, _) = endpoint {
+            return name
         }
+        return "Unknown Device"
     }
-    func start() {
-        // Delivers the list of endpoints that have been discovered
-        self.browser?.browseResultsChangedHandler = { results, changes  in
-            for change in changes {
-                
-                switch change {
-                case .added(let result):
-                    if case let .service(name, _, _, _) = result.endpoint {
-                        let device = DiscoveredDevice(
-                            name: name,
-                            endpoint: result.endpoint
-                        )
-
-                        DispatchQueue.main.async {
-                            self.discoveredDevices.append(device)
-                        }
-                    }
-
-                    
-                case .removed(let result):
-                    print("Removed \(result.endpoint)")
-                    self.discoveredDevices.removeAll{ $0.endpoint == result.endpoint }
-                    
-                default:
-                    print("no change")
-                    break
-                }
-            }
+    
+    var isLeader: Bool {
+        if let rank = txt["leader"]{
+            return rank == "true" ? true : false
         }
-        self.browser?.start(queue: .main)
-    }
-
-    func stop() {
-        browser?.cancel()
-        browser = nil
+        return false
     }
 }
 
-/// Manages local Bonjour advertisement
-final class DeviceListener : ObservableObject{
+/// Service for exposing and discovering devices in the network
+@Observable class DiscoveryService {
+    /// List of devices source of truth
+    private var deviceSet: Set<Device> = []
+    
+    /// List of devices to be consumed
+    var devices: [Device] {
+        deviceSet.sorted { $0.name < $1.name }
+    }
+    
     private var listener: NWListener?
-
-    init() {
+    private var browser: NWBrowser?
+    
+    var isLeader: Bool = false
+    
+    init(isLeader: Bool = false) {
+        self.isLeader = isLeader
+        
+        // Initialize advertiser and Browser
+        self.startListener()
+        self.startBrowser()
+        
+    }
+    
+    /// Starts the advertisement of this device
+    private func startListener() {
         do {
             // Create service name. This should unique but also human readable
             let deviceName = Host.current().localizedName ?? "Mac"
-            let shortID = String(UUID().uuidString.prefix(4))
-            let serviceName = "\(appName) – \(deviceName) \(shortID)"
+            let serviceName = "\(appName) – \(deviceName)"
             
             let listener = try NWListener(using: .tcp)
+            
+            let deviceInfo: [String : String] = [
+                "id": UUID().uuidString,
+                "leader": String(self.isLeader)
+            ]
+            
+            let txt = NWTXTRecord(deviceInfo)
+            
             // Advertise via Bonjour
-            listener.service = NWListener.Service(name: serviceName, type: serviceType, domain: nil)
+            listener.service = NWListener.Service(name: serviceName, type: serviceType, domain: nil, txtRecord: txt)
 
-            // Will be called when a matching service is identified
+            // Called when a matching service is identified
             listener.newConnectionHandler = { connection in
                 // Accept and start the incoming connection
                 connection.start(queue: .main)
             }
             
-            // WIll be called when NWListener state changes
+            // Called when NWListener state changes
             listener.stateUpdateHandler = { newState in
                 switch newState {
                 case .ready:
@@ -120,18 +101,59 @@ final class DeviceListener : ObservableObject{
             }
 
             self.listener = listener
+            self.listener?.start(queue: .main)
+            
         } catch {
-            // Handle initialization failure without throwing from global scope
+            // Handle initialization failure
             print("DeviceListener: Failed to create NWListener: \(error)")
             self.listener = nil
         }
     }
-    func start() {
-        listener?.start(queue: .main)
-    }
+    
+    
+    /// Starts browsing for devices with a given service name
+    func startBrowser() {
+        
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wiredEthernet
+        params.includePeerToPeer = true
+        
+        self.browser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: params)
+        // Check if the object has been created successfully
+        self.browser?.stateUpdateHandler = { newState in
+            switch newState {
+            case .ready:
+                print("DeviceBrowser: Browsing ready")
+                
+            case .failed(let error):
+                print("DeviceBrowser: Browsing failed with error: \(error)")
+            default:
+                break
+            }
+        }
+        
+        self.browser?.browseResultsChangedHandler = { results, changes  in
+            
+            let currentDevices = results.compactMap { result -> Device? in
+                guard case let .bonjour(txtRecord) = result.metadata else { return nil }
+                guard let id = txtRecord["id"] else {
+                    return nil
+                }
+                return Device(
+                    id: id,
+                    endpoint: result.endpoint,
+                    txt: txtRecord.dictionary
+                )
+            }
 
-    func stop() {
+            self.deviceSet = Set(currentDevices)
+        }
+        self.browser?.start(queue: .main)
+    }
+    
+    deinit{
+        browser?.cancel()
         listener?.cancel()
-        listener = nil
     }
 }
+
