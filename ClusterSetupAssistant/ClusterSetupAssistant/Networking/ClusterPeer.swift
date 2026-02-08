@@ -110,46 +110,51 @@ final class ClusterPeer {
         connection.start(queue: .main)
     }
     
-    func handleStateUpdate(state: NWConnection.State) {
-            print("Peer state:", state)
-            
-            switch state {
-            case .ready:
-                print("Connected to ClusterLeader")
-            
-                sendJSON(getDeviceInfo(), over: self.connection)
+    private func handleMessage(_ json: [String: Any]) {
+        guard let type = json["type"] as? String else { return }
 
-                receiveJSON(from: self.connection) { json in
-                    guard let type = json["type"] as? String else { return }
-
-                    switch type {
-                    case "ack":
-                        print("Received ACK from leader")
-                        
-                        self.clusterData["joined"] = true
-                        DispatchQueue.main.async {
-                                ClusterState.shared.totalPeers += 1
-                            }
-                        self.sendPeerReady()
-                        
-                    case "cluster_update":
-                        ClusterState.shared.update(from: json)
-                    
-                    case "graph_update":
-                        GraphDecoder.decodeAndApply(json)
-                        
-                    default:
-                        print("Unknown message type:", type)
-                    }
-                }
-
-            case .failed(let error):
-                print("Peer failed:", error)
-
-            default:
-                break
+        switch type {
+        case "ack":
+            print("Received ACK from leader")
+            DispatchQueue.main.async {
+                ClusterState.shared.totalPeers += 1
             }
+            sendPeerReady()
+
+        case "cluster_update":
+            print("Received cluster update")
+            ClusterState.shared.update(from: json)
+
+        case "graph_update":
+            print("Received graph update")
+            GraphDecoder.decodeAndApply(json)
+
+        default:
+            print("Unknown message type:", type)
         }
+    }
+
+    
+    func handleStateUpdate(state: NWConnection.State) {
+        print("Peer state:", state)
+
+        switch state {
+        case .ready:
+            print("Connected to ClusterLeader")
+
+            receiveJSON(from: self.connection) { json in
+                self.handleMessage(json)
+            }
+
+            sendJSON(self.getDeviceInfo(), over: self.connection)
+
+        case .failed(let error):
+            print("Peer failed:", error)
+
+        default:
+            break
+        }
+    }
     
     private func printClusterUpdate() {
             guard let totalPeers = clusterData["total_peers"] as? Int,

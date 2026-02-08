@@ -125,7 +125,7 @@ struct DiscoveryView: View {
     func startLeader() {
         do {
             discoveryService.becomeLeader()
-            let newLeader = try ClusterLeader()
+            let newLeader = try ClusterLeader(nodeID: discoveryService.leaderID)
             self.leader = newLeader
             newLeader.start()
         } catch {
@@ -136,11 +136,12 @@ struct DiscoveryView: View {
     func startPeer(_ leader: Device) {
         let newPeer = ClusterPeer(
             endpoint: leader.endpoint,
-            nodeID: leader.id
+            nodeID: UUID().uuidString
         )
         self.peer = newPeer
         newPeer.start()
     }
+
 
 }
 

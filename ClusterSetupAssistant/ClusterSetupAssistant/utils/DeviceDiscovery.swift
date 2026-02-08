@@ -38,7 +38,8 @@ struct Device: Identifiable, Hashable {
 }
 
 /// Service for exposing and discovering devices in the network
-@Observable class DiscoveryService {
+@Observable class DiscoveryService {  let leaderID = UUID().uuidString
+    
     /// List of devices source of truth
     private var deviceSet: Set<Device> = []
     
@@ -69,7 +70,7 @@ struct Device: Identifiable, Hashable {
             let listener = try NWListener(using: .tcp)
             
             let deviceInfo: [String : String] = [
-                "id": UUID().uuidString,
+                "id": leaderID,
                 "leader": String(self.isLeader)
             ]
             

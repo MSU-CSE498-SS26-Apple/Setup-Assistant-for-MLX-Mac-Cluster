@@ -8,7 +8,8 @@ import Network
 import Foundation
 
 final class ClusterLeader {
-
+    
+    private let nodeID: String
 
     // TCP server listening for connections.
     private let listener: NWListener
@@ -26,7 +27,8 @@ final class ClusterLeader {
     }
 
     //Constructor (defaults to port 5555).
-    init(port: UInt16 = 5555) throws {
+    init( nodeID: String, port: UInt16 = 5555) throws {
+        self.nodeID = nodeID
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
             throw ClusterLeaderError.invalidPort(port)
         }
@@ -108,7 +110,6 @@ final class ClusterLeader {
                 print("Unknown message:", json)
             }
 
-            self.handleConnection(connection)
         }
     }
 
@@ -176,7 +177,7 @@ final class ClusterLeader {
 
 
         let selfInfo: [String: Any] = [
-            "node_id": UUID().uuidString,
+            "node_id": nodeID,
             "hostname": Host.current().localizedName ?? "Leader",
             "os_version": processInfo.operatingSystemVersionString,
             "physical_memory": processInfo.physicalMemory,
