@@ -1,18 +1,28 @@
 //
 //  ContentView.swift
-//  ClusterSetupAssistant
+//  Cluster Tool Demo
 //
-//  Created by Marco Antonio de Oliveira Batista on 1/29/26.
+//  Created by Madhur Varshney on 1/25/26.
+//
+//  This would be the main content area, the actual content itself is determined by the State variable. 
+//  The rest of the screens make more sense to be implemented in separate files. 
 //
 
 import SwiftUI
 
 struct ContentView: View {
-    var body: some View {
-        DiscoveryView()
-    }
-}
+    // This variable basically decides which view is currently being shown
+    @State private var isMainActive = false
 
-#Preview {
-    ContentView()
+    var body: some View {
+        if isMainActive {
+            MainView()
+        } 
+        else {
+            // You have to click continue on the intro screen to be able to switch to the main node screen
+            IntroView(onContinue: {
+                isMainActive = true
+            })
+        }
+    }
 }
