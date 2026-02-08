@@ -59,6 +59,13 @@ final class ClusterLeader {
             switch type {
             case "hello":
                 guard let id = json["node_id"] as? String else { return }
+                
+                // confirm tb_ports arrived
+                if let tbPorts = json["tb_ports"] as? [[String: Any]] {
+                    print("Leader received hello tb_ports =", tbPorts.count)
+                } else {
+                    print("Leader received hello with NO tb_ports")
+                }
 
                 guard !self.connectedPeers.contains(where: {
                     $0.info["node_id"] as? String == id
@@ -185,7 +192,19 @@ final class ClusterLeader {
         let peers = connectedPeers.map { $0.info }
 
         let hosts = TCPGraphAdapter.makeHostInfos(from: peers)
-        let tbHosts = TCPGraphAdapter.makeStubTBHosts(from: hosts)
+//        let tbHosts = TCPGraphAdapter.makeStubTBHosts(from: hosts)
+        let tbHosts = TCPGraphAdapter.makeTBHosts(from: hosts, peers: peers)
+
+        // prnting tbhosts and ports for debug
+        #if DEBUG
+        print("TB HOSTS (leader)")
+        for h in tbHosts {
+            print("hostUUID:", h.hostUUID, "ports:", h.ports.count)
+            for p in h.ports {
+                print("  -", p.interface, p.portUUID, "->", p.connectedToUUID ?? "nil")
+            }
+        }
+        #endif
 
         do {
             let graph = try FinalGraph.buildGraph(nodes: hosts, tbHosts: tbHosts)
@@ -205,6 +224,8 @@ final class ClusterLeader {
             GraphState.shared.fail(error)
         }
     }
+    
+    
     
     private func maybeBroadcastGraph() {
         let expectedPeers = connectedPeers

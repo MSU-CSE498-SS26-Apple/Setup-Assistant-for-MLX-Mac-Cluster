@@ -33,12 +33,9 @@ func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] 
     let n = m.count
     var edges: [GraphEdge] = []
 
-    // iterate upper triangle of matrix to avoid duplicates
     for i in 0..<n {
-        // ok so j starts from i+1 to avoid self-loops and duplicates
         for j in (i + 1)..<n {
-            let w = m[i][j] + m[j][i]
-            // only add edge if there's at least one connection
+            let w = m[i][j] // don't double count
             if w > 0 {
                 edges.append(GraphEdge(from: i, to: j, weight: w, type: type))
             }
@@ -46,6 +43,24 @@ func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] 
     }
     return edges
 }
+
+//func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] {
+//    let n = m.count
+//    var edges: [GraphEdge] = []
+//
+//    // iterate upper triangle of matrix to avoid duplicates
+//    for i in 0..<n {
+//        // ok so j starts from i+1 to avoid self-loops and duplicates
+//        for j in (i + 1)..<n {
+//            let w = m[i][j] + m[j][i]
+//            // only add edge if there's at least one connection
+//            if w > 0 {
+//                edges.append(GraphEdge(from: i, to: j, weight: w, type: type))
+//            }
+//        }
+//    }
+//    return edges
+//}
 
 
 
