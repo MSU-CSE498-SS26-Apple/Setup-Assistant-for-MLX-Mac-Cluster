@@ -92,16 +92,7 @@ final class ClusterPeer {
         return addresses
     }
     
-    
-    // Start connecting to leader.
-    func start() {
-        print("ClusterPeer starting")
-        
-        connection.stateUpdateHandler = handleStateUpdate
-        connection.start(queue: .main)
-    }
-    
-    private func handleMessage(_ json: [String: Any]) {
+    func handleMessage(_ json: [String: Any]) {
         guard let type = json["type"] as? String else { return }
 
         switch type {
@@ -124,6 +115,16 @@ final class ClusterPeer {
             print("Unknown message type:", type)
         }
     }
+    
+    // Start connecting to leader.
+    func start() {
+        print("ClusterPeer starting")
+        receiveJSON(from: connection) { json in
+               self.handleMessage(json)
+           }
+           sendJSON(self.getDeviceInfo(), over: self.connection)
+    }
+    
 
     
     func handleStateUpdate(state: NWConnection.State) {
