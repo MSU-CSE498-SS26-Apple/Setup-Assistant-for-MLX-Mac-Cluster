@@ -138,6 +138,9 @@ struct Device: Identifiable, Hashable {
     func becomeLeader() {
         isLeader = true
         print("Marked self as leader")
+        listener?.cancel()
+        listener = nil
+        startListener()
     }
     
     deinit{
