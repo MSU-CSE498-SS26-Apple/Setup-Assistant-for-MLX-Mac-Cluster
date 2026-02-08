@@ -55,10 +55,8 @@ struct Device: Identifiable, Hashable {
     init(isLeader: Bool = false) {
         self.isLeader = isLeader
         
-        // Initialize advertiser and Browser
-        self.startListener()
+        // Only start browser, not listener yet
         self.startBrowser()
-        
     }
     
     /// Starts the advertisement of this device
@@ -149,6 +147,28 @@ struct Device: Identifiable, Hashable {
             self.deviceSet = Set(currentDevices)
         }
         self.browser?.start(queue: .main)
+    }
+    
+    func start() {
+        startListener()
+    }
+    
+    func becomeLeader() {
+        guard !isLeader else { return }
+        isLeader = true
+        
+        // Stop and restart on a background queue to avoid blocking
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.listener?.cancel()
+            
+            // Small delay
+            Thread.sleep(forTimeInterval: 0.5)
+            
+            DispatchQueue.main.async {
+                self.startListener()
+                print("Re-advertised as leader")
+            }
+        }
     }
     
     deinit{

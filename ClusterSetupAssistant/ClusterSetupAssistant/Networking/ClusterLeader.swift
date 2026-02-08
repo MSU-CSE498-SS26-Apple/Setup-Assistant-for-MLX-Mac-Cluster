@@ -8,6 +8,9 @@ import Network
 import Foundation
 
 final class ClusterLeader {
+    
+    let serviceType: String = "_csa._tcp"
+
 
     // TCP server listening for connections.
     private let listener: NWListener

@@ -10,10 +10,10 @@ import SwiftUI
 import Network
 
 struct DiscoveryView: View {
-
+    
     var isLeader: Bool = false
-
-    @State private var discoveryService = DiscoveryService(isLeader: false)
+    
+    @State private var discoveryService = DiscoveryService()
 
     
     @StateObject private var clusterState = ClusterState.shared
@@ -24,82 +24,107 @@ struct DiscoveryView: View {
     @State private var peer: ClusterPeer?
 
     var body: some View {
-        VStack(spacing: 20) {
-
-            Text(statusText)
-                .font(.headline)
-
-            Button("Connect to Cluster") {
-                connect()
-            }
-
-            if !discoveryService.devices.isEmpty {
-                VStack {
-                    Text("Discovered Leader")
-                        .font(.subheadline)
-
-                    ForEach(discoveryService.devices.filter { $0.isLeader }) { device in
-                        Text(device.name)
-                            .font(.caption)
-                    }
-                }
-            }
-        }
-        .padding()
-
-        if clusterState.totalPeers > 0 {
-            VStack(alignment: .leading, spacing: 8) {
-
-                Text("Cluster Devices (\(clusterState.totalPeers))")
+        VStack {
+            VStack(spacing: 20) {
+                
+                Text(statusText)
                     .font(.headline)
-
-                ForEach(clusterState.peers.indices, id: \.self) { index in
-                    let peer = clusterState.peers[index]
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(peer["hostname"] as? String ?? "Unknown")
+                
+                Button("Connect to Cluster") {
+                    connect()
+                }
+                
+                let leaders = discoveryService.devices.filter { $0.isLeader }
+                if !leaders.isEmpty {
+                    VStack {
+                        Text("Discovered Leader")
                             .font(.subheadline)
-                            .bold()
-
-                        if let os = peer["os_version"] as? String {
-                            Text("OS: \(os)")
-                        }
-
-                        if let mem = peer["physical_memory"] as? UInt64 {
-                            let gb = Double(mem) / 1_073_741_824
-                            Text(String(format: "Memory: %.2f GB", gb))
-                        }
-
-                        if let ips = peer["ip_addresses"] as? [String] {
-                            Text("IP: \(ips.joined(separator: ", "))")
+                        
+                        ForEach(leaders) { device in
+                            Text(device.name)
+                                .font(.caption)
                         }
                     }
-                    .padding(8)
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
+                } else if !discoveryService.devices.isEmpty {
+                    Text("Found \(discoveryService.devices.count) device(s) but none are leaders")
+                        .font(.caption)
+                        .foregroundColor(.orange)
                 }
             }
+            .padding()
+            
+            if clusterState.totalPeers > 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    
+                    Text("Cluster Devices (\(clusterState.totalPeers))")
+                        .font(.headline)
+                    
+                    ForEach(clusterState.peers.indices, id: \.self) { index in
+                        let peer = clusterState.peers[index]
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(peer["hostname"] as? String ?? "Unknown")
+                                .font(.subheadline)
+                                .bold()
+                            
+                            if let os = peer["os_version"] as? String {
+                                Text("OS: \(os)")
+                            }
+                            
+                            if let mem = peer["physical_memory"] as? UInt64 {
+                                let gb = Double(mem) / 1_073_741_824
+                                Text(String(format: "Memory: %.2f GB", gb))
+                            }
+                            
+                            if let ips = peer["ip_addresses"] as? [String] {
+                                Text("IP: \(ips.joined(separator: ", "))")
+                            }
+                        }
+                        .padding(8)
+                        .background(Color.gray.opacity(0.1))
+                        .cornerRadius(8)
+                    }
+                }
+            }
+    
         }
+        .onAppear {
+            discoveryService.start()
+        }
+    }
+    
+    init(isLeader: Bool = false) {
+        self.isLeader = isLeader
+        _discoveryService = State(wrappedValue: DiscoveryService(isLeader: isLeader))
     }
 
     func connect() {
         statusText = "Searching for cluster leader..."
         
-        if isLeader {
-            statusText = "Creating new cluster"
-            startLeader()
-            
+        // Check if a leader already exists
+        if let leader = discoveryService.devices.first(where: { $0.isLeader }) {
+            statusText = "Joining cluster"
+            startPeer(leader)
         } else {
-            if let leader = discoveryService.devices.first(where: { $0.isLeader }) {
-                statusText = "Joining cluster"
-                startPeer(leader)
+            // No leader found - wait 2 seconds to see if one appears
+            statusText = "Waiting for leader..."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                if let leader = self.discoveryService.devices.first(where: { $0.isLeader }) {
+                    self.statusText = "Joining cluster"
+                    self.startPeer(leader)
+                } else {
+                    // Still no leader - become the leader
+                    self.statusText = "No leader found. Becoming leader..."
+                    self.startLeader()
+                }
             }
         }
-        
     }
+    
 
     func startLeader() {
         do {
+            discoveryService.becomeLeader()
             let newLeader = try ClusterLeader()
             self.leader = newLeader
             newLeader.start()
