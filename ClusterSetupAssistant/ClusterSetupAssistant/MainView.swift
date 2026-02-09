@@ -9,77 +9,128 @@
 //
 
 import SwiftUI
-
-// Enum for sidebar options
-// Note: I learned a lot of the sidebar stuff from this video: https://www.youtube.com/watch?v=8buuKon6ZdQ
-enum SidebarItem: String, Identifiable, CaseIterable {
-    var id: String { rawValue }
-
-    case overview = "Overview"
-}
-
-// This is code from the scripted "Add Node" stuff, gonna need to be modified to work with backend logic
-struct NodeItemView: View {
-    let index: Int
-    var body: some View {
-        VStack {
-            Image("Mac_Studio_Image")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(height: 80)
-                .foregroundColor(.gray)
-            Text("Node \(index)")
-                .font(.caption)
-        }
-    }
-}
+import Network
 
 struct MainView: View {
-    @State private var selection: SidebarItem? = .overview  // For the sidebar
 
-    @State private var showError = false    // activated by the error button
-    @State private var showDeviceDiscovery = false  // This activates the device discovery process/popup
+    @State private var discoveryService = DiscoveryService()
+    @State private var hasStartedDiscovery = false
+
+    @State private var leader: ClusterLeader?
+    @State private var peer: ClusterPeer?
+    @State private var statusText: String = "Not connected"
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarItem.allCases, selection: $selection) { item in
-                NavigationLink(value: item) {
-                    Label(item.rawValue, systemImage: "square.grid.2x2")
-                }
+            List {
+                Label("Overview", systemImage: "square.grid.2x2")
             }
             .navigationTitle("View Clusters")
         } detail: {
-            // This is the actual content area, it's blank for now but this is where the graph stuff would go
             ZStack {
-                // Just keeping it blank temporarily
-                Color.clear
-
-                // Error popup
-                if showError {
-                    ErrorPopup(isShown: $showError)
-                }
-
+                DiscoveryView(statusText: $statusText)
             }
-            .toolbar {
-                ToolbarItem {
-                    Button(action: { showError = true }) {
-                        Text("Error")
-                            .foregroundColor(.red)
-                    }
-                }
-                ToolbarItem {
-                    Button(action: { showDeviceDiscovery = true }) {
-                        Image(systemName: "plus")
-                    }
-                }
+            .onAppear {
+                startIfNeeded()
             }
+        }
+    }
+
+    private func startIfNeeded() {
+        guard !hasStartedDiscovery else { return }
+        hasStartedDiscovery = true
+
+        discoveryService.start()
+        connect()
+    }
+
+    private func connect() {
+        statusText = "Searching for cluster leader..."
+
+        // Try immediately
+        if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
+            startPeer(leaderDevice)
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
+                self.startPeer(leaderDevice)
+            } else {
+                self.startLeader()
+            }
+        }
+    }
+
+    private func startLeader() {
+        statusText = "No leader found. Becoming leader..."
+
+        discoveryService.becomeLeader()
+
+        guard let listener = discoveryService.listener else {
+            print("Listener not ready")
+            return
+        }
+
+        let newLeader = ClusterLeader(
+            nodeID: discoveryService.leaderID,
+            listener: listener
+        )
+
+        leader = newLeader
+        newLeader.start()
+
+        let selfInfo: [String: Any] = [
+            "role": "leader",
+            "node_id": discoveryService.leaderID,
+            "hostname": Host.current().localizedName ?? "This Mac",
+            "chip_name": "Apple Silicon",
+            "physical_memory": ProcessInfo.processInfo.physicalMemory
+        ]
+
+        ClusterState.shared.update(from: [
+            "total_peers": 1,
+            "peers": [selfInfo]
+        ])
         
-        }
-        // Sheets are basically fancier popups, with more space available
-        .sheet(isPresented: $showDeviceDiscovery) {
-            DeviceDiscoveryView(isShown: $showDeviceDiscovery)
+        statusText = "Leader ready - waiting for peers"
+        
+    }
+
+    private func startPeer(_ leaderDevice: Device) {
+
+        if leaderDevice.id == discoveryService.leaderID {
+            return
         }
 
-    }   
+        statusText = "Joining cluster..."
 
+        let params = NWParameters.tcp
+        params.includePeerToPeer = true
+
+        let connection = NWConnection(to: leaderDevice.endpoint, using: params)
+
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                print("Peer TCP ready")
+
+                let newPeer = ClusterPeer(
+                    connection: connection,
+                    nodeID: self.discoveryService.leaderID
+                )
+
+                self.peer = newPeer
+                newPeer.start()
+
+            case .failed(let error):
+                print("Peer connection failed:", error)
+
+            default:
+                break
+            }
+        }
+
+        connection.start(queue: .main)
+    }
 }

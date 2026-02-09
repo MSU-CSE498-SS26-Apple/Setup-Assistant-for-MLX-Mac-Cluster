@@ -119,6 +119,10 @@ struct Device: Identifiable, Hashable {
                 guard let id = txtRecord["id"] else {
                     return nil
                 }
+                if id == self.leaderID {
+                         print("Ignoring self device:", id)
+                         return nil
+                     }
                 return Device(
                     id: id,
                     endpoint: result.endpoint,
