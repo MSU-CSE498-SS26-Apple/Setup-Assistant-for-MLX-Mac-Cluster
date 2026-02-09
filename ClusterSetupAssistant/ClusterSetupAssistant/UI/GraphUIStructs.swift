@@ -71,7 +71,7 @@ struct Node: Codable, Identifiable {
     
     var frame: CGRect
     // optional image arg
-    var imageName: String? = "studio_transparent"
+    var imageName: String? = "mac-studio-2025"
     
 }
 

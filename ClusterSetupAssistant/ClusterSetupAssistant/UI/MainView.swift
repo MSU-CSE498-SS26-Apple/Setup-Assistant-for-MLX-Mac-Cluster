@@ -15,6 +15,10 @@ struct MainView: View {
 
     @State private var discoveryService = DiscoveryService()
     @State private var hasStartedDiscovery = false
+    @State private var showGraph = false
+    @StateObject private var clusterState = ClusterState.shared
+
+
 
     @State private var leader: ClusterLeader?
     @State private var peer: ClusterPeer?
@@ -27,11 +31,23 @@ struct MainView: View {
             }
             .navigationTitle("View Clusters")
         } detail: {
-            ZStack {
-                DiscoveryView(statusText: $statusText)
-            }
-            .onAppear {
-                startIfNeeded()
+            NavigationStack {
+                ZStack {
+                    DiscoveryView(statusText: $statusText)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Continue") {
+                            buildGraphAndContinue()
+                        }
+                    }
+                }
+                .onAppear {
+                    startIfNeeded()
+                }
+                .navigationDestination(isPresented: $showGraph) {
+                    GraphScreen()
+                }
             }
         }
     }
@@ -133,4 +149,26 @@ struct MainView: View {
 
         connection.start(queue: .main)
     }
+    
+    private func buildGraphAndContinue() {
+        do {
+            let peers = ClusterState.shared.peers
+
+            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
+
+            let graph = try FinalGraph.buildGraph(
+                nodes: nodes,
+                tbHosts: tbHosts
+            )
+
+            GraphState.shared.update(graph: graph)
+            showGraph = true
+
+        } catch {
+            GraphState.shared.fail(error)
+            showGraph = true
+        }
+    }
+
 }
