@@ -6,16 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		1692916D2F347A5B0007E74C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291632F347A5B0007E74C /* Models.swift */; };
-		1692916E2F347A5B0007E74C /* ReverseIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291642F347A5B0007E74C /* ReverseIndex.swift */; };
-		169291702F347A5B0007E74C /* Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291602F347A5B0007E74C /* Export.swift */; };
-		169291712F347A5B0007E74C /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1692915F2F347A5B0007E74C /* Connectivity.swift */; };
-		169291732F347A5B0007E74C /* IPConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291612F347A5B0007E74C /* IPConfig.swift */; };
-		169291792F348CC90007E74C /* FinalGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169291782F348CC30007E74C /* FinalGraph.swift */; };
-		1692917B2F349B260007E74C /* GraphTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1692917A2F349B1F0007E74C /* GraphTest.swift */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
 		A9CECB1B2F2BE1FA001B1274 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -34,15 +24,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		1692915F2F347A5B0007E74C /* Connectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectivity.swift; sourceTree = "<group>"; };
-		169291602F347A5B0007E74C /* Export.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Export.swift; sourceTree = "<group>"; };
-		169291612F347A5B0007E74C /* IPConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPConfig.swift; sourceTree = "<group>"; };
-		169291622F347A5B0007E74C /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
-		169291632F347A5B0007E74C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		169291642F347A5B0007E74C /* ReverseIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReverseIndex.swift; sourceTree = "<group>"; };
-		169291762F3480010007E74C /* AdapterConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdapterConfig.swift; sourceTree = "<group>"; };
-		169291782F348CC30007E74C /* FinalGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinalGraph.swift; sourceTree = "<group>"; };
-		1692917A2F349B1F0007E74C /* GraphTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphTest.swift; sourceTree = "<group>"; };
 		A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClusterSetupAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB1A2F2BE1FA001B1274 /* ClusterSetupAssistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -91,36 +72,9 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		169291652F347A5B0007E74C /* graph */ = {
-			isa = PBXGroup;
-			children = (
-				1692917A2F349B1F0007E74C /* GraphTest.swift */,
-				169291782F348CC30007E74C /* FinalGraph.swift */,
-				169291762F3480010007E74C /* AdapterConfig.swift */,
-				1692915F2F347A5B0007E74C /* Connectivity.swift */,
-				169291602F347A5B0007E74C /* Export.swift */,
-				169291612F347A5B0007E74C /* IPConfig.swift */,
-				169291622F347A5B0007E74C /* main.swift */,
-				169291632F347A5B0007E74C /* Models.swift */,
-				169291642F347A5B0007E74C /* ReverseIndex.swift */,
-			);
-			name = graph;
-			path = ../graph;
-			sourceTree = SOURCE_ROOT;
-		};
-		1692916A2F347A5B0007E74C /* src */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = src;
-			path = ../src;
-			sourceTree = SOURCE_ROOT;
-		};
 		A9CECB042F2BE1F8001B1274 = {
 			isa = PBXGroup;
 			children = (
-				169291652F347A5B0007E74C /* graph */,
-				1692916A2F347A5B0007E74C /* src */,
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
 				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
 				A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
@@ -282,13 +236,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				169291792F348CC90007E74C /* FinalGraph.swift in Sources */,
-				1692916D2F347A5B0007E74C /* Models.swift in Sources */,
-				1692916E2F347A5B0007E74C /* ReverseIndex.swift in Sources */,
-				169291702F347A5B0007E74C /* Export.swift in Sources */,
-				169291712F347A5B0007E74C /* Connectivity.swift in Sources */,
-				169291732F347A5B0007E74C /* IPConfig.swift in Sources */,
-				1692917B2F349B260007E74C /* GraphTest.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
