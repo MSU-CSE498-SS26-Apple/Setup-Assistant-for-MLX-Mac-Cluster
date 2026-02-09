@@ -37,7 +37,7 @@ final class ClusterPeer {
         info["physical_memory"] = processInfo.physicalMemory
         
         // Chipname
-        info["chip"] = SystemInfo.chipName
+        info["chip_name"] = SystemInfo.chipName
         
 #if canImport(UIKit)
         // iOS/iPadOS device info.

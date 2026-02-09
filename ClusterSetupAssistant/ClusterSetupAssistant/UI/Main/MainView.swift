@@ -100,7 +100,7 @@ struct MainView: View {
             "role": "leader",
             "node_id": discoveryService.leaderID,
             "hostname": Host.current().localizedName ?? "This Mac",
-            "chip_name": "Apple Silicon",
+            "chip_name": SystemInfo.chipName,
             "physical_memory": ProcessInfo.processInfo.physicalMemory
         ]
 
