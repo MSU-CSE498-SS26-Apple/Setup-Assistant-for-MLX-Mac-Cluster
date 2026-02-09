@@ -25,71 +25,63 @@ struct DiscoveryView: View {
     
     var body: some View {
         VStack {
-            VStack(spacing: 20) {
                 
-                Text(statusText)
-                    .font(.headline)
-                
-                Button("Connect to Cluster") {
-                    connect()
-                }
-                
-                let leaders = discoveryService.devices.filter { $0.isLeader }
-                if !leaders.isEmpty {
-                    VStack {
-                        Text("Discovered Leader")
-                            .font(.subheadline)
-                        
-                        ForEach(leaders) { device in
-                            Text(device.name)
-                                .font(.caption)
-                        }
-                    }
-                } else if !discoveryService.devices.isEmpty {
-                    Text("Found \(discoveryService.devices.count) device(s) but none are leaders")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                }
-            }
-            .padding()
+            Text(statusText)
+                .font(.headline)
+                .padding()
             
             if clusterState.totalPeers > 0 {
-                VStack(alignment: .leading, spacing: 8) {
-                    
-                    Text("Cluster Devices (\(clusterState.totalPeers))")
-                        .font(.headline)
+                HStack(alignment: .top, spacing: 18) {
                     
                     ForEach(clusterState.peers.indices, id: \.self) { index in
                         let peer = clusterState.peers[index]
+                        let isLeader = peer["role"] as? String ?? "Unknown" == "leader"
                         
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(peer["hostname"] as? String ?? "Unknown")
-                                .font(.subheadline)
-                                .bold()
+                            Image("mac-studio-2025")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .shadow(color: isLeader ? .accentColor.opacity(0.5) : .black.opacity(0.33), radius: 40, y: 10)
                             
-                            if let os = peer["os_version"] as? String {
-                                Text("OS: \(os)")
+                                .padding(16)
+                        
+                            Text(peer["hostname"] as? String ?? "Unknown")
+                                .font(.headline)
+                            
+                            isLeader ? Text("Leader").foregroundColor(.accentColor) : nil
+                            
+                            HStack{
+                                Text("Chip")
+                                    .font(.body)
+                                Text(peer["chip_name"] as? String ?? "Unknown")
+                                    .foregroundColor(.secondary)
+                                    .font(.body)
                             }
                             
                             if let mem = peer["physical_memory"] as? UInt64 {
                                 let gb = Double(mem) / 1_073_741_824
-                                Text(String(format: "Memory: %.2f GB", gb))
+                                
+                                HStack{
+                                    Text("Memory")
+                                        .font(.body)
+                                    Text(String(format: "%.2f GB", gb))
+                                        .foregroundColor(.secondary)
+                                        .font(.body)
+                                }
                             }
                             
-                            if let ips = peer["ip_addresses"] as? [String] {
-                                Text("IP: \(ips.joined(separator: ", "))")
-                            }
-                        }
-                        .padding(8)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(8)
+                            
+                            
+                        }.frame(width: 140)
                     }
                 }
+                .padding(20)
             }
             
         }
         .onAppear {
             discoveryService.start()
+            connect()
         }
     }
     

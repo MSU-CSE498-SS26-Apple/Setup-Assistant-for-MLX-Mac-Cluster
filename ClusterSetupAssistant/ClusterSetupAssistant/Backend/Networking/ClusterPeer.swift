@@ -21,7 +21,6 @@ final class ClusterPeer {
         self.nodeID = nodeID
         self.hostname = Host.current().localizedName ?? "unknown"
     }
-
     
     // Gather device info
     private func getDeviceInfo() -> [String: Any] {
@@ -36,6 +35,9 @@ final class ClusterPeer {
         let processInfo = ProcessInfo.processInfo
         info["os_version"] = processInfo.operatingSystemVersionString
         info["physical_memory"] = processInfo.physicalMemory
+        
+        // Chipname
+        info["chip"] = SystemInfo.chipName
         
 #if canImport(UIKit)
         // iOS/iPadOS device info.

@@ -20,10 +20,14 @@ struct DeviceDiscoveryView: View {
                 .font(.title)
                 .fontWeight(.bold)
 
-            Text("Device discovery stuff to be filled in here")
+            Text("Devices ready to join the cluster")
                 .foregroundColor(.secondary)
 
+            DiscoveryView()
+            
             HStack {
+                Spacer()
+                
                 Button("Cancel") {
                     isShown = false
                 }
@@ -35,7 +39,7 @@ struct DeviceDiscoveryView: View {
             }
         }
         .padding()
-        .frame(width: 500, height: 400)
+//        .frame(width: 500, height: 400)
     }
 }
 

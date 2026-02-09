@@ -162,6 +162,7 @@ final class ClusterLeader {
             "hostname": Host.current().localizedName ?? "Leader",
             "os_version": processInfo.operatingSystemVersionString,
             "physical_memory": processInfo.physicalMemory,
+            "chip_name": SystemInfo.chipName,
             "ip_addresses": [],
             "role": "leader",
             "is_self": true
