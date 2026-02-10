@@ -50,10 +50,14 @@ enum NodeState {
 }
 
 struct DashboardView: View {
+    @Environment(Devices.self) private var devices: Devices
+
     @State private var discoveryService = DiscoveryService()
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
     @StateObject private var clusterState = ClusterState.shared
+
+    @Environment(AreNodesFound.self) private var areNodesFound
 
 
     @State private var leader: ClusterLeader?
@@ -114,7 +118,6 @@ struct DashboardView: View {
                 Button(action: {
                     self.startLeader()
                     // Add new data
-                    Devices.shared.devices.append(.init(name: leader!.name, image: "mac-studio-2025"))
                     nodeState = .setupInProgress
                     openWindow(id: "setup")
                 }) {
@@ -141,6 +144,9 @@ struct DashboardView: View {
         .frame(width: 290, height: isSetup ? 120 : 95)
         .onAppear {
             startIfNeeded()
+        }
+        .onChange(of: areNodesFound.b) {
+//            leader
         }
     }
     
@@ -173,6 +179,9 @@ struct DashboardView: View {
     func startLeader() {
         statusText = "No leader found. Becoming leader..."
 
+        if leader != nil {
+            return
+        }
         discoveryService.becomeLeader()
 
         guard let listener = discoveryService.listener else {
@@ -180,11 +189,13 @@ struct DashboardView: View {
             return
         }
 
+
         let newLeader = ClusterLeader(
             nodeID: discoveryService.leaderID,
-            listener: listener
+            listener: listener,
+            devices: devices
         )
-
+        
         leader = newLeader
         newLeader.start()
 
@@ -202,6 +213,10 @@ struct DashboardView: View {
             "total_peers": 1,
             "peers": [selfInfo]
         ])
+        
+
+        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025"))
+
 
         statusText = "Leader ready - waiting for peers"
     }

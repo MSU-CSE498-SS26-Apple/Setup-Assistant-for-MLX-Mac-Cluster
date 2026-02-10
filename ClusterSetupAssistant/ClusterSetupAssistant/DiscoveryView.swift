@@ -158,10 +158,11 @@ struct GraphView: View {
 
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
-//    @Environment(Devices.self) private var devices: Devices
+    @Environment(Devices.self) private var devices
 
-    @State var areNodesFound: Bool = false
-    
+//    @State var areNodesFound: Bool = false
+    @Environment(AreNodesFound.self) private var areNodesFound
+
 //    var nodes: [DeviceInfo] = [
 //        DeviceInfo(name: "Mac Studio", image: "mac-studio-2025"),
 //        DeviceInfo(name: "Mac Studio 1", image: "mac-studio-2025"),
@@ -190,7 +191,7 @@ struct DiscoveryView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack{
-                    if !areNodesFound {
+                    if !areNodesFound.b {
                         Spacer()
                             .frame(height: 45)
 
@@ -207,7 +208,7 @@ struct DiscoveryView: View {
 
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 60) {
-                                    ForEach(Array(Devices.shared.devices.enumerated()), id: \.offset) {idx, d in
+                                    ForEach(Array(devices.devices.enumerated()), id: \.offset) {idx, d in
                                         StageItem(scrollMidX: scrollMidX) {
                                             VStack(spacing: 10) {
                                                 DeviceItem(
@@ -278,10 +279,10 @@ struct DiscoveryView: View {
                     }
                 }
                     .frame(height: 460)
-                    .animation(.easeInOut(duration: 0.5), value: areNodesFound)
+                    .animation(.easeInOut(duration: 0.5), value: areNodesFound.b)
 
                 ZStack {
-                    if !areNodesFound {
+                    if !areNodesFound.b {
                         Text("Click continue once all your devices are connected")
                             .foregroundColor(.blue)
                             .multilineTextAlignment(.center)
@@ -294,7 +295,7 @@ struct DiscoveryView: View {
                     }
                 }
                     .frame(height: 10)
-                    .animation(.easeInOut(duration: 1), value: areNodesFound)
+                    .animation(.easeInOut(duration: 1), value: areNodesFound.b)
 
                 HStack {
                     Button {
@@ -302,7 +303,7 @@ struct DiscoveryView: View {
 //                        WaitingView()
 //                            .navigationBarBackButtonHidden(true)
                     } label: {
-                        Text(!areNodesFound
+                        Text(!areNodesFound.b
                              ? "Quit"
                              : "Set Up Later"
                         )
@@ -311,13 +312,14 @@ struct DiscoveryView: View {
                     .controlSize(.large)
 
                     Button {
-                        if !areNodesFound {
-                            areNodesFound = true
+                        if !areNodesFound.b {
+                            areNodesFound.b = true
+                            
                         }
 //                        WaitingView()
 //                            .navigationBarBackButtonHidden(true)
                     } label: {
-                        Text(!areNodesFound
+                        Text(!areNodesFound.b
                              ? "Continue"
                              : "Try Again"
                         )

@@ -15,15 +15,19 @@ struct DeviceInfo : Identifiable {
 
 
 @Observable class Devices {
-    static let shared = Devices()
-    
     var devices: [DeviceInfo] = []
 }
 
+@Observable class AreNodesFound {
+    var b: Bool = false
+}
+
+
 @main
 struct ClusterSetupAssistantApp: App {
-//    var devices = Devices()
-    
+    var devices = Devices()
+    var areNodesFound = AreNodesFound()
+
     let Nodes = 1
     var body: some Scene {
         MenuBarExtra(
@@ -31,13 +35,15 @@ struct ClusterSetupAssistantApp: App {
             systemImage: "rectangle.3.group"
         ) {
             DashboardView()
-//                .environment(devices)
+                .environment(devices)
+                .environment(areNodesFound)
         }
             .menuBarExtraStyle(.window)
         
         Window("Cluster Setup", id: "setup") {
             IntroView()
-//                .environment(devices)
+                .environment(devices)
+                .environment(areNodesFound)
                 .frame(width: 900, height: 550)
         }
             .windowStyle(.hiddenTitleBar)

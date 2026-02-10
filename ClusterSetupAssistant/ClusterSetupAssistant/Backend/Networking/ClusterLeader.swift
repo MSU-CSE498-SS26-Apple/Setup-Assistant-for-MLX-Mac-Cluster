@@ -18,14 +18,16 @@ final class ClusterLeader {
     private var connectedPeers: [(connection: NWConnection?, info: [String: Any])] = []
     
     var name: String = ""
-    
+    var devices: Devices
+
     // Wait for peers
     private var readyPeers = Set<String>()
 
     //Constructor (defaults to port 5555).
-    init(nodeID: String, listener: NWListener) {
+    init(nodeID: String, listener: NWListener, devices: Devices) {
         self.nodeID = nodeID
         self.listener = listener
+        self.devices = devices
     }
        
     //Listens for new connections.
@@ -88,6 +90,8 @@ final class ClusterLeader {
                 ], over: connection)
 
                 self.broadcastClusterState()
+                
+                self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025"))
 
             case "peer_ready":
                 if let id = json["node_id"] as? String {
@@ -242,7 +246,9 @@ final class ClusterLeader {
         print("All peers ready — building graph")
         buildAndBroadcastGraph()
     }
-
-
+    
+    func d() {
+        
+    }
 }
 
