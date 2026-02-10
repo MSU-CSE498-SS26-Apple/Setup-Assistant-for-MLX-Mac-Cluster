@@ -101,6 +101,7 @@
 			buildPhases = (
 				A9CECB092F2BE1F8001B1274 /* Sources */,
 				A9CECB0A2F2BE1F8001B1274 /* Frameworks */,
+				846D99692F3AD56300C51C43 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -206,6 +207,13 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		846D99692F3AD56300C51C43 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A9CECB182F2BE1FA001B1274 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;

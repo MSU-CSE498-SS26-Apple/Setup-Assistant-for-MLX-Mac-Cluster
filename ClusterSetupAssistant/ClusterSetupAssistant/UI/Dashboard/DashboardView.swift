@@ -13,6 +13,7 @@
 //
 
 import SwiftUI
+import Network
 
 enum NodeState {
     case notSetup
@@ -49,12 +50,22 @@ enum NodeState {
 }
 
 struct DashboardView: View {
+    @State private var discoveryService = DiscoveryService()
+    @State private var hasStartedDiscovery = false
+    @State private var showGraph = false
+    @StateObject private var clusterState = ClusterState.shared
+
+
+    @State private var leader: ClusterLeader?
+    @State private var peer: ClusterPeer?
+    @State private var statusText: String = "Not connected"
+    
     @Environment(\.openWindow) private var openWindow
     
-    @State var NodeState: NodeState = .notSetup
+    @State var nodeState: NodeState = .notSetup
 
     var isSetup: Bool {
-        NodeState != .notSetup && NodeState != .setupInProgress
+        nodeState != .notSetup && nodeState != .setupInProgress
     }
 
     @State private var isHovering = false
@@ -70,12 +81,12 @@ struct DashboardView: View {
 
                         Spacer()
 
-                        Text(NodeState.statusText)
+                        Text(nodeState.statusText)
                             .font(.callout)
                             .foregroundColor(.gray)
 
                         Circle()
-                            .fill(NodeState.color)
+                            .fill(nodeState.color)
                             .frame(width: 6, height: 6)
                     }
 
@@ -91,7 +102,7 @@ struct DashboardView: View {
                     Divider()
 
                     HStack {
-                        Text(NodeState.jobText)
+                        Text(nodeState.jobText)
                             .font(.callout)
                             .foregroundColor(.gray)
                         Spacer()
@@ -101,7 +112,11 @@ struct DashboardView: View {
                 Divider()
 
                 Button(action: {
-                    openWindow(id: "cluster-setup")
+                    self.startLeader()
+                    // Add new data
+                    Devices.shared.devices.append(.init(name: leader!.name, image: "mac-studio-2025"))
+                    nodeState = .setupInProgress
+                    openWindow(id: "setup")
                 }) {
                     HStack {
                         Text(isSetup ? "Cluster Settings..." : "Setup Cluster…")
@@ -124,5 +139,113 @@ struct DashboardView: View {
             .frame(width: 260, height: isSetup ? 110 : 85)
         }
         .frame(width: 290, height: isSetup ? 120 : 95)
+        .onAppear {
+            startIfNeeded()
+        }
+    }
+    
+    func startIfNeeded() {
+        guard !hasStartedDiscovery else { return }
+        hasStartedDiscovery = true
+
+        discoveryService.start()
+        connect()
+    }
+
+    func connect() {
+        statusText = "Searching for cluster leader..."
+
+        // Try immediately
+        if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
+            startPeer(leaderDevice)
+            return
+        }
+
+//        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+//            if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
+//                self.startPeer(leaderDevice)
+//            } else {
+//                self.startLeader()
+//            }
+//        }
+    }
+
+    func startLeader() {
+        statusText = "No leader found. Becoming leader..."
+
+        discoveryService.becomeLeader()
+
+        guard let listener = discoveryService.listener else {
+            print("Listener not ready")
+            return
+        }
+
+        let newLeader = ClusterLeader(
+            nodeID: discoveryService.leaderID,
+            listener: listener
+        )
+
+        leader = newLeader
+        newLeader.start()
+
+        let selfInfo: [String: Any] = [
+            "role": "leader",
+            "node_id": discoveryService.leaderID,
+            "hostname": String(Host.current().localizedName ?? "This Mac"),
+            "chip_name": SystemInfo.chipName,
+            "physical_memory": ProcessInfo.processInfo.physicalMemory
+        ]
+        
+        leader!.name = String(Host.current().localizedName ?? "This Mac")
+
+        ClusterState.shared.update(from: [
+            "total_peers": 1,
+            "peers": [selfInfo]
+        ])
+
+        statusText = "Leader ready - waiting for peers"
+    }
+
+
+
+    func startPeer(_ leaderDevice: Device) {
+
+        if leaderDevice.id == discoveryService.leaderID {
+            return
+        }
+
+        statusText = "Joining cluster..."
+
+        let params = NWParameters.tcp
+        params.includePeerToPeer = true
+
+        let connection = NWConnection(to: leaderDevice.endpoint, using: params)
+
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                print("Peer TCP ready")
+
+                let newPeer = ClusterPeer(
+                    connection: connection,
+                    nodeID: self.discoveryService.leaderID
+                )
+
+                self.peer = newPeer
+                newPeer.start()
+                
+                
+
+            case .failed(let error):
+                print("Peer connection failed:", error)
+
+            default:
+                break
+            }
+        }
+
+        connection.start(queue: .main)
     }
 }
+
+

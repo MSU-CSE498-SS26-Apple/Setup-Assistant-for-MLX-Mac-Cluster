@@ -41,12 +41,6 @@ struct StageItem<Content: View>: View {
     }
 }
 
-struct DeviceInfo : Identifiable {
-    let id = UUID()
-    let name: String
-    let image: String
-}
-
 struct GraphView: View {
     let nodes: [DeviceInfo]
     
@@ -139,6 +133,7 @@ struct GraphView: View {
                             path.addCurve(to: end, control1: control1, control2: control2)
                         }
                         .stroke(.blue, lineWidth: 2)
+                        .opacity(0.5)
                     }
                 }
 
@@ -159,31 +154,22 @@ struct GraphView: View {
             }
         }
     }
-
 }
 
 struct DiscoveryView: View {
-    
-    //    @State private var discoveryService = DiscoveryService()
-    //    @State private var hasStartedDiscovery = false
-    //    @State private var showGraph = false
-    //    @StateObject private var clusterState = ClusterState.shared
-    //
-    //
-    //    @State private var leader: ClusterLeader?
-    //    @State private var peer: ClusterPeer?
-    //    @State private var statusText: String = "Not connected"
-    //
+    @Environment(\.dismissWindow) private var dismissWindow
+//    @Environment(Devices.self) private var devices: Devices
+
     @State var areNodesFound: Bool = false
     
-    var nodes: [DeviceInfo] = [
-        DeviceInfo(name: "Mac Studio", image: "mac-studio-2025"),
-        DeviceInfo(name: "Mac Studio 1", image: "mac-studio-2025"),
-        DeviceInfo(name: "Mac Studio 2", image: "mac-studio-2025"),
-        DeviceInfo(name: "Mac Studio 3", image: "mac-studio-2025"),
-        DeviceInfo(name: "Mac Studio 4", image: "mac-studio-2025"),
-        DeviceInfo(name: "Mac Studio 5", image: "mac-studio-2025"),
-    ]
+//    var nodes: [DeviceInfo] = [
+//        DeviceInfo(name: "Mac Studio", image: "mac-studio-2025"),
+//        DeviceInfo(name: "Mac Studio 1", image: "mac-studio-2025"),
+//        DeviceInfo(name: "Mac Studio 2", image: "mac-studio-2025"),
+//        DeviceInfo(name: "Mac Studio 3", image: "mac-studio-2025"),
+//        DeviceInfo(name: "Mac Studio 4", image: "mac-studio-2025"),
+//        DeviceInfo(name: "Mac Studio 5", image: "mac-studio-2025"),
+//    ]
     
     let colors: [Color] = [.blue, .purple, .teal, .green]
     
@@ -203,267 +189,171 @@ struct DiscoveryView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                    VStack{
-                        if !areNodesFound {
-                            Spacer()
-                                .frame(height: 45)
-    
-                            Text("Setting Up a Mac Cluster")
-                                .font(.largeTitle)
-                                .bold()
-                                .frame(height: 30)
-                            //                    .background(.blue)
-    
-                            Spacer()
-                                .frame(height: 55)
-                            GeometryReader { scrollGeo in
-                                let scrollMidX = scrollGeo.frame(in: .global).midX
-    
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 60) {
-                                        ForEach(nodes.indices, id: \.self) { idx in
-                                            StageItem(scrollMidX: scrollMidX) {
-                                                VStack(spacing: 10) {
-                                                    DeviceItem(
-                                                        name: nodes[idx].name,
-                                                        image: nodes[idx].image,
-                                                        gradientColors: [
-                                                            colors[idx % colors.count],
-                                                            colors[(idx + 1) % colors.count]
-                                                        ],
-                                                        isExpanded: selectedIndex == idx
-                                                    )
-                                                        .onTapGesture {
-                                                            if selectedIndex == idx {
-                                                                selectedIndex = nil
-                                                            } else {
-                                                                selectedIndex = idx
-                                                            }
+                VStack{
+                    if !areNodesFound {
+                        Spacer()
+                            .frame(height: 45)
+
+                        Text("Setting Up a Mac Cluster")
+                            .font(.largeTitle)
+                            .bold()
+                            .frame(height: 30)
+                        //                    .background(.blue)
+
+                        Spacer()
+                            .frame(height: 55 - 30)
+                        GeometryReader { scrollGeo in
+                            let scrollMidX = scrollGeo.frame(in: .global).midX
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 60) {
+                                    ForEach(Array(Devices.shared.devices.enumerated()), id: \.offset) {idx, d in
+                                        StageItem(scrollMidX: scrollMidX) {
+                                            VStack(spacing: 10) {
+                                                DeviceItem(
+                                                    name: d.name,
+                                                    image: d.image,
+                                                    gradientColors: [
+//                                                        colors[idx % colors.count],
+//                                                        colors[(idx + 1) % colors.count]
+                                                    ],
+                                                    isExpanded: selectedIndex == idx
+                                                )
+                                                    .onTapGesture {
+                                                        if selectedIndex == idx {
+                                                            selectedIndex = nil
+                                                        } else {
+                                                            selectedIndex = idx
                                                         }
-                                                    Text(nodes[idx].name)
-                                                        .font(.system(size: 11 * 1.2))
-                                                }
-    
+                                                    }
+                                                Text(d.name)
+                                                    .font(.system(size: 11 * 1.2))
                                             }
-                                            .offset(x: calculateOffset(for: idx))
-                                            .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
+
                                         }
+                                        .offset(x: calculateOffset(for: idx))
+                                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
                                     }
-                                    .frame(height: 150 + 40)
-                                    .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
                                 }
+                                .frame(height: 150 + 40 + 30 + 20)
+                                .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
                             }
-    
-                            Spacer()
-                                .frame(height: 30)
-    
-    
-                            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Bluetooth and Wi-Fi enabled, and has this app opened.")
-                                .multilineTextAlignment(.center)
-                                .frame(width: 350, height: 60)
-    
-    
+                        }
+
+                        Spacer()
+                            .frame(height: 30 - 20)
+
+
+                        Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Bluetooth and Wi-Fi enabled, and has this app opened.")
+                            .multilineTextAlignment(.center)
+                            .frame(width: 350, height: 60)
+
+
+                        Spacer()
+                            .frame(height: 40)
+                    }
+                    else {
+                        VStack(spacing: 0) {
+//                            Spacer()
+//                                .frame(height: 20)
+//                                .background(.purple)
+//
+//                            GraphView(nodes: devices)
+//                                .frame(width: 600, height: 360)
+
                             Spacer()
                                 .frame(height: 40)
+                                .background(.purple)
+
+
+                            Text("Unable To Create Cluster")
+                                .font(.largeTitle)
+                                .frame(height: 30)
+                                .bold()
+
+                            Spacer()
+                                .frame(height: 30)
                         }
-                        else {
-                            VStack(spacing: 0) {
-    //                            Spacer()
-    //                                .frame(height: 20)
-    //                                .background(.purple)
-    
-                                GraphView(nodes: nodes)
-                                    .frame(width: 600, height: 360)
-    
-                                Spacer()
-                                    .frame(height: 40)
-                                    .background(.purple)
-    
-    
-                                Text("Unable To Create Cluster")
-                                    .font(.largeTitle)
-                                    .frame(height: 30)
-                                    .bold()
-    
-                                Spacer()
-                                    .frame(height: 30)
-                            }
-                                .frame(width: 700, height: 460)
-                        }
+                            .frame(width: 700, height: 460)
                     }
-                        .frame(height: 460)
-                        .animation(.easeInOut(duration: 0.5), value: areNodesFound)
-    
-                    ZStack {
-                        if !areNodesFound {
-                            Text("Click continue once all your devices are connected")
-                                .foregroundColor(.blue)
-                                .multilineTextAlignment(.center)
-                                .transition(.opacity)
-                        } else {
-                            Text("Connect all Thunderbolt devices to complete the graph.")
-                                .foregroundColor(.blue)
-                                .multilineTextAlignment(.center)
-                                .transition(.opacity)
-                        }
-                    }
-                        .frame(height: 10)
-                        .animation(.easeInOut(duration: 1), value: areNodesFound)
-    
-                    HStack {
-                        NavigationLink {
-    //                        WaitingView()
-    //                            .navigationBarBackButtonHidden(true)
-                        } label: {
-                            Text(!areNodesFound
-                                 ? "Quit"
-                                 : "Set Up Later"
-                            )
-                                .frame(width: 100, height: 25)
-                        }
-                        .controlSize(.large)
-    
-                        Button {
-                            if !areNodesFound {
-                                areNodesFound = true
-                            }
-    //                        WaitingView()
-    //                            .navigationBarBackButtonHidden(true)
-                        } label: {
-                            Text(!areNodesFound
-                                 ? "Continue"
-                                 : "Try Again"
-                            )
-                                .frame(width: 100, height: 25)
-                        }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                    }
-                        .frame(height: 80)
                 }
+                    .frame(height: 460)
+                    .animation(.easeInOut(duration: 0.5), value: areNodesFound)
+
+                ZStack {
+                    if !areNodesFound {
+                        Text("Click continue once all your devices are connected")
+                            .foregroundColor(.blue)
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity)
+                    } else {
+                        Text("Connect all Thunderbolt devices to complete the graph.")
+                            .foregroundColor(.blue)
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity)
+                    }
+                }
+                    .frame(height: 10)
+                    .animation(.easeInOut(duration: 1), value: areNodesFound)
+
+                HStack {
+                    Button {
+                        dismissWindow(id: "setup")
+//                        WaitingView()
+//                            .navigationBarBackButtonHidden(true)
+                    } label: {
+                        Text(!areNodesFound
+                             ? "Quit"
+                             : "Set Up Later"
+                        )
+                            .frame(width: 100, height: 25)
+                    }
+                    .controlSize(.large)
+
+                    Button {
+                        if !areNodesFound {
+                            areNodesFound = true
+                        }
+//                        WaitingView()
+//                            .navigationBarBackButtonHidden(true)
+                    } label: {
+                        Text(!areNodesFound
+                             ? "Continue"
+                             : "Try Again"
+                        )
+                            .frame(width: 100, height: 25)
+                    }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
+                    .frame(height: 80)
             }
         }
-    }
-    
-    
-    
-    //    private func startIfNeeded() {
-    //        guard !hasStartedDiscovery else { return }
-    //        hasStartedDiscovery = true
-    //
-    //        discoveryService.start()
-    //        connect()
-    //    }
-    //
-    //    private func connect() {
-    //        statusText = "Searching for cluster leader..."
-    //
-    //        // Try immediately
-    //        if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
-    //            startPeer(leaderDevice)
-    //            return
-    //        }
-    //
-    //        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-    //            if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
-    //                self.startPeer(leaderDevice)
-    //            } else {
-    //                self.startLeader()
-    //            }
-    //        }
-    //    }
-    //
-    //    private func startLeader() {
-    //        statusText = "No leader found. Becoming leader..."
-    //
-    //        discoveryService.becomeLeader()
-    //
-    //        guard let listener = discoveryService.listener else {
-    //            print("Listener not ready")
-    //            return
-    //        }
-    //
-    //        let newLeader = ClusterLeader(
-    //            nodeID: discoveryService.leaderID,
-    //            listener: listener
-    //        )
-    //
-    //        leader = newLeader
-    //        newLeader.start()
-    //
-    //        let selfInfo: [String: Any] = [
-    //            "role": "leader",
-    //            "node_id": discoveryService.leaderID,
-    //            "hostname": Host.current().localizedName ?? "This Mac",
-    //            "chip_name": SystemInfo.chipName,
-    //            "physical_memory": ProcessInfo.processInfo.physicalMemory
-    //        ]
-    //
-    //        ClusterState.shared.update(from: [
-    //            "total_peers": 1,
-    //            "peers": [selfInfo]
-    //        ])
-    //
-    //        statusText = "Leader ready - waiting for peers"
-    //
-    //    }
-    //
-    //    private func startPeer(_ leaderDevice: Device) {
-    //
-    //        if leaderDevice.id == discoveryService.leaderID {
-    //            return
-    //        }
-    //
-    //        statusText = "Joining cluster..."
-    //
-    //        let params = NWParameters.tcp
-    //        params.includePeerToPeer = true
-    //
-    //        let connection = NWConnection(to: leaderDevice.endpoint, using: params)
-    //
-    //        connection.stateUpdateHandler = { state in
-    //            switch state {
-    //            case .ready:
-    //                print("Peer TCP ready")
-    //
-    //                let newPeer = ClusterPeer(
-    //                    connection: connection,
-    //                    nodeID: self.discoveryService.leaderID
-    //                )
-    //
-    //                self.peer = newPeer
-    //                newPeer.start()
-    //
-    //            case .failed(let error):
-    //                print("Peer connection failed:", error)
-    //
-    //            default:
-    //                break
-    //            }
-    //        }
-    //
-    //        connection.start(queue: .main)
-    //    }
-    //
-    //    private func buildGraphAndContinue() {
-    //        do {
-    //            let peers = ClusterState.shared.peers
-    //
-    //            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-    //            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-    //
-    //            let graph = try FinalGraph.buildGraph(
-    //                nodes: nodes,
-    //                tbHosts: tbHosts
-    //            )
-    //
-    //            GraphState.shared.update(graph: graph)
-    //            showGraph = true
-    //
-    //        } catch {
-    //            GraphState.shared.fail(error)
-    //            showGraph = true
-    //        }
-    //    }
-    //}
 
+    }
+
+
+//    private func buildGraphAndContinue() {
+//        do {
+//            let peers = ClusterState.shared.peers
+//
+//            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+//            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
+//
+//            let graph = try FinalGraph.buildGraph(
+//                nodes: nodes,
+//                tbHosts: tbHosts
+//            )
+//
+//            GraphState.shared.update(graph: graph)
+//            showGraph = true
+//
+//        } catch {
+//            GraphState.shared.fail(error)
+//            showGraph = true
+//        }
+//    }
+}
+    
+    
+    

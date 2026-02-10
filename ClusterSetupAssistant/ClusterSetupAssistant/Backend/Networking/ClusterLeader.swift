@@ -17,6 +17,8 @@ final class ClusterLeader {
     // Store connection and peer info
     private var connectedPeers: [(connection: NWConnection?, info: [String: Any])] = []
     
+    var name: String = ""
+    
     // Wait for peers
     private var readyPeers = Set<String>()
 

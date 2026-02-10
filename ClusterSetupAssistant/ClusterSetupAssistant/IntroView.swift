@@ -11,7 +11,6 @@
 import SwiftUI
 
 struct IntroView: View {
-
     var body: some View {
         NavigationStack {
             VStack {
@@ -92,12 +91,26 @@ struct IntroView: View {
                     
                     Spacer()
                     
-                    // This HStack is for the buttons
-                    HStack(spacing: 20) {
-                        NavigationLink(destination: DiscoveryView()) {
-                            Text("Continue")
+                    HStack {
+                        NavigationLink {
+
+                        } label: {
+                            Text("Quit")
+                                .frame(width: 100, height: 25)
                         }
+                        .controlSize(.large)
+    
+                        NavigationLink {
+                            DiscoveryView()
+                                .navigationBarBackButtonHidden(true)
+                        } label: {
+                            Text("Continue")
+                                .frame(width: 100, height: 25)
+                        }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
                     }
+                        .frame(height: 80)
                 }
                 
             }

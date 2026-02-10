@@ -18,32 +18,32 @@ struct DeviceItem: View {
     var body: some View {
         VStack() {
             if #available(macOS 26.0, *) {
-                    HStack(spacing: 15 * size) {
-                        Image(image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 80 * size, height: 80 * size)
-                        
-                        if isExpanded {
-                            VStack(alignment: .leading, spacing: 5 * size) {
-                                Text(name)
-                                    .font(.system(size: 18 * size, weight: .bold))
-                                Text("ip: 35.9.22.81")
-                                    .font(.system(size: 14 * size))
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(3)
-                            }
-                            .transition(.opacity.combined(with: .move(edge: .trailing)))
+                HStack(spacing: 15 * size) {
+                    Image(image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 80 * size, height: 80 * size)
+                    
+                    if isExpanded {
+                        VStack(alignment: .leading, spacing: 5 * size) {
+                            Text(name)
+                                .font(.system(size: 18 * size, weight: .bold))
+                            Text("ip: 35.9.22.81")
+                                .font(.system(size: 14 * size))
+                                .foregroundColor(.secondary)
+                                .lineLimit(3)
                         }
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
                     }
-                    .padding(.horizontal, 15 * size)
-                    .frame(width: isExpanded ? 250 * size : 120 * size, height: 120 * size)
-                    .glassEffect()
+                }
+                .padding(.horizontal, 15 * size)
+                .frame(width: isExpanded ? 250 * size : 120 * size, height: 120 * size)
+                .glassEffect()
             } else {
                 // Fallback on earlier versions
             }
         }
-        .frame(width: 120 * size, height: 130 * size)
+        .frame(width: 120 * size, height: 160 * size)
     }
 }
 
