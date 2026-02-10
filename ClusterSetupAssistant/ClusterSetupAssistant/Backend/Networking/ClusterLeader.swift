@@ -90,7 +90,7 @@ final class ClusterLeader {
                 ], over: connection)
 
                 self.broadcastClusterState()
-                
+
                 if let tbConnections = json["tbConnections"] as? String {
                     if let ifaceMap = json["ifaceMap"] as? String {
                         self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
@@ -264,21 +264,26 @@ final class ClusterLeader {
                 print(error)
                 break
             }
-            let info = parse_hardware_ports(ports_string: device.ifaceMap)
+            interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
 
-            hosts.append(Host_(rank: idx, ssh_hostname: "host0", ports: ["35.9.22.80"]))
+            hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
         }
 
+        print(thunderbolt_connections)
         let (tb_hosts, uuid_reverse_index) = extract_connectivity(thunderbolt_connections: thunderbolt_connections, interface_maps: interface_maps)
-        
+
         let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
         
-        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
-        let rings = extract_rings(connectivity: connectivity)
-        print(rings)
-        if rings.count > 0 {
-            configure_ring(hosts: hosts, ips: ips, ring: rings[0])
-        }
+        print(tb_hosts)
+        
+        
+        
+//        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+//        let rings = extract_rings(connectivity: connectivity)
+//        print(rings)
+//        if rings.count > 0 {
+//            configure_ring(hosts: hosts, ips: ips, ring: rings[0])
+//        }
     }
 }
 

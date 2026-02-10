@@ -28,7 +28,9 @@ final class ClusterPeer {
             "type": "hello",
             "node_id": self.nodeID,
             "hostname": self.hostname,
-            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory)
+            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory),
+            "tbConnections": extract_tb_data(),
+            "ifaceMap": extract_interface()
         ]
         
         // OS version and physical memory.
@@ -38,6 +40,8 @@ final class ClusterPeer {
         
         // Chipname
         info["chip_name"] = SystemInfo.chipName
+//        info["tbConnections"] = extract_tb_data()
+//        info["ifaceMap"] = extract_interface()
         
 #if canImport(UIKit)
         // iOS/iPadOS device info.
@@ -76,8 +80,7 @@ final class ClusterPeer {
 //            print("Peer hello: first tb_port =", first)
 //        }
         
-        info["tbConnections"] = extract_tb_data().utf8
-        info["ifaceMap"] = extract_interface()
+
         return info
     }
     

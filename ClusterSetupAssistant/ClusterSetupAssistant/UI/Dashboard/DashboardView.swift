@@ -218,10 +218,7 @@ struct DashboardView: View {
         ])
         
 
-        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025", tbConnections: String(extract_tb_data().utf8), ifaceMap: extract_interface()))
-
-
-        statusText = "Leader ready - waiting for peers"
+        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025", tbConnections: extract_tb_data(), ifaceMap: extract_interface()))
     }
 
 
