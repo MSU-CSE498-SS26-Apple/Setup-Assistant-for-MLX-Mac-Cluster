@@ -10,8 +10,20 @@ import SwiftUI
 @main
 struct ClusterSetupAssistantApp: App {
     var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
+            MenuBarExtra(
+                "Menu Bar Example",
+                systemImage: "rectangle.3.group"
+            ) {
+                DashboardView()
+            }
+            .menuBarExtraStyle(.window)
+            
+            Window("Cluster Setup", id: "cluster-setup") {
+                IntroView()
+                    .frame(width: 900, height: 550)
+            }
+                .windowStyle(.hiddenTitleBar)
+
+//            ContentView()
     }
 }

@@ -101,7 +101,6 @@
 			buildPhases = (
 				A9CECB092F2BE1F8001B1274 /* Sources */,
 				A9CECB0A2F2BE1F8001B1274 /* Frameworks */,
-				A9CECB0B2F2BE1F8001B1274 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -144,7 +143,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A9CECB342F2BE1FA001B1274 /* Build configuration list for PBXNativeTarget "ClusterSetupAssistantUITests" */;
 			buildPhases = (
-				A9CECB202F2BE1FA001B1274 /* Sources */,
 				A9CECB212F2BE1FA001B1274 /* Frameworks */,
 				A9CECB222F2BE1FA001B1274 /* Resources */,
 			);
@@ -208,13 +206,6 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A9CECB0B2F2BE1F8001B1274 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A9CECB182F2BE1FA001B1274 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -240,13 +231,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A9CECB162F2BE1FA001B1274 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A9CECB202F2BE1FA001B1274 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
