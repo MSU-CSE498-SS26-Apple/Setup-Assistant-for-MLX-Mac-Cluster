@@ -11,6 +11,8 @@ struct DeviceInfo : Identifiable {
     let id = UUID()
     let name: String
     let image: String
+    let tbConnections: String
+    let ifaceMap: String
 }
 
 

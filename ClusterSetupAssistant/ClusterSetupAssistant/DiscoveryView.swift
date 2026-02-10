@@ -313,8 +313,8 @@ struct DiscoveryView: View {
 
                     Button {
                         if !areNodesFound.b {
+                            print("hi2w")
                             areNodesFound.b = true
-                            
                         }
 //                        WaitingView()
 //                            .navigationBarBackButtonHidden(true)

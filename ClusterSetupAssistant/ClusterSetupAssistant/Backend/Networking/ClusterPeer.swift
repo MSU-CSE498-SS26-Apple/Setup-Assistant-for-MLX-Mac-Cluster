@@ -58,24 +58,26 @@ final class ClusterPeer {
         info["ip_addresses"] = getIPAddresses()
         
         // TB ports
-        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
-        let tbPortsPayload: [[String: Any]] = ports.map { p in
-            [
-                "interface": p.interface,
-                "portUUID": p.portUUID,
-                "connectedToUUID": p.connectedToUUID as Any
-            ]
-        }
-        info["tb_ports"] = tbPortsPayload
-        
-        let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
-        print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
+//        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+//        let tbPortsPayload: [[String: Any]] = ports.map { p in
+//            [
+//                "interface": p.interface,
+//                "portUUID": p.portUUID,
+//                "connectedToUUID": p.connectedToUUID as Any
+//            ]
+//        }
+//        info["tb_ports"] = tbPortsPayload
+//        
+//        let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
+//        print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
 
 //        print("Peer hello: tb_ports count =", tbPortsPayload.count)
 //        if let first = tbPortsPayload.first {
 //            print("Peer hello: first tb_port =", first)
 //        }
         
+        info["tbConnections"] = extract_tb_data().utf8
+        info["ifaceMap"] = extract_interface()
         return info
     }
     

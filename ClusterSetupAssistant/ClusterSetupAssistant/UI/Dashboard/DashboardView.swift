@@ -146,7 +146,10 @@ struct DashboardView: View {
             startIfNeeded()
         }
         .onChange(of: areNodesFound.b) {
-//            leader
+            print("hi")
+            if let temp = leader {
+                temp.createIP()
+            }
         }
     }
     
@@ -215,7 +218,7 @@ struct DashboardView: View {
         ])
         
 
-        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025"))
+        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025", tbConnections: String(extract_tb_data().utf8), ifaceMap: extract_interface()))
 
 
         statusText = "Leader ready - waiting for peers"

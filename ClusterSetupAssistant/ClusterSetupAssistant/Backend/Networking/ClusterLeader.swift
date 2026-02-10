@@ -91,8 +91,10 @@ final class ClusterLeader {
 
                 self.broadcastClusterState()
                 
-                self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025"))
-
+                if let tbConnections = json["tbConnections"] as? String {
+                    if let ifaceMap = json["ifaceMap"] as? String {
+                        self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
+                    }}
             case "peer_ready":
                 if let id = json["node_id"] as? String {
                     print("Peer ready:", id)
@@ -247,8 +249,36 @@ final class ClusterLeader {
         buildAndBroadcastGraph()
     }
     
-    func d() {
+    func createIP() {
+        var thunderbolt_connections: [ThunderboltRoot] = []
+        var interface_maps: [[String : String]] = [[:]]
+        var hosts: [Host_] = []
         
+        let decoder = JSONDecoder()
+
+        for (idx, device) in devices.devices.enumerated() {
+            do {
+                let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
+                thunderbolt_connections.append(root)
+            } catch {
+                print(error)
+                break
+            }
+            let info = parse_hardware_ports(ports_string: device.ifaceMap)
+
+            hosts.append(Host_(rank: idx, ssh_hostname: "host0", ports: ["35.9.22.80"]))
+        }
+
+        let (tb_hosts, uuid_reverse_index) = extract_connectivity(thunderbolt_connections: thunderbolt_connections, interface_maps: interface_maps)
+        
+        let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        
+        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        let rings = extract_rings(connectivity: connectivity)
+        print(rings)
+        if rings.count > 0 {
+            configure_ring(hosts: hosts, ips: ips, ring: rings[0])
+        }
     }
 }
 
