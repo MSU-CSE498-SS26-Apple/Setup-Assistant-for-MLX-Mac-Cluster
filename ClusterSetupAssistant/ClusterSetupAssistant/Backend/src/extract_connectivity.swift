@@ -85,6 +85,7 @@ func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_
 
             name = t.device_name_key
             let tag = t.receptacle_1_tag.receptacle_id_key
+
             let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
             let connectedTo = connectedItems.first?.domain_uuid_key
 
@@ -92,6 +93,7 @@ func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_
             guard let iface: String = iface_map["Thunderbolt \(tag)"] else {
                 continue
             }
+
 
             ports.append(ThunderboltPort(iface: iface, uuid: uuid, connected_to: connectedTo))
         }
@@ -106,6 +108,6 @@ func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_
             uuid_reverse_index[p.uuid] = (i, j)
         }
     }
-    
+
     return (tb_hosts, uuid_reverse_index)
 }

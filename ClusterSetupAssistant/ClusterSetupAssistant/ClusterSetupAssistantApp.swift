@@ -17,20 +17,24 @@ struct DeviceInfo : Identifiable {
 
 
 @Observable class Devices {
-    var devices: [DeviceInfo] = []
+    var devices: [DeviceInfo] = [
+        DeviceInfo(name: "Jupiter", image: "mac-studio-2025", tbConnections: "", ifaceMap: ""),
+        DeviceInfo(name: "Neptune", image: "mac-studio-2025", tbConnections: "", ifaceMap: ""),
+        DeviceInfo(name: "Saturn", image: "mac-studio-2025", tbConnections: "", ifaceMap: ""),
+        DeviceInfo(name: "Mercury", image: "mac-studio-2025", tbConnections: "", ifaceMap: ""),
+        DeviceInfo(name: "Mars", image: "mac-studio-2025", tbConnections: "", ifaceMap: ""),
+    ]
 }
 
 @Observable class AreNodesFound {
     var b: Bool = false
 }
 
-
 @main
 struct ClusterSetupAssistantApp: App {
     var devices = Devices()
     var areNodesFound = AreNodesFound()
 
-    let Nodes = 1
     var body: some Scene {
         MenuBarExtra(
             "Menu Bar Example",

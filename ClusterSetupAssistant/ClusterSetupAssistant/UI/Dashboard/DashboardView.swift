@@ -44,7 +44,7 @@ enum NodeState {
         case .notSetup: return ""
         case .setupInProgress: return ""
         case .ready: return "No Job Running on Cluster"
-        case .running: return "mlx_test"
+        case .running: return "Qwen/Qwen-3b-Instruct-2507"
         }
     }
 }
@@ -55,7 +55,7 @@ struct DashboardView: View {
     @State private var discoveryService = DiscoveryService()
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
-    @StateObject private var clusterState = ClusterState.shared
+//    @StateObject private var clusterState = ClusterState.shared
 
     @Environment(AreNodesFound.self) private var areNodesFound
 
@@ -66,7 +66,7 @@ struct DashboardView: View {
     
     @Environment(\.openWindow) private var openWindow
     
-    @State var nodeState: NodeState = .notSetup
+    @State var nodeState: NodeState = .running
 
     var isSetup: Bool {
         nodeState != .notSetup && nodeState != .setupInProgress
@@ -94,7 +94,7 @@ struct DashboardView: View {
                             .frame(width: 6, height: 6)
                     }
 
-                    Text("Available Memory: 16/26 GB")
+                    Text("Available Memory: 497/640 GB")
                         .font(.callout)
                         .foregroundColor(.gray)
                 }
@@ -142,6 +142,8 @@ struct DashboardView: View {
             .frame(width: 260, height: isSetup ? 110 : 85)
         }
         .frame(width: 290, height: isSetup ? 120 : 95)
+//        .frame(width: 290 * 4, height: isSetup ? 120 * 4: 95)
+//        .scaleEffect(4.0)
         .onAppear {
             startIfNeeded()
         }
@@ -152,6 +154,7 @@ struct DashboardView: View {
             }
         }
     }
+    
     
     func startIfNeeded() {
         guard !hasStartedDiscovery else { return }
@@ -212,10 +215,10 @@ struct DashboardView: View {
         
         leader!.name = String(Host.current().localizedName ?? "This Mac")
 
-        ClusterState.shared.update(from: [
-            "total_peers": 1,
-            "peers": [selfInfo]
-        ])
+//        ClusterState.shared.update(from: [
+//            "total_peers": 1,
+//            "peers": [selfInfo]
+//        ])
         
 
         devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025", tbConnections: extract_tb_data(), ifaceMap: extract_interface()))
@@ -262,5 +265,3 @@ struct DashboardView: View {
         connection.start(queue: .main)
     }
 }
-
-

@@ -137,6 +137,22 @@ struct GraphView: View {
                     }
                 }
 
+                HStack {
+                    if let start = pos[nodes[nodes.count - 1].id],
+                       let end = pos[nodes[0].id] {
+                            Path { path in
+                            path.move(to: start)
+
+                            let control1 = CGPoint(x: start.x - 100, y: start.y)
+                            let control2 = CGPoint(x: end.x - 100, y: end.y)
+
+                            path.addCurve(to: end, control1: control1, control2: control2)
+                            }
+                            .stroke(.blue, lineWidth: 2)
+                            .opacity(0.5)
+                    }
+                }
+
                 ForEach(nodes) { node in
                     if let point = pos[node.id] {
                         // Pass in actual item
@@ -259,15 +275,15 @@ struct DiscoveryView: View {
 //                                .frame(height: 20)
 //                                .background(.purple)
 //
-//                            GraphView(nodes: devices)
-//                                .frame(width: 600, height: 360)
+                            GraphView(nodes: devices.devices)
+                                .frame(width: 600, height: 360)
 
                             Spacer()
                                 .frame(height: 40)
                                 .background(.purple)
 
 
-                            Text("Unable To Create Cluster")
+                            Text("Ring Topology Detected")
                                 .font(.largeTitle)
                                 .frame(height: 30)
                                 .bold()
@@ -288,7 +304,7 @@ struct DiscoveryView: View {
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
                     } else {
-                        Text("Connect all Thunderbolt devices to complete the graph.")
+                        Text("Click continue to proceed with set up.")
                             .foregroundColor(.blue)
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
@@ -321,7 +337,7 @@ struct DiscoveryView: View {
                     } label: {
                         Text(!areNodesFound.b
                              ? "Continue"
-                             : "Try Again"
+                             : "Continue"
                         )
                             .frame(width: 100, height: 25)
                     }

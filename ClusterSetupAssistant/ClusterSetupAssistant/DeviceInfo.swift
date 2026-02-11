@@ -26,10 +26,14 @@ struct DeviceItem: View {
                     
                     if isExpanded {
                         VStack(alignment: .leading, spacing: 5 * size) {
-                            Text(name)
+                            Text("Mac Studio")
                                 .font(.system(size: 18 * size, weight: .bold))
-                            Text("ip: 35.9.22.81")
-                                .font(.system(size: 14 * size))
+                            Text("Apple M4")
+                                .font(.system(size: 10 * size))
+                                .foregroundColor(.secondary)
+                                .lineLimit(3)
+                            Text("128 GB")
+                                .font(.system(size: 10 * size))
                                 .foregroundColor(.secondary)
                                 .lineLimit(3)
                         }

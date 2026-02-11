@@ -40,47 +40,10 @@ final class ClusterPeer {
         
         // Chipname
         info["chip_name"] = SystemInfo.chipName
-//        info["tbConnections"] = extract_tb_data()
-//        info["ifaceMap"] = extract_interface()
-        
-#if canImport(UIKit)
-        // iOS/iPadOS device info.
-        let device = UIDevice.current
-        info["device_name"] = device.name
-        info["device_model"] = device.model
-        info["system_name"] = device.systemName
-        
-#elseif canImport(AppKit)
-        // macOS device info.
-        info["device_name"] = Host.current().localizedName ?? "Mac"
-        info["device_model"] = "Mac"
-        info["system_name"] = "macOS"
-
-#endif
         
         // IP addresses.
         info["ip_addresses"] = getIPAddresses()
         
-        // TB ports
-//        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
-//        let tbPortsPayload: [[String: Any]] = ports.map { p in
-//            [
-//                "interface": p.interface,
-//                "portUUID": p.portUUID,
-//                "connectedToUUID": p.connectedToUUID as Any
-//            ]
-//        }
-//        info["tb_ports"] = tbPortsPayload
-//        
-//        let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
-//        print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
-
-//        print("Peer hello: tb_ports count =", tbPortsPayload.count)
-//        if let first = tbPortsPayload.first {
-//            print("Peer hello: first tb_port =", first)
-//        }
-        
-
         return info
     }
     
@@ -122,20 +85,20 @@ final class ClusterPeer {
         guard let type = json["type"] as? String else { return }
 
         switch type {
-        case "ack":
-            print("Received ACK from leader")
-            DispatchQueue.main.async {
-                ClusterState.shared.totalPeers += 1
-            }
-            sendPeerReady()
-
-        case "cluster_update":
-            print("Received cluster update")
-            ClusterState.shared.update(from: json)
+//        case "ack":
+//            print("Received ACK from leader")
+//            DispatchQueue.main.async {
+//                ClusterState.shared.totalPeers += 1
+//            }
+//            sendPeerReady()
+//
+//        case "cluster_update":
+//            print("Received cluster update")
+//            ClusterState.shared.update(from: json)
 
         case "graph_update":
             print("Received graph update")
-            GraphDecoder.decodeAndApply(json)
+//            GraphDecoder.decodeAndApply(json)
 
         default:
             print("Unknown message type:", type)
@@ -163,8 +126,6 @@ final class ClusterPeer {
         }
 
     }
-    
-
     
     func handleStateUpdate(state: NWConnection.State) {
         print("Peer state:", state)

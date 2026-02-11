@@ -2,9 +2,18 @@ func make_connectivity_matrix(tb_hosts: [ThunderboltHost], uuid_reverse_index: [
     var connectivity: [[Int]] = []
     for (_, host) in tb_hosts.enumerated() {
         var c = Array(repeating: 0, count: tb_hosts.count)
-        for port in host.ports {
-            if let (j, _) = uuid_reverse_index[port.connected_to!] {
-                c[j] += 1
+        for p in host.ports {
+            print("sdfsd")
+            if p.connected_to == nil {
+                continue
+            }
+            if uuid_reverse_index.keys.contains(p.connected_to!) {
+                print("sdfsd")
+                if let (j, _) = uuid_reverse_index[p.connected_to!] {
+                    print("qq")
+
+                    c[j] += 1
+                }
             }
         }
         connectivity.append(c)

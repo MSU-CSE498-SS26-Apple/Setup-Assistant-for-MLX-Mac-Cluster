@@ -82,7 +82,7 @@ final class ClusterLeader {
                 deviceInfo.removeValue(forKey: "type")
 
                 self.connectedPeers.append((connection: connection, info: deviceInfo))
-                self.printDeviceInfo(json)
+//                self.printDeviceInfo(json)
 
                 sendJSON([
                     "type": "ack",
@@ -93,13 +93,13 @@ final class ClusterLeader {
 
                 if let tbConnections = json["tbConnections"] as? String {
                     if let ifaceMap = json["ifaceMap"] as? String {
-                        self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
+                        // self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
                     }}
             case "peer_ready":
                 if let id = json["node_id"] as? String {
                     print("Peer ready:", id)
                     self.readyPeers.insert(id)
-                    self.maybeBroadcastGraph()
+//                    self.maybeBroadcastGraph()
                 }
 
             default:
@@ -125,48 +125,9 @@ final class ClusterLeader {
                 sendJSON(clusterData, over: connection)
             }
 
-            ClusterState.shared.update(from: clusterData)
+//            ClusterState.shared.update(from: clusterData)
 
         }
-
-
-    // Print device information
-    private func printDeviceInfo(_ json: [String: Any]) {
-        print("\n Device Connected:")
-        print("  Node ID: \(json["node_id"] ?? "unknown")")
-        print("  Hostname: \(json["hostname"] ?? "unknown")")
-        
-        if let deviceName = json["device_name"] as? String {
-            print("  Device Name: \(deviceName)")
-        }
-        
-        if let deviceModel = json["device_model"] as? String {
-            print("  Device Model: \(deviceModel)")
-        }
-        
-        if let systemName = json["system_name"] as? String {
-            print("  System Name: \(systemName)")
-        }
-        
-        if let systemVersion = json["system_version"] as? String {
-            print("  System Version: \(systemVersion)")
-        }
-        
-        if let osVersion = json["os_version"] as? String {
-            print("  OS Version: \(osVersion)")
-        }
-        
-        if let memory = json["physical_memory"] as? UInt64 {
-            let memoryGB = Double(memory) / 1_073_741_824.0
-            print("  Physical Memory: \(String(format: "%.2f", memoryGB)) GB")
-        }
-        
-        if let ipAddresses = json["ip_addresses"] as? [String], !ipAddresses.isEmpty {
-            print("  IP Addresses: \(ipAddresses.joined(separator: ", "))")
-        }
-        
-        print("\n Total devices in cluster: \(connectedPeers.count)\n")
-    }
     
     private func registerSelf() {
         let processInfo = ProcessInfo.processInfo
@@ -196,62 +157,47 @@ final class ClusterLeader {
         ]
     }
     
-    private func buildAndBroadcastGraph() {
-        let peers = connectedPeers.map { $0.info }
-
-        let hosts = TCPGraphAdapter.makeHostInfos(from: peers)
-//        let tbHosts = TCPGraphAdapter.makeStubTBHosts(from: hosts)
-        let tbHosts = TCPGraphAdapter.makeTBHosts(from: hosts, peers: peers)
-
-        // prnting tbhosts and ports for debug
-        #if DEBUG
-        print("TB HOSTS (leader)")
-        for h in tbHosts {
-            print("hostUUID:", h.hostUUID, "ports:", h.ports.count)
-            for p in h.ports {
-                print("  -", p.interface, p.portUUID, "->", p.connectedToUUID ?? "nil")
-            }
-        }
-        #endif
-
-        do {
-            let graph = try FinalGraph.buildGraph(nodes: hosts, tbHosts: tbHosts)
-
-            let graphJSON: [String: Any] = GraphExport.toDict(graph)
-                .merging(["type": "graph_update"]) { $1 }
-
-            for (connection, _) in connectedPeers {
-                guard let connection else { continue }
-                sendJSON(graphJSON, over: connection)
-            }
-
-            GraphDecoder.decodeAndApply(graphJSON)
-
-        } catch {
-            print("Graph build failed:", error)
-            GraphState.shared.fail(error)
-        }
-    }
-    
-    
-    
-    private func maybeBroadcastGraph() {
-        let expectedPeers = connectedPeers
-            .filter { $0.info["role"] as? String != "leader" }
-            .compactMap { $0.info["node_id"] as? String }
-
-        guard readyPeers.count >= expectedPeers.count else {
-            print("Waiting for peers to be ready")
-            return
-        }
-
-        print("All peers ready — building graph")
-        buildAndBroadcastGraph()
-    }
+//
+//    private func buildAndBroadcastGraph() {
+//        let peers = connectedPeers.map { $0.info }
+//
+//        let hosts = TCPGraphAdapter.makeHostInfos(from: peers)
+////        let tbHosts = TCPGraphAdapter.makeStubTBHosts(from: hosts)
+//        let tbHosts = TCPGraphAdapter.makeTBHosts(from: hosts, peers: peers)
+//
+//        // prnting tbhosts and ports for debug
+//        #if DEBUG
+//        print("TB HOSTS (leader)")
+//        for h in tbHosts {
+//            print("hostUUID:", h.hostUUID, "ports:", h.ports.count)
+//            for p in h.ports {
+//                print("  -", p.interface, p.portUUID, "->", p.connectedToUUID ?? "nil")
+//            }
+//        }
+//        #endif
+//
+//        do {
+//            let graph = try FinalGraph.buildGraph(nodes: hosts, tbHosts: tbHosts)
+//
+//            let graphJSON: [String: Any] = GraphExport.toDict(graph)
+//                .merging(["type": "graph_update"]) { $1 }
+//
+//            for (connection, _) in connectedPeers {
+//                guard let connection else { continue }
+//                sendJSON(graphJSON, over: connection)
+//            }
+//
+//            GraphDecoder.decodeAndApply(graphJSON)
+//
+//        } catch {
+//            print("Graph build failed:", error)
+//            GraphState.shared.fail(error)
+//        }
+//    }
     
     func createIP() {
         var thunderbolt_connections: [ThunderboltRoot] = []
-        var interface_maps: [[String : String]] = [[:]]
+        var interface_maps: [[String : String]] = []
         var hosts: [Host_] = []
         
         let decoder = JSONDecoder()
@@ -269,7 +215,6 @@ final class ClusterLeader {
             hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
         }
 
-        print(thunderbolt_connections)
         let (tb_hosts, uuid_reverse_index) = extract_connectivity(thunderbolt_connections: thunderbolt_connections, interface_maps: interface_maps)
 
         let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
@@ -278,12 +223,13 @@ final class ClusterLeader {
         
         
         
-//        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
-//        let rings = extract_rings(connectivity: connectivity)
-//        print(rings)
-//        if rings.count > 0 {
-//            configure_ring(hosts: hosts, ips: ips, ring: rings[0])
-//        }
+        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        print(connectivity)
+        let rings = extract_rings(connectivity: connectivity)
+        print(rings)
+        if rings.count > 0 {
+            configure_ring(hosts: hosts, ips: ips, ring: rings[0])
+        }
     }
 }
 
