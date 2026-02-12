@@ -44,10 +44,10 @@ struct DeviceItem: View {
                 .background(
                             Group {
                                 if #available(macOS 26.0, *) {
-                                    RoundedRectangle(cornerRadius: 20)
+                                    RoundedRectangle(cornerRadius: .infinity)
                                         .glassEffect()
                                 } else {
-                                    RoundedRectangle(cornerRadius: 20)
+                                    RoundedRectangle(cornerRadius: .infinity)
                                         .fill(.ultraThinMaterial)
                                 }
                             }
