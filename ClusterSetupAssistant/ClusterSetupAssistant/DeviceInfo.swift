@@ -41,19 +41,25 @@ struct DeviceItem: View {
                 }
                 .padding(.horizontal, 15 * size)
                 .frame(width: isExpanded ? 250 * size : 120 * size, height: 120 * size)
-                .background(
-                            Group {
-                                if #available(macOS 26.0, *) {
-                                    RoundedRectangle(cornerRadius: .infinity)
-                                        .glassEffect()
-                                } else {
-                                    RoundedRectangle(cornerRadius: .infinity)
-                                        .fill(.ultraThinMaterial)
-                                }
-                            }
-                        )
+                .glassEffectWithFallback()
         }
         .frame(width: 120 * size, height: 160 * size)
     }
 }
 
+
+extension View {
+    @ViewBuilder
+    func glassEffectWithFallback() -> some View {
+        if #available(macOS 26.0, *) {
+            self
+                .glassEffect()
+        } else {
+            self
+                .background(
+                    RoundedRectangle(cornerRadius: .infinity)
+                        .fill(.ultraThinMaterial)
+                )
+        }
+    }
+}

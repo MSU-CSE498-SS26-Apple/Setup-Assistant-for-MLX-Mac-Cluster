@@ -203,6 +203,9 @@ struct DiscoveryView: View {
         }
     }
     
+    // Whether the user has oppened the app before. Hardcoded for now.
+    @State var firstLaunch: Bool = true
+    
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -347,7 +350,9 @@ struct DiscoveryView: View {
                     .frame(height: 80)
             }
         }
-
+        .sheet(isPresented: $firstLaunch) {
+            IntroView(show: $firstLaunch)
+        }
     }
 
 

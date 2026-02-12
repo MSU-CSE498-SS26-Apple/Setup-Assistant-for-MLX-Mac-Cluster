@@ -47,7 +47,7 @@ struct ClusterSetupAssistantApp: App {
             .menuBarExtraStyle(.window)
         
         Window("Cluster Setup", id: "setup") {
-            IntroView()
+            DiscoveryView()
                 .environment(devices)
                 .environment(areNodesFound)
                 .frame(width: 900, height: 550)

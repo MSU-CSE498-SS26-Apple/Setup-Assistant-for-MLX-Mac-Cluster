@@ -11,108 +11,95 @@
 import SwiftUI
 
 struct IntroView: View {
-    var body: some View {
-        NavigationStack {
-            VStack {
-                VStack(spacing: 0) {
-                    Text("Set Up Your Mac Cluster")
-                        .font(.system(size: 48))
-                        .fontWeight(.bold)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 20)
-                        .padding(.bottom, 50)
-                    
-                    //  Nested VStack for better styling of features list
-                    VStack(alignment: .leading, spacing: 30) {
-                        // There's an HStack for each feature described in the Figma
-                        HStack(alignment: .top, spacing: 20) {
-                            Image(systemName: "cable.connector.horizontal")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 50, height: 40)
-                                .foregroundColor(.accentColor)
-                                .padding(.top, 5)
-                            
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("Automatically detect all devices in your cluster")
-                                    .font(.system(size: 20))
-                                    .fontWeight(.bold)
-                                
-                                Text("Just connect your devices, the setup assistant will find them and add them to your dashboard")
-                                    .font(.system(size: 18))
-                                    .foregroundColor(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                
-                            }
-                        }
-                        
-                        HStack(alignment: .top, spacing: 20) {
-                            Image(systemName: "network")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 50, height: 40)
-                                .foregroundColor(.accentColor)
-                                .padding(.top, 5)
-                            
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("See all cluster information in one place")
-                                    .font(.system(size: 20))
-                                    .fontWeight(.bold)
-                                
-                                Text("View connection info, device names, IP addresses, and more in your dashboard overview")
-                                    .font(.system(size: 18))
-                                    .foregroundColor(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                
-                            }
-                        }
-                        
-                        HStack(alignment: .top, spacing: 20) {
-                            Image(systemName: "macmini")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 50, height: 40)
-                                .foregroundColor(.accentColor)
-                                .padding(.top, 5)
-                            
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("Make MLX easy")
-                                    .font(.system(size: 20))
-                                    .fontWeight(.bold)
-                                
-                                Text("Use your Mac devices for machine learning with no hassle and no machine learning knowledge needed")
-                                    .font(.system(size: 18))
-                                    .foregroundColor(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                
-                            }
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    HStack {
-                        NavigationLink {
-
-                        } label: {
-                            Text("Quit")
-                                .frame(width: 100, height: 25)
-                        }
-                        .controlSize(.large)
+    @Environment(\.colorScheme) var colorScheme
+    @Binding var show: Bool
     
-                        NavigationLink {
-                            DiscoveryView()
-                                .navigationBarBackButtonHidden(true)
-                        } label: {
-                            Text("Continue")
-                                .frame(width: 100, height: 25)
-                        }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                    }
-                        .frame(height: 80)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) {
+            HStack{
+                Spacer()
+                colorScheme == .light ?
+                    IntroIcon(imageName: "app-icon-256") :
+                    IntroIcon(imageName: "app-icon-256-dark")
+                Spacer()
+            }
+            
+            Text("Welcome to Cluster Setup Assistant")
+                .font(.title)
+                .bold()
+            
+            VStack(alignment: .leading, spacing: 20) {
+                IntroText(
+                    iconName: "macstudio",
+                    headlineText: "Automatically discover your devices",
+                    bodyText: "Discover nearby supported devices and add them to your cluster."
+                )
+                IntroText(
+                    iconName: "network",
+                    headlineText: "Everything in one place",
+                    bodyText: "See your devices, connections, and system details together in a single, streamlined dashboard."
+                )
+                IntroText(
+                    iconName: "function",
+                    headlineText: "Machine learning, made simple",
+                    bodyText: "Put your Macs to work with MLX, no setup headaches or specialized knowledge required."
+                )
+            }
+            
+            HStack(alignment: .center){
+                Spacer()
+                Button {
+                    show = false
+                } label: {
+                    Text("Continue")
+                        .frame(width: 100, height: 25)
                 }
-                
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                Spacer()
+            }
+
+        }
+        .frame(width: 400)
+        .padding(50)
+    }
+}
+
+struct IntroIcon: View {
+    let imageName: String
+    
+    var body: some View {
+        Image(imageName)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: 50, height: 50)
+            .shadow(color: .black.opacity(0.2), radius: 3, y: 3)
+    }
+}
+
+
+struct IntroText: View {
+    let iconName: String
+    let headlineText: String
+    let bodyText: String
+    
+    var body: some View {
+        HStack(alignment: .top) {
+            Image(systemName: iconName)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundColor(.accentColor)
+                .frame(width: 40, height: 32)
+                .padding(.trailing, 10)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headlineText)
+                    .font(.headline)
+            
+            Text(bodyText)
+                .font(.body)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
