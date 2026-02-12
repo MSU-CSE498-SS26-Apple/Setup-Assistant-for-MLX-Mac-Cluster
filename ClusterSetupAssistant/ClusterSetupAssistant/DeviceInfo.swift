@@ -17,8 +17,7 @@ struct DeviceItem: View {
     
     var body: some View {
         VStack() {
-            if #available(macOS 26.0, *) {
-                HStack(spacing: 15 * size) {
+            HStack(spacing: 15 * size) {
                     Image(image)
                         .resizable()
                         .scaledToFit()
@@ -42,10 +41,17 @@ struct DeviceItem: View {
                 }
                 .padding(.horizontal, 15 * size)
                 .frame(width: isExpanded ? 250 * size : 120 * size, height: 120 * size)
-                .glassEffect()
-            } else {
-                // Fallback on earlier versions
-            }
+                .background(
+                            Group {
+                                if #available(macOS 26.0, *) {
+                                    RoundedRectangle(cornerRadius: 20)
+                                        .glassEffect()
+                                } else {
+                                    RoundedRectangle(cornerRadius: 20)
+                                        .fill(.ultraThinMaterial)
+                                }
+                            }
+                        )
         }
         .frame(width: 120 * size, height: 160 * size)
     }
