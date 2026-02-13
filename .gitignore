@@ -234,3 +234,8 @@ build/
 # macOS
 .DS_Store
 **/.DS_Store
+
+#Python framework
+Python.framework/
+Contents/Frameworks/Python.framework/
+
