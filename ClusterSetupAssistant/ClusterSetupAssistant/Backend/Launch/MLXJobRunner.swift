@@ -52,18 +52,24 @@ final class MLXJobRunner {
         // Build Ring Topology (Equivalent to mlx.launch ring backend)
 
         let startingPort = 32323
-        let masterIP = launch.cluster.masterAddr
         let worldSize = launch.cluster.worldSize
+        let peers = launch.peers
 
         var ringHosts: [[String]] = []
 
-        for i in 0..<worldSize {
-            let port = startingPort + i
-            ringHosts.append(["\(masterIP):\(port)"])
+        for (rank, peer) in peers.enumerated() {
+
+            guard let ip = peer.ipAddresses.first else {
+                throw jobError("Peer missing IP address")
+            }
+
+            let port = startingPort + rank
+            ringHosts.append(["\(ip):\(port)"])
         }
 
         let hostfileData = try JSONSerialization.data(withJSONObject: ringHosts)
         let hostfileJSON = String(data: hostfileData, encoding: .utf8)!
+
 
         print("MLX_HOSTFILE:", hostfileJSON)
         print("Launching rank:", launch.node.rank)

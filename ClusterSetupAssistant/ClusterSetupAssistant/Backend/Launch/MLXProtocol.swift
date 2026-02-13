@@ -25,7 +25,17 @@ struct MLXLaunchMessage: Codable {
     let job: JobConfig
     let cluster: ClusterConfig
     let node: NodeConfig
+    let peers: [PeerInfo]
+
 }
+
+struct PeerInfo: Codable {
+    let nodeID: String
+    let hostname: String
+    let ipAddresses: [String]
+}
+
+
 
 // Job Info
 struct JobConfig: Codable {

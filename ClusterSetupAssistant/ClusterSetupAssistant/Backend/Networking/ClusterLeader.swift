@@ -134,20 +134,59 @@ final class ClusterLeader {
         let processInfo = ProcessInfo.processInfo
 
 
+        let selfIPs = getLocalIPAddresses()
+
         let selfInfo: [String: Any] = [
             "node_id": nodeID,
             "hostname": Host.current().localizedName ?? "Leader",
             "os_version": processInfo.operatingSystemVersionString,
             "physical_memory": processInfo.physicalMemory,
             "chip_name": SystemInfo.chipName,
-            "ip_addresses": [],
+            "ip_addresses": selfIPs,
             "role": "leader",
             "is_self": true
-
         ]
+
 
         connectedPeers.append((connection: nil, info: selfInfo))
     }
+    
+    private func getLocalIPAddresses() -> [String] {
+
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0 else { return [] }
+        defer { freeifaddrs(ifaddr) }
+
+        var addresses: [String] = []
+        var ptr = ifaddr
+
+        while let interface = ptr?.pointee {
+            ptr = interface.ifa_next
+
+            let name = String(cString: interface.ifa_name)
+
+            guard name != "lo0",
+                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET)
+            else { continue }
+
+            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+
+            getnameinfo(
+                interface.ifa_addr,
+                socklen_t(interface.ifa_addr.pointee.sa_len),
+                &hostname,
+                socklen_t(hostname.count),
+                nil,
+                0,
+                NI_NUMERICHOST
+            )
+
+            addresses.append(String(cString: hostname))
+        }
+
+        return addresses
+    }
+
 
 
     // Get current cluster status
@@ -364,12 +403,30 @@ final class ClusterLeader {
                 hostname: hostname
             )
 
+            let peersList: [PeerInfo] = connectedPeers.compactMap { peer in
+                guard
+                    let nodeID = peer.info["node_id"] as? String,
+                    let hostname = peer.info["hostname"] as? String,
+                    let ips = peer.info["ip_addresses"] as? [String]
+                else {
+                    return nil
+                }
+
+                return PeerInfo(
+                    nodeID: nodeID,
+                    hostname: hostname,
+                    ipAddresses: ips
+                )
+            }
+
+
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
                 job: jobConfig,
                 cluster: clusterConfig,
-                node: nodeConfig
+                node: nodeConfig,
+                peers: peersList
             )
 
             sendLaunchMessage(launchMessage, over: peer.connection)
