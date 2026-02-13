@@ -302,13 +302,13 @@ struct DiscoveryView: View {
 
                 ZStack {
                     if !areNodesFound.b {
-                        Text("Click continue once all your devices are connected")
-                            .foregroundColor(.blue)
+                        Text("Click continue once all your devices are connected.")
+                            .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
                     } else {
                         Text("Click continue to proceed with set up.")
-                            .foregroundColor(.blue)
+                            .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
                     }
@@ -324,7 +324,7 @@ struct DiscoveryView: View {
                     } label: {
                         Text(!areNodesFound.b
                              ? "Quit"
-                             : "Set Up Later"
+                             : "Later"
                         )
                             .frame(width: 100, height: 25)
                     }
