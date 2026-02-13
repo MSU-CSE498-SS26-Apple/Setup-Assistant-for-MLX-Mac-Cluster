@@ -13,6 +13,10 @@ final class ClusterPeer {
     private let nodeID: String
     private let hostname: String
     
+    // MLX protocol decoder (peer)
+    private let mlxDecoder = MLXMsgDecoder()
+    private let mlxRunner = MLXJobRunner()
+    
     var clusterData: [String: Any] = [:]
     
     // Constructor.
@@ -81,33 +85,75 @@ final class ClusterPeer {
         return addresses
     }
     
+//    func handleMessage(_ json: [String: Any]) {
+//        guard let type = json["type"] as? String else { return }
+//
+//        switch type {
+////        case "ack":
+////            print("Received ACK from leader")
+////            DispatchQueue.main.async {
+////                ClusterState.shared.totalPeers += 1
+////            }
+////            sendPeerReady()
+////
+////        case "cluster_update":
+////            print("Received cluster update")
+////            ClusterState.shared.update(from: json)
+//
+//        case "graph_update":
+//            print("Received graph update")
+////            GraphDecoder.decodeAndApply(json)
+//
+//        default:
+//            print("Unknown message type:", type)
+//        }
+//    }
+    
     func handleMessage(_ json: [String: Any]) {
+        print("[Peer] received type:", json["type"] ?? "nil")
+        // try MLX protocol messages first
+        if let type = json["type"] as? String,
+           type.hasPrefix("mlx_") {
+            do {
+                let decoded = try mlxDecoder.decode(from: json)
+                switch decoded {
+                case .launch(let launch):
+                    handleMLXLaunch(launch)
+
+                case .stop(let stop):
+                    handleMLXStop(stop)
+
+                case .status(let status):
+                    handleMLXStatus(status)
+                }
+            } catch {
+                print("MLX decode error:", error)
+            }
+            return
+        }
+
+        // existing non-MLX messages
         guard let type = json["type"] as? String else { return }
 
         switch type {
-//        case "ack":
-//            print("Received ACK from leader")
-//            DispatchQueue.main.async {
-//                ClusterState.shared.totalPeers += 1
-//            }
-//            sendPeerReady()
-//
-//        case "cluster_update":
-//            print("Received cluster update")
-//            ClusterState.shared.update(from: json)
-
         case "graph_update":
             print("Received graph update")
-//            GraphDecoder.decodeAndApply(json)
+            // GraphDecoder.decodeAndApply(json)
 
         default:
             print("Unknown message type:", type)
         }
     }
     
-    // Start connecting to leader.
+    
+    // start connecting to leader
     func start() {
         print("ClusterPeer starting")
+
+        #if DEBUG
+        // debugInjectFakeMLXLaunch()
+        #endif
+        
         receiveJSON(from: connection) { json in
                self.handleMessage(json)
            }
@@ -170,8 +216,67 @@ final class ClusterPeer {
                 "node_id": nodeID
             ], over: self.connection)
         }
+    
+    
+    
+    // REMOVE LATER TEMPORARY TEST
+    private func debugInjectFakeMLXLaunch() {
+        let fake: [String: Any] = [
+            "type": "mlx_launch",
+            "protocolVersion": 1,
+            "job": [
+                "jobID": "job-123",
+                "script": "-c",
+                "arguments": [
+                    "import time; print('hello from peer'); time.sleep(2); print('done from peer')"
+                ],
+                "environment": [:]
+            ],
+            "cluster": [
+                "worldSize": 3,
+                "masterAddr": "127.0.0.1",
+                "masterPort": 29500
+            ],
+            "node": [
+                "rank": 1,
+                "nodeID": "peer-1",
+                "hostname": "Jupiter"
+            ]
+        ]
 
+        print("[TEST] injecting fake MLX launch")
+        handleMessage(fake)
+    }
+    // REMOVE
+    
+    
+    // MLX handling
+    private func handleMLXLaunch(_ msg: MLXLaunchMessage) {
+        print("MLX launch received:",
+              "jobID=\(msg.job.jobID)",
+              "rank=\(msg.node.rank)",
+              "worldSize=\(msg.cluster.worldSize)",
+              "script=\(msg.job.script)")
 
+        do {
+            try mlxRunner.start(launch: msg)
+        } catch {
+            print("MLX job start failed:", error)
+        }
+    }
+
+    private func handleMLXStop(_ msg: MLXStopMessage) {
+        print("MLX stop received:", "jobID=\(msg.jobID)")
+        mlxRunner.stop(jobID: msg.jobID)
+    }
+
+    private func handleMLXStatus(_ msg: MLXStatusMessage) {
+        // Usually peer->leader, but we decode anyway for symmetry / future use.
+        print("MLX status received:",
+              "type=\(msg.type.rawValue)",
+              "jobID=\(msg.jobID)",
+              "nodeID=\(msg.nodeID)",
+              "status=\(msg.status.rawValue)")
+    }
 }
-
 
