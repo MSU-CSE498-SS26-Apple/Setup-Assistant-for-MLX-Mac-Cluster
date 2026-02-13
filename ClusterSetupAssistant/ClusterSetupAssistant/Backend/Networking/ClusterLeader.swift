@@ -125,7 +125,7 @@ final class ClusterLeader {
                 sendJSON(clusterData, over: connection)
             }
 
-//            ClusterState.shared.update(from: clusterData)
+            ClusterState.shared.update(from: clusterData)
 
         }
     
