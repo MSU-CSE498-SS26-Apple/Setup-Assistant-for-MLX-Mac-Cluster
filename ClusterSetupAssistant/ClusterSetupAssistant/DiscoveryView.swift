@@ -191,6 +191,8 @@ struct DiscoveryView: View {
     let colors: [Color] = [.blue, .purple, .teal, .green]
     
     @State private var selectedIndex: Int? = nil
+    @State private var navigateToLaunch = false
+
     
     private func calculateOffset(for idx: Int) -> CGFloat {
         guard let selected = selectedIndex else { return 0 }
@@ -332,11 +334,12 @@ struct DiscoveryView: View {
 
                     Button {
                         if !areNodesFound.b {
-                            print("hi2w")
+                            // First press → show graph
                             areNodesFound.b = true
+                        } else {
+                            // Second press → navigate to launch screen
+                            navigateToLaunch = true
                         }
-//                        WaitingView()
-//                            .navigationBarBackButtonHidden(true)
                     } label: {
                         Text(!areNodesFound.b
                              ? "Continue"
@@ -348,8 +351,14 @@ struct DiscoveryView: View {
                         .controlSize(.large)
                 }
                     .frame(height: 80)
+                
             }
-        }
+            .navigationDestination(isPresented: $navigateToLaunch) {
+                LaunchView()
+            }
+                    
+            }
+
         .sheet(isPresented: $firstLaunch) {
             IntroView(show: $firstLaunch)
         }

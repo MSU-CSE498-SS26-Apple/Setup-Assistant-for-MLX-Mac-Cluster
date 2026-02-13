@@ -34,6 +34,8 @@ struct DeviceInfo : Identifiable {
 struct ClusterSetupAssistantApp: App {
     var devices = Devices()
     var areNodesFound = AreNodesFound()
+    var leaderHolder = LeaderHolder()
+
 
     var body: some Scene {
         MenuBarExtra(
@@ -43,6 +45,7 @@ struct ClusterSetupAssistantApp: App {
             DashboardView()
                 .environment(devices)
                 .environment(areNodesFound)
+                .environment(leaderHolder)
         }
             .menuBarExtraStyle(.window)
         
@@ -50,6 +53,7 @@ struct ClusterSetupAssistantApp: App {
             DiscoveryView()
                 .environment(devices)
                 .environment(areNodesFound)
+                .environment(leaderHolder)
                 .frame(width: 900, height: 550)
         }
             .windowStyle(.hiddenTitleBar)

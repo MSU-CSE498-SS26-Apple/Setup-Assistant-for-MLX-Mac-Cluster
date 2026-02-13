@@ -194,6 +194,165 @@ final class ClusterLeader {
 //            GraphState.shared.fail(error)
 //        }
 //    }
+        
+        private func getLeaderIP() -> String {
+            if connectedPeers.count == 1 {
+                // Single-node cluster
+                return "127.0.0.1"
+            }
+
+            // Otherwise attempt real IP discovery
+            if let ip = discoverActualIP() {
+                return ip
+            }
+
+            print("Warning: Leader IP not available, defaulting to localhost")
+            return "127.0.0.1"
+        }
+    
+    
+    private func discoverActualIP() -> String? {
+        var address: String?
+
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0 else {
+            return nil
+        }
+        defer { freeifaddrs(ifaddr) }
+
+        var ptr = ifaddr
+
+        while ptr != nil {
+            defer { ptr = ptr?.pointee.ifa_next }
+
+            guard let interface = ptr?.pointee else { continue }
+            let addrFamily = interface.ifa_addr.pointee.sa_family
+
+            // IPv4 only
+            if addrFamily == UInt8(AF_INET) {
+
+                let name = String(cString: interface.ifa_name)
+
+                // Skip loopback
+                if name == "lo0" { continue }
+
+                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+
+                getnameinfo(
+                    interface.ifa_addr,
+                    socklen_t(interface.ifa_addr.pointee.sa_len),
+                    &hostname,
+                    socklen_t(hostname.count),
+                    nil,
+                    socklen_t(0),
+                    NI_NUMERICHOST
+                )
+
+                let ip = String(cString: hostname)
+
+                // Prefer wired interfaces first
+                if name.contains("en") {
+                    return ip
+                }
+
+                // Save Wi-Fi as fallback
+                if address == nil {
+                    address = ip
+                }
+            }
+        }
+
+        return address
+    }
+        
+        private func sendRawData(_ data: Data, over connection: NWConnection) {
+            var length = UInt32(data.count).bigEndian
+            let header = Data(bytes: &length, count: 4)
+
+            connection.send(
+                content: header + data,
+                completion: .contentProcessed { error in
+                    if let error = error {
+                        print("Send error:", error)
+                    }
+                }
+            )
+        }
+
+        private func sendLaunchMessage(
+            _ message: MLXLaunchMessage,
+            over connection: NWConnection?
+        ) {
+            do {
+                let data = try JSONEncoder().encode(message)
+
+                if let connection = connection {
+                    sendRawData(data, over: connection)
+                } else {
+                    // This is leader itself (rank 0)
+                    print("Leader launching locally with rank \(message.node.rank)")
+                    // Later: call local execution function
+                }
+
+            } catch {
+                print("Failed to encode launch message:", error)
+            }
+        }
+    
+        func launchCluster(script: String) {
+        print("Launching distributed MLX job...")
+
+        // Total nodes in cluster
+        let worldSize = connectedPeers.count
+
+        // Generate job ID
+        let jobID = UUID().uuidString
+
+        // Build shared job configuration
+        let jobConfig = JobConfig(
+            jobID: jobID,
+            script: script,
+            arguments: [],
+            environment: [:]
+        )
+
+        guard let port = listener.port?.rawValue else {
+                fatalError("Listener port unavailable")
+        }
+
+        let clusterConfig = ClusterConfig(
+            worldSize: worldSize,
+            masterAddr: getLeaderIP(),
+            masterPort: Int(port)
+        )
+
+        // Send message to each node
+        for (rank, peer) in connectedPeers.enumerated() {
+
+            guard let nodeID = peer.info["node_id"] as? String,
+                  let hostname = peer.info["hostname"] as? String
+            else {
+                print("Missing node info for rank \(rank)")
+                continue
+            }
+
+            let nodeConfig = NodeConfig(
+                rank: rank,
+                nodeID: nodeID,
+                hostname: hostname
+            )
+
+            let launchMessage = MLXLaunchMessage(
+                type: .launch,
+                protocolVersion: 1,
+                job: jobConfig,
+                cluster: clusterConfig,
+                node: nodeConfig
+            )
+
+            sendLaunchMessage(launchMessage, over: peer.connection)
+        }
+    }
     
     func createIP() {
         var thunderbolt_connections: [ThunderboltRoot] = []

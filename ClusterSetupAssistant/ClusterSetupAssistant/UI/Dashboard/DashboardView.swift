@@ -58,6 +58,7 @@ struct DashboardView: View {
 //    @StateObject private var clusterState = ClusterState.shared
 
     @Environment(AreNodesFound.self) private var areNodesFound
+    @Environment(LeaderHolder.self) private var leaderHolder
 
 
     @State private var leader: ClusterLeader?
@@ -183,6 +184,7 @@ struct DashboardView: View {
     }
 
     func startLeader() {
+
         statusText = "No leader found. Becoming leader..."
 
         if leader != nil {
@@ -203,6 +205,7 @@ struct DashboardView: View {
         )
         
         leader = newLeader
+        leaderHolder.leader = newLeader
         newLeader.start()
 
         let selfInfo: [String: Any] = [
@@ -228,9 +231,16 @@ struct DashboardView: View {
 
     func startPeer(_ leaderDevice: Device) {
 
+        
         if leaderDevice.id == discoveryService.leaderID {
-            return
-        }
+               print("Skipping self-connection (same leader ID)")
+               return
+           }
+
+           if leaderDevice.name == Host.current().localizedName {
+               print("Skipping self-connection (same hostname)")
+               return
+           }
 
         statusText = "Joining cluster..."
 
