@@ -280,25 +280,26 @@ final class ClusterLeader {
             )
         }
 
-        private func sendLaunchMessage(
-            _ message: MLXLaunchMessage,
-            over connection: NWConnection?
-        ) {
-            do {
-                let data = try JSONEncoder().encode(message)
+    private func sendLaunchMessage(
+        _ message: MLXLaunchMessage,
+        over connection: NWConnection?
+    ) {
+        do {
+            let data = try JSONEncoder().encode(message)
 
-                if let connection = connection {
-                    sendRawData(data, over: connection)
-                } else {
-                    // This is leader itself (rank 0)
-                    print("Leader launching locally with rank \(message.node.rank)")
-                    // Later: call local execution function
-                }
-
-            } catch {
-                print("Failed to encode launch message:", error)
+            if let connection = connection {
+                sendRawData(data, over: connection)
+            } else {
+                // Leader = rank 0
+                print("Leader launching locally with rank \(message.node.rank)")
+                try RuntimeManager.shared.launch(message)
             }
+
+        } catch {
+            print("Failed to launch:", error)
         }
+    }
+
     
     func launchCluster(scriptURL: URL) {
         
@@ -323,10 +324,7 @@ final class ClusterLeader {
             return
         }
 
-        // Inject distributed init
-        let finalScript = injectDistributedInit(into: originalScript)
-
-        guard let scriptData = finalScript.data(using: .utf8) else {
+        guard let scriptData = originalScript.data(using: .utf8) else {
             print("Failed to encode injected script")
             return
         }
@@ -378,34 +376,6 @@ final class ClusterLeader {
         }
         
         scriptURL.stopAccessingSecurityScopedResource()
-    }
-
-    
-    private func injectDistributedInit(into originalScript: String) -> String {
-
-        let wrapper = """
-    import os
-    import mlx.distributed as dist
-
-    # --- Auto-injected by MLX Setup Assistant ---
-    rank = int(os.environ["RANK"])
-    world_size = int(os.environ["WORLD_SIZE"])
-    master_addr = os.environ["MASTER_ADDR"]
-    master_port = int(os.environ["MASTER_PORT"])
-
-    dist.init(
-        rank=rank,
-        world_size=world_size,
-        master_addr=master_addr,
-        master_port=master_port,
-    )
-
-    print(f"[MLX Setup Assistant] Rank {rank}/{world_size} initialized.")
-    # ---------------------------------------------
-
-    """
-
-        return wrapper + "\n" + originalScript
     }
 
     

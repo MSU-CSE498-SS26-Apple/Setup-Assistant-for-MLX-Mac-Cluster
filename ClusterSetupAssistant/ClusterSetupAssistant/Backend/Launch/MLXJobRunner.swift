@@ -7,108 +7,129 @@
 
 import Foundation
 
-// one job at a time
-// start/stop by JobID
 final class MLXJobRunner {
 
     private(set) var runningJobID: String?
     private var process: Process?
 
+
     func start(launch: MLXLaunchMessage) throws {
-        // prevent double-start
+
+        // Prevent double start
         if process?.isRunning == true {
-            throw NSError(domain: "MLXJobRunner", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Job already running"])
+            throw jobError("Job already running")
         }
 
         runningJobID = launch.job.jobID
 
-        // run python script locally
-        // can later swap this to call into MLX init/distributed
-        let p = Process()
-
-        guard let pythonPath = RuntimeManager.shared.bundledPythonPath else {
-            throw NSError(domain: "MLXJobRunner", code: 2,
-                          userInfo: [NSLocalizedDescriptionKey: "Bundled Python missing"])
-        }
-
-        p.executableURL = URL(fileURLWithPath: pythonPath)
-
-
-
         // Decode script from base64
         guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
-              let scriptString = String(data: scriptData, encoding: .utf8) else {
-            print("Failed to decode scriptBase64")
-            return
+              let scriptString = String(data: scriptData, encoding: .utf8)
+        else {
+            throw jobError("Invalid scriptBase64")
         }
 
-        // Write to temporary file
+        // Write script to temp file
         let tempDir = FileManager.default.temporaryDirectory
         let scriptURL = tempDir.appendingPathComponent("mlx_job_\(launch.job.jobID).py")
+        try scriptString.write(to: scriptURL, atomically: true, encoding: .utf8)
 
-        do {
-            try scriptString.write(to: scriptURL, atomically: true, encoding: String.Encoding.utf8)
-        } catch {
-            print("Failed to write script to disk:", error)
-            return
+        // Locate embedded Python
+        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
+            throw jobError("Frameworks folder not found in bundle")
         }
 
-        // Now run python with file path
-        p.arguments = [scriptURL.path] + launch.job.arguments
+        let pythonRoot = frameworksURL
+            .appendingPathComponent("Python.framework/Versions/3.12")
 
+        let pythonExec = pythonRoot
+            .appendingPathComponent("bin/python3")
 
+        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
+            throw jobError("Embedded python not found at \(pythonExec.path)")
+        }
+
+        // Build Ring Topology (Equivalent to mlx.launch ring backend)
+
+        let startingPort = 32323
+        let masterIP = launch.cluster.masterAddr
+        let worldSize = launch.cluster.worldSize
+
+        var ringHosts: [[String]] = []
+
+        for i in 0..<worldSize {
+            let port = startingPort + i
+            ringHosts.append(["\(masterIP):\(port)"])
+        }
+
+        let hostfileData = try JSONSerialization.data(withJSONObject: ringHosts)
+        let hostfileJSON = String(data: hostfileData, encoding: .utf8)!
+
+        print("MLX_HOSTFILE:", hostfileJSON)
+        print("Launching rank:", launch.node.rank)
+
+        // Configure process
+        let p = Process()
+        p.executableURL = pythonExec
+
+        // Launch plain python (NO -m mlx.launch)
+        p.arguments = ["-u", scriptURL.path] + launch.job.arguments
+
+        // Environment
         var env = ProcessInfo.processInfo.environment
-        // cluster vars
-        env["RANK"] = "\(launch.node.rank)"
-        env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
-        env["MASTER_ADDR"] = launch.cluster.masterAddr
-        env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
 
+        env["PYTHONHOME"] = pythonRoot.path
+        env["PYTHONPATH"] = pythonRoot
+            .appendingPathComponent("lib/python3.12/site-packages").path
 
-        // user-provided env overrides
-        for (k, v) in launch.job.environment { env[k] = v }
+        // Critical MLX Ring Variables
+        env["MLX_HOSTFILE"] = hostfileJSON
+        env["MLX_RANK"] = "\(launch.node.rank)"
+        env["MLX_WORLD_SIZE"] = "\(worldSize)"
+        env["MLX_RING_VERBOSE"] = "1"
+
         p.environment = env
 
-        // capture logs
-        p.standardOutput = Pipe()
-        p.standardError = Pipe()
-        
-        if let out = p.standardOutput as? Pipe {
-            out.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if !data.isEmpty, let str = String(data: data, encoding: .utf8) {
-                    print("[JOB stdout]", str)
-                }
+        // Live output streaming
+        let outputPipe = Pipe()
+        p.standardOutput = outputPipe
+        p.standardError = outputPipe
+
+        outputPipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if !data.isEmpty,
+               let str = String(data: data, encoding: .utf8) {
+                print("[MLX]", str, terminator: "")
             }
         }
 
-        if let err = p.standardError as? Pipe {
-            err.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if !data.isEmpty, let str = String(data: data, encoding: .utf8) {
-                    print("[JOB stderr]", str)
-                }
-            }
-        }
-
-        process = p
-        
-        p.terminationHandler = { [weak self] _ in
-            guard let self else { return }
-            print("[JOB] terminated:", self.runningJobID ?? "unknown")
-
-            self.process = nil
-            self.runningJobID = nil
-        }
-        
         try p.run()
+        process = p
+
+        print("Started MLX job \(launch.job.jobID) rank \(launch.node.rank)")
+
+        p.terminationHandler = { proc in
+            print("\nMLX job finished with code:", proc.terminationStatus)
+        }
     }
 
-    func stop(jobID: String) {
-        guard jobID == runningJobID else { return }
-        process?.terminate()
+    func stop(jobID: String? = nil) {
+        guard let proc = process else { return }
+
+        print("Stopping MLX job:", jobID ?? runningJobID ?? "unknown")
+
+        proc.terminate()
+
         process = nil
         runningJobID = nil
     }
+
+    private func jobError(_ message: String) -> NSError {
+        NSError(
+            domain: "MLXJobRunner",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
 }
+

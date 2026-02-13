@@ -8,58 +8,74 @@
 import Foundation
 
 final class RuntimeManager {
-    
-    static let shared = RuntimeManager()
-    
-    private init() {}
-    
-    // Path to bundled python inside app bundle
-    var bundledPythonPath: String? {
-        guard let frameworksPath = Bundle.main.privateFrameworksPath else { return nil }
-        return frameworksPath + "/Python.framework/Versions/3.12/bin/python3"
-    }
 
-    
-    var venvPath: String? {
-        guard let resourcePath = Bundle.main.resourcePath else { return nil }
-        return resourcePath + "/venv"
-    }
-    
-    func ensureEnvironment() throws {
-        guard let python = bundledPythonPath,
-              FileManager.default.fileExists(atPath: python) else {
-            throw RuntimeError.bundleMissing
+    static let shared = RuntimeManager()
+
+    private let jobRunner = MLXJobRunner()
+    private init() {}
+
+    private func pythonExecutableURL() throws -> URL {
+        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
+            throw runtimeError("Frameworks folder not found in bundle")
         }
 
-        print("Bundled python found at:", python)
+        let pythonExec = frameworksURL
+            .appendingPathComponent("Python.framework/Versions/3.12/bin/python3")
 
-        // Verify MLX is importable
+        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
+            throw runtimeError("Embedded python not found at \(pythonExec.path)")
+        }
+
+        return pythonExec
+    }
+
+    func ensureEnvironment() throws {
+        let pythonExec = try pythonExecutableURL()
+
+        print("Found embedded python at:")
+        print(pythonExec.path)
+
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: python)
-        process.arguments = ["-c", "import mlx"]
+        process.executableURL = pythonExec
+        process.arguments = ["-c", "import mlx; print('MLX OK')"]
 
         let pipe = Pipe()
+        process.standardOutput = pipe
         process.standardError = pipe
 
         try process.run()
         process.waitUntilExit()
 
-        if process.terminationStatus != 0 {
-            let errorOutput = String(
-                data: pipe.fileHandleForReading.readDataToEndOfFile(),
-                encoding: .utf8
-            ) ?? ""
+        let output = String(
+            data: pipe.fileHandleForReading.readDataToEndOfFile(),
+            encoding: .utf8
+        ) ?? ""
 
-            print("MLX import failed:", errorOutput)
-            throw RuntimeError.bundleMissing
+        if process.terminationStatus != 0 {
+            print("Python/MLX validation failed:")
+            print(output)
+            throw runtimeError("MLX not importable")
         }
 
-        print("MLX verified inside bundled Python")
+        print("Embedded MLX validation success:")
+        print(output)
     }
 
+    func launch(_ launch: MLXLaunchMessage) throws {
+        try ensureEnvironment()
+        try jobRunner.start(launch: launch)
+    }
 
-    
-    enum RuntimeError: Error {
-        case bundleMissing
+    func stop(jobID: String) {
+        jobRunner.stop()
+    }
+
+    func currentJobID() -> String? {
+        return jobRunner.runningJobID
+    }
+
+    private func runtimeError(_ message: String) -> NSError {
+        NSError(domain: "RuntimeManager", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
