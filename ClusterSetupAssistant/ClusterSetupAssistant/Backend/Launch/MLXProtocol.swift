@@ -30,10 +30,12 @@ struct MLXLaunchMessage: Codable {
 // Job Info
 struct JobConfig: Codable {
     let jobID: String
-    let script: String
+    let scriptBase64: String
     let arguments: [String]
     let environment: [String: String]
 }
+
+
 
 // Cluster Configuration
 struct ClusterConfig: Codable {

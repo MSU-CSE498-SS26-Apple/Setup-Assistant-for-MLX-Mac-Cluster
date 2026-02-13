@@ -6,11 +6,15 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LaunchView: View {
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
+
+    @State private var selectedScriptURL: URL?
+    @State private var showFileImporter = false
 
     var body: some View {
         VStack(spacing: 30) {
@@ -19,33 +23,62 @@ struct LaunchView: View {
                 .font(.largeTitle)
                 .bold()
 
-            Text("Your cluster is configured and ready.")
+            Text("Upload a Python training script to run on the cluster.")
                 .foregroundColor(.secondary)
 
+            //  Upload Button
+            Button("Upload Training Script") {
+                showFileImporter = true
+            }
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.pythonScript],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first {
+                        if url.startAccessingSecurityScopedResource() {
+                            selectedScriptURL = url
+                            print("Selected file:", url.lastPathComponent)
+                        } else {
+                            print("Failed to access security scoped resource")
+                        }
+                    }
+                case .failure(let error):
+                    print("File selection failed:", error)
+                }
+            }
+
+
+            if let url = selectedScriptURL {
+                Text("Selected: \(url.lastPathComponent)")
+                    .foregroundColor(.green)
+            }
+
+            // Launch Button
             Button {
                 guard let leader = leaderHolder.leader else {
                     print("No leader available")
                     return
                 }
 
-                let worldSize = leader.getClusterStatus()["total_peers"] as? Int ?? 0
-                let jobID = UUID().uuidString
+                guard let scriptURL = selectedScriptURL else {
+                    print("No script selected")
+                    return
+                }
 
-                print("Launching MLX Job")
-                print("Job ID:", jobID)
-                print("World Size:", worldSize)
-                print("Master Port: 29500")
-
-                leader.launchCluster(script: "train.py")
+                leader.launchCluster(scriptURL: scriptURL)
 
             } label: {
                 Text("Launch Job")
                     .frame(width: 200, height: 35)
             }
             .buttonStyle(.borderedProminent)
-
+            .disabled(selectedScriptURL == nil)
 
         }
         .frame(width: 700, height: 500)
     }
 }
+

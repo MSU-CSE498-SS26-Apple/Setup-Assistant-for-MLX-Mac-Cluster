@@ -27,7 +27,27 @@ final class MLXJobRunner {
         // can later swap this to call into MLX init/distributed
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        p.arguments = [launch.job.script] + launch.job.arguments
+        // Decode script from base64
+        guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
+              let scriptString = String(data: scriptData, encoding: .utf8) else {
+            print("Failed to decode scriptBase64")
+            return
+        }
+
+        // Write to temporary file
+        let tempDir = FileManager.default.temporaryDirectory
+        let scriptURL = tempDir.appendingPathComponent("mlx_job_\(launch.job.jobID).py")
+
+        do {
+            try scriptString.write(to: scriptURL, atomically: true, encoding: .utf8)
+        } catch {
+            print("Failed to write script to disk:", error)
+            return
+        }
+
+        // Now run python with file path
+        p.arguments = [scriptURL.path] + launch.job.arguments
+
 
         var env = ProcessInfo.processInfo.environment
         // cluster vars

@@ -256,7 +256,8 @@ final class ClusterPeer {
               "jobID=\(msg.job.jobID)",
               "rank=\(msg.node.rank)",
               "worldSize=\(msg.cluster.worldSize)",
-              "script=\(msg.job.script)")
+              "scriptBase64 length=\(msg.job.scriptBase64.count)")
+
 
         do {
             try mlxRunner.start(launch: msg)

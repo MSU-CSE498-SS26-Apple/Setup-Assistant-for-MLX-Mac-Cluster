@@ -299,25 +299,42 @@ final class ClusterLeader {
             }
         }
     
-        func launchCluster(script: String) {
+    func launchCluster(scriptURL: URL) {
+
         print("Launching distributed MLX job...")
 
-        // Total nodes in cluster
         let worldSize = connectedPeers.count
-
-        // Generate job ID
         let jobID = UUID().uuidString
 
-        // Build shared job configuration
+        // Read script
+        let originalScript: String
+        do {
+            originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
+        } catch {
+            print("Failed to read script file:", error)
+            return
+        }
+
+        // Inject distributed init
+        let finalScript = injectDistributedInit(into: originalScript)
+
+        guard let scriptData = finalScript.data(using: .utf8) else {
+            print("Failed to encode injected script")
+            return
+        }
+
+        let scriptBase64 = scriptData.base64EncodedString()
+
         let jobConfig = JobConfig(
             jobID: jobID,
-            script: script,
+            scriptBase64: scriptBase64,
             arguments: [],
             environment: [:]
         )
 
         guard let port = listener.port?.rawValue else {
-                fatalError("Listener port unavailable")
+            print("Listener port unavailable")
+            return
         }
 
         let clusterConfig = ClusterConfig(
@@ -326,7 +343,6 @@ final class ClusterLeader {
             masterPort: Int(port)
         )
 
-        // Send message to each node
         for (rank, peer) in connectedPeers.enumerated() {
 
             guard let nodeID = peer.info["node_id"] as? String,
@@ -352,7 +368,38 @@ final class ClusterLeader {
 
             sendLaunchMessage(launchMessage, over: peer.connection)
         }
+        
+        scriptURL.stopAccessingSecurityScopedResource()
     }
+
+    
+    private func injectDistributedInit(into originalScript: String) -> String {
+
+        let wrapper = """
+    import os
+    import mlx.distributed as dist
+
+    # --- Auto-injected by MLX Setup Assistant ---
+    rank = int(os.environ["RANK"])
+    world_size = int(os.environ["WORLD_SIZE"])
+    master_addr = os.environ["MASTER_ADDR"]
+    master_port = int(os.environ["MASTER_PORT"])
+
+    dist.init(
+        rank=rank,
+        world_size=world_size,
+        master_addr=master_addr,
+        master_port=master_port,
+    )
+
+    print(f"[MLX Setup Assistant] Rank {rank}/{world_size} initialized.")
+    # ---------------------------------------------
+
+    """
+
+        return wrapper + "\n" + originalScript
+    }
+
     
     func createIP() {
         var thunderbolt_connections: [ThunderboltRoot] = []
