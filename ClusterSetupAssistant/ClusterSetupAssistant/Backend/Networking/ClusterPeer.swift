@@ -206,6 +206,12 @@ final class ClusterPeer {
     
     // MLX handling
     private func handleMLXLaunch(_ msg: MLXLaunchMessage) {
+        do {
+            try RuntimeManager.shared.ensureEnvironment()
+        } catch {
+            print("Runtime setup failed on peer:", error)
+            return
+        }
         print("MLX launch received:",
               "jobID=\(msg.job.jobID)",
               "rank=\(msg.node.rank)",

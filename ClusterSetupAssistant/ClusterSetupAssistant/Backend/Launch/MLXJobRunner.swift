@@ -26,7 +26,16 @@ final class MLXJobRunner {
         // run python script locally
         // can later swap this to call into MLX init/distributed
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+
+        guard let pythonPath = RuntimeManager.shared.bundledPythonPath else {
+            throw NSError(domain: "MLXJobRunner", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Bundled Python missing"])
+        }
+
+        p.executableURL = URL(fileURLWithPath: pythonPath)
+
+
+
         // Decode script from base64
         guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
               let scriptString = String(data: scriptData, encoding: .utf8) else {
@@ -39,7 +48,7 @@ final class MLXJobRunner {
         let scriptURL = tempDir.appendingPathComponent("mlx_job_\(launch.job.jobID).py")
 
         do {
-            try scriptString.write(to: scriptURL, atomically: true, encoding: .utf8)
+            try scriptString.write(to: scriptURL, atomically: true, encoding: String.Encoding.utf8)
         } catch {
             print("Failed to write script to disk:", error)
             return
@@ -51,10 +60,11 @@ final class MLXJobRunner {
 
         var env = ProcessInfo.processInfo.environment
         // cluster vars
-        env["MLX_RANK"] = "\(launch.node.rank)"
-        env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
+        env["RANK"] = "\(launch.node.rank)"
+        env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
         env["MASTER_ADDR"] = launch.cluster.masterAddr
         env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
+
 
         // user-provided env overrides
         for (k, v) in launch.job.environment { env[k] = v }

@@ -301,6 +301,13 @@ final class ClusterLeader {
         }
     
     func launchCluster(scriptURL: URL) {
+        
+        do {
+             try RuntimeManager.shared.ensureEnvironment()
+         } catch {
+             print("Runtime setup failed:", error)
+             return
+         }
 
         print("Launching distributed MLX job...")
 
