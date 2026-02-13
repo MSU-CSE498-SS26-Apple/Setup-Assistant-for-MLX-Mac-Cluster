@@ -6,10 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		B1F487542F3FB28D00827720 /* Python.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B17C12BB2F3F605E001F8FB6 /* Python.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-/* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
 		A9CECB1B2F2BE1FA001B1274 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -26,20 +22,6 @@
 			remoteInfo = ClusterSetupAssistant;
 		};
 /* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		B17C12C02F3F6144001F8FB6 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				B1F487542F3FB28D00827720 /* Python.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClusterSetupAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -130,7 +112,6 @@
 				A9CECB092F2BE1F8001B1274 /* Sources */,
 				A9CECB0A2F2BE1F8001B1274 /* Frameworks */,
 				846D99692F3AD56300C51C43 /* Resources */,
-				B17C12C02F3F6144001F8FB6 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
