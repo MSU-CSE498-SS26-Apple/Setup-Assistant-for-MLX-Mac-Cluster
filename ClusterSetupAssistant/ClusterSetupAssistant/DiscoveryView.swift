@@ -175,6 +175,8 @@ struct GraphView: View {
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) private var devices
+    @StateObject private var clusterState = ClusterState.shared
+
 
 //    @State var areNodesFound: Bool = false
     @Environment(AreNodesFound.self) private var areNodesFound
@@ -204,6 +206,28 @@ struct DiscoveryView: View {
             return 0
         }
     }
+    
+    private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
+
+        DispatchQueue.main.async {
+
+            // Always rebuild from cluster state
+            devices.devices = peers.compactMap { peer in
+                guard let hostname = peer["hostname"] as? String else { return nil }
+
+                return DeviceInfo(
+                    name: hostname,
+                    image: "mac-studio-2025",
+                    tbConnections: peer["tbConnections"] as? String ?? "",
+                    ifaceMap: peer["ifaceMap"] as? String ?? ""
+                )
+            }
+
+            print("UI rebuilt device list:", devices.devices.map { $0.name })
+
+        }
+    }
+
     
     // Whether the user has oppened the app before. Hardcoded for now.
     @State var firstLaunch: Bool = true
@@ -317,6 +341,10 @@ struct DiscoveryView: View {
                 }
                     .frame(height: 10)
                     .animation(.easeInOut(duration: 1), value: areNodesFound.b)
+                
+                    .onReceive(clusterState.$peers) { peers in
+                        updateDevicesFromCluster(peers)
+                    }
 
                 HStack {
                     Button {
@@ -363,6 +391,8 @@ struct DiscoveryView: View {
             IntroView(show: $firstLaunch)
         }
     }
+        
+
 
 
 //    private func buildGraphAndContinue() {

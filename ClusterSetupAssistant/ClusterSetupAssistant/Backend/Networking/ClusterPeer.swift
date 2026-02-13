@@ -168,7 +168,7 @@ final class ClusterPeer {
             
         case "cluster_update":
             print("Received cluster update")
-            //ClusterState.shared.update(from: json)
+            ClusterState.shared.update(from: json)
             
        // case "graph_update":
            // print("Received graph update")

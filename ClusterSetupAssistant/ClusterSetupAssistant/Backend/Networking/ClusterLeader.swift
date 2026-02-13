@@ -35,6 +35,7 @@ final class ClusterLeader {
         
         //Output state info to user.
         registerSelf()
+        broadcastClusterState()
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:
