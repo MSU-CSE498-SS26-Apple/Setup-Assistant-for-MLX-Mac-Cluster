@@ -55,6 +55,7 @@ struct DashboardView: View {
     @State private var discoveryService = DiscoveryService()
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
+    @State private var localNodeID = UUID().uuidString
 //    @StateObject private var clusterState = ClusterState.shared
 
     @Environment(AreNodesFound.self) private var areNodesFound
@@ -199,7 +200,7 @@ struct DashboardView: View {
 
 
         let newLeader = ClusterLeader(
-            nodeID: discoveryService.leaderID,
+            nodeID: localNodeID,
             listener: listener,
             devices: devices
         )
@@ -256,7 +257,7 @@ struct DashboardView: View {
 
                 let newPeer = ClusterPeer(
                     connection: connection,
-                    nodeID: self.discoveryService.leaderID
+                    nodeID: localNodeID
                 )
 
                 self.peer = newPeer
