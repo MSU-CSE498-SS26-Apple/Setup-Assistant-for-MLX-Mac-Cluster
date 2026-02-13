@@ -12,7 +12,6 @@ final class MLXJobRunner {
     private(set) var runningJobID: String?
     private var process: Process?
 
-
     func start(launch: MLXLaunchMessage) throws {
 
         // Prevent double start
@@ -31,10 +30,16 @@ final class MLXJobRunner {
 
         // Write script to temp file
         let tempDir = FileManager.default.temporaryDirectory
-        let scriptURL = tempDir.appendingPathComponent("mlx_job_\(launch.job.jobID).py")
-        try scriptString.write(to: scriptURL, atomically: true, encoding: .utf8)
+        let scriptURL = tempDir.appendingPathComponent(
+            "mlx_job_\(launch.job.jobID).py"
+        )
+        try scriptString.write(
+            to: scriptURL,
+            atomically: true,
+            encoding: .utf8
+        )
 
-        // Locate embedded Python
+        // Locate embedded Python (framework-based, 3.12)
         guard let frameworksURL = Bundle.main.privateFrameworksURL else {
             throw jobError("Frameworks folder not found in bundle")
         }
@@ -49,36 +54,40 @@ final class MLXJobRunner {
             throw jobError("Embedded python not found at \(pythonExec.path)")
         }
 
-        // Build Ring Topology (Equivalent to mlx.launch ring backend)
-
+        // Build distributed host configuration
         let startingPort = 32323
-        let worldSize = launch.cluster.worldSize
         let peers = launch.peers
 
-        var ringHosts: [[String]] = []
+        var hosts: [[String]] = []
 
         for (rank, peer) in peers.enumerated() {
-
             guard let ip = peer.ipAddresses.first else {
                 throw jobError("Peer missing IP address")
             }
 
             let port = startingPort + rank
-            ringHosts.append(["\(ip):\(port)"])
+            hosts.append(["\(ip):\(port)"])
         }
 
-        let hostfileData = try JSONSerialization.data(withJSONObject: ringHosts)
-        let hostfileJSON = String(data: hostfileData, encoding: .utf8)!
+        // Public MLX expects a JSON OBJECT with "hosts"
+        let distributedConfig: [String: Any] = [
+            "hosts": hosts
+        ]
 
+        let configData = try JSONSerialization.data(
+            withJSONObject: distributedConfig,
+            options: []
+        )
+        let configJSON = String(data: configData, encoding: .utf8)!
 
-        print("MLX_HOSTFILE:", hostfileJSON)
+        print("MLX_DISTRIBUTED_CONFIG:", configJSON)
         print("Launching rank:", launch.node.rank)
 
         // Configure process
         let p = Process()
         p.executableURL = pythonExec
 
-        // Launch plain python (NO -m mlx.launch)
+        // Plain python execution (NOT mlx.launch)
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
         // Environment
@@ -86,12 +95,13 @@ final class MLXJobRunner {
 
         env["PYTHONHOME"] = pythonRoot.path
         env["PYTHONPATH"] = pythonRoot
-            .appendingPathComponent("lib/python3.12/site-packages").path
+            .appendingPathComponent("lib/python3.12/site-packages")
+            .path
 
-        // Critical MLX Ring Variables
-        env["MLX_HOSTFILE"] = hostfileJSON
+        // MLX distributed environment
+        env["MLX_DISTRIBUTED_CONFIG"] = configJSON
         env["MLX_RANK"] = "\(launch.node.rank)"
-        env["MLX_WORLD_SIZE"] = "\(worldSize)"
+        env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
         env["MLX_RING_VERBOSE"] = "1"
 
         p.environment = env
@@ -112,7 +122,10 @@ final class MLXJobRunner {
         try p.run()
         process = p
 
-        print("Started MLX job \(launch.job.jobID) rank \(launch.node.rank)")
+        print(
+            "Started MLX job \(launch.job.jobID) "
+            + "rank \(launch.node.rank)"
+        )
 
         p.terminationHandler = { proc in
             print("\nMLX job finished with code:", proc.terminationStatus)
@@ -138,4 +151,3 @@ final class MLXJobRunner {
         )
     }
 }
-
