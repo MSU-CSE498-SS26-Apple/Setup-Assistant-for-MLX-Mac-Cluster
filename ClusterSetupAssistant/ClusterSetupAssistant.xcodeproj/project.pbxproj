@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B1D43CF92F3FE0E000B29917 /* Python.framework in CopyFiles */ = {isa = PBXBuildFile; fileRef = B1D43CF82F3FE0E000B29917 /* Python.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		A9CECB1B2F2BE1FA001B1274 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -23,11 +27,25 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		B1D43CF72F3FE0CA00B29917 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				B1D43CF92F3FE0E000B29917 /* Python.framework in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClusterSetupAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB1A2F2BE1FA001B1274 /* ClusterSetupAssistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B17C12BB2F3F605E001F8FB6 /* Python.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = Python.framework; sourceTree = "<group>"; };
+		B1D43CF82F3FE0E000B29917 /* Python.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Python.framework; path = ../../../../../Library/Frameworks/Python.framework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -76,6 +94,7 @@
 		A9CECB042F2BE1F8001B1274 = {
 			isa = PBXGroup;
 			children = (
+				B1D43CF82F3FE0E000B29917 /* Python.framework */,
 				B17C12BA2F3F5FAC001F8FB6 /* EmbeddedRuntime */,
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
 				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
@@ -112,6 +131,7 @@
 				A9CECB092F2BE1F8001B1274 /* Sources */,
 				A9CECB0A2F2BE1F8001B1274 /* Frameworks */,
 				846D99692F3AD56300C51C43 /* Resources */,
+				B1D43CF72F3FE0CA00B29917 /* CopyFiles */,
 			);
 			buildRules = (
 			);

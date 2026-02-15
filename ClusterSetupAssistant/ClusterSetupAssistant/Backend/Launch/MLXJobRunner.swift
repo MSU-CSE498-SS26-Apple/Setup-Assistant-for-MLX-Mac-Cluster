@@ -33,13 +33,14 @@ final class MLXJobRunner {
         let scriptURL = tempDir.appendingPathComponent(
             "mlx_job_\(launch.job.jobID).py"
         )
+
         try scriptString.write(
             to: scriptURL,
             atomically: true,
             encoding: .utf8
         )
 
-        // Locate embedded Python (framework-based, 3.12)
+        // Locate embedded Python
         guard let frameworksURL = Bundle.main.privateFrameworksURL else {
             throw jobError("Frameworks folder not found in bundle")
         }
@@ -54,59 +55,35 @@ final class MLXJobRunner {
             throw jobError("Embedded python not found at \(pythonExec.path)")
         }
 
-        // Build distributed host configuration
-        let startingPort = 32323
-        let peers = launch.peers
-
-        var hosts: [[String]] = []
-
-        for (rank, peer) in peers.enumerated() {
-            guard let ip = peer.ipAddresses.first else {
-                throw jobError("Peer missing IP address")
-            }
-
-            let port = startingPort + rank
-            hosts.append(["\(ip):\(port)"])
-        }
-
-        // Public MLX expects a JSON OBJECT with "hosts"
-        let distributedConfig: [String: Any] = [
-            "hosts": hosts
-        ]
-
-        let configData = try JSONSerialization.data(
-            withJSONObject: distributedConfig,
-            options: []
-        )
-        let configJSON = String(data: configData, encoding: .utf8)!
-
-        print("MLX_DISTRIBUTED_CONFIG:", configJSON)
-        print("Launching rank:", launch.node.rank)
+        print("Launching MLX job:")
+        print("  Rank:", launch.node.rank)
+        print("  World Size:", launch.cluster.worldSize)
+        print("  Master Addr:", launch.cluster.masterAddr)
+        print("  Master Port:", launch.cluster.masterPort)
 
         // Configure process
         let p = Process()
         p.executableURL = pythonExec
-
-        // Plain python execution (NOT mlx.launch)
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
-        // Environment
         var env = ProcessInfo.processInfo.environment
 
+        // Python runtime
         env["PYTHONHOME"] = pythonRoot.path
         env["PYTHONPATH"] = pythonRoot
             .appendingPathComponent("lib/python3.12/site-packages")
             .path
 
-        // MLX distributed environment
-        env["MLX_DISTRIBUTED_CONFIG"] = configJSON
-        env["MLX_RANK"] = "\(launch.node.rank)"
+        // Minimal MLX distributed configuration
+        env["MLX_MASTER_ADDR"] = launch.cluster.masterAddr
+        env["MLX_MASTER_PORT"] = "\(launch.cluster.masterPort)"
         env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
+        env["MLX_RANK"] = "\(launch.node.rank)"
+
+        // Optional debugging
         env["MLX_RING_VERBOSE"] = "1"
 
         p.environment = env
-
-        // Live output streaming
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
@@ -122,10 +99,7 @@ final class MLXJobRunner {
         try p.run()
         process = p
 
-        print(
-            "Started MLX job \(launch.job.jobID) "
-            + "rank \(launch.node.rank)"
-        )
+        print("Started MLX job \(launch.job.jobID) rank \(launch.node.rank)")
 
         p.terminationHandler = { proc in
             print("\nMLX job finished with code:", proc.terminationStatus)
