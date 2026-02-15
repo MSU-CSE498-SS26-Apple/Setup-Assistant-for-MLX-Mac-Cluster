@@ -79,9 +79,15 @@ final class MLXJobRunner {
         env["MLX_MASTER_PORT"] = "\(launch.cluster.masterPort)"
         env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
         env["MLX_RANK"] = "\(launch.node.rank)"
-
-        // Optional debugging
         env["MLX_RING_VERBOSE"] = "1"
+
+        if let iface = interfaceName(for: launch.cluster.masterAddr) {
+            print("Using interface:", iface)
+            env["GLOO_SOCKET_IFNAME"] = iface
+            env["MLX_SOCKET_IFNAME"] = iface
+        } else {
+            print("Warning: Could not determine interface for master address")
+        }
 
         p.environment = env
         let outputPipe = Pipe()
@@ -124,4 +130,39 @@ final class MLXJobRunner {
             userInfo: [NSLocalizedDescriptionKey: message]
         )
     }
+    
+    private func interfaceName(for ipAddress: String) -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0 else { return nil }
+        defer { freeifaddrs(ifaddr) }
+
+        var ptr = ifaddr
+
+        while let interface = ptr?.pointee {
+            ptr = interface.ifa_next
+
+            guard interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else {
+                continue
+            }
+
+            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            getnameinfo(
+                interface.ifa_addr,
+                socklen_t(interface.ifa_addr.pointee.sa_len),
+                &hostname,
+                socklen_t(hostname.count),
+                nil,
+                0,
+                NI_NUMERICHOST
+            )
+
+            let currentIP = String(cString: hostname)
+            if currentIP == ipAddress {
+                return String(cString: interface.ifa_name)
+            }
+        }
+
+        return nil
+    }
+
 }
