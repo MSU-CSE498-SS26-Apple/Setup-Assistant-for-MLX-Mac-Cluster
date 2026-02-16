@@ -255,9 +255,7 @@ final class ClusterLeader {
         var address: String?
 
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0 else {
-            return nil
-        }
+        guard getifaddrs(&ifaddr) == 0 else { return nil }
         defer { freeifaddrs(ifaddr) }
 
         var ptr = ifaddr
@@ -268,12 +266,10 @@ final class ClusterLeader {
             guard let interface = ptr?.pointee else { continue }
             let addrFamily = interface.ifa_addr.pointee.sa_family
 
-            // IPv4 only
             if addrFamily == UInt8(AF_INET) {
 
                 let name = String(cString: interface.ifa_name)
 
-                // Skip loopback
                 if name == "lo0" { continue }
 
                 var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
@@ -289,13 +285,13 @@ final class ClusterLeader {
                 )
 
                 let ip = String(cString: hostname)
-
-                // Prefer wired interfaces first
-                if name.contains("en") {
+                
+                //thunderbolt first priority
+                if ip.hasPrefix("169.254.") {
                     return ip
                 }
 
-                // Save Wi-Fi as fallback
+                // Save non-loopback as fallback
                 if address == nil {
                     address = ip
                 }
@@ -304,6 +300,7 @@ final class ClusterLeader {
 
         return address
     }
+
         
         private func sendRawData(_ data: Data, over connection: NWConnection) {
             var length = UInt32(data.count).bigEndian
