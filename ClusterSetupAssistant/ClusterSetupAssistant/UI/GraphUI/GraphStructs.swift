@@ -13,9 +13,9 @@ struct Graph {
     var edges: [Edge]
 
     
-    func node(with uuid: String) -> Node {
+    func node(with uuid: UUID) -> Node {
         // ! means node must be valid, change this later
-        nodes.first { $0.hostUUID == uuid }!
+        nodes.first { $0.id == uuid }!
     }
 
     // resolve edge in to concrete coordinates
@@ -60,9 +60,9 @@ struct OldEdge: Identifiable {
 }
 
 struct Node: Codable, Identifiable {
-    var id: String { hostUUID }
+    var id: UUID { hostUUID }
     var index: Int
-    let hostUUID: String
+    let hostUUID: UUID
     let ip: String
     let name: String
     let wifiConnected: Bool

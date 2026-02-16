@@ -41,68 +41,8 @@ struct StageItem<Content: View>: View {
     }
 }
 
-struct NodeView: View {
-    var node: Node
-
-    var body: some View {
-        ZStack {
-            // use image if there is one
-            // right now there should always been one, i set the default to a mac studio
-            if let imageName = node.imageName {
-                VStack {
-                    Image(imageName)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: node.frame.width, height: node.frame.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    Text(node.name)
-                }
-                
-            } else {
-                Rectangle()
-                    .fill(Color.blue)
-                    .frame(width: node.frame.width, height: node.frame.height)
-                    .overlay { Text(node.name) }
-            }
-        }
-        .frame(width: node.frame.width, height: node.frame.height)
-    }
-}
-
-struct Edgeview: View {
-    var edge: ResolvedEdge
-    
-    // draws line between 2 points
-    var body: some View {
-        Path { p in
-            p.move(to: edge.from)
-            p.addLine(to: edge.to)
-        }
-        .stroke(Color.accentColor, lineWidth: 2)
-    }
-}
-
-
-struct GraphView: View {
-// connects to graph backend code
-//    var graph: Graph
-//
-//        var body: some View {
-//            ZStack(alignment: .topLeading) {
-//                Color.clear
-//                // draw edges first so theyre behind the nodes
-//                ForEach(graph.edges) { edge in
-//                    let resolved = graph.resolve(edge)
-//                    Edgeview(edge: resolved)
-//                }
-//                ForEach(graph.nodes) { node in
-//                    NodeView(node: node)
-//                        .offset(x: node.frame.minX, y: node.frame.minY)
-//                }
-//            }
-//        }
-
-    
+// old version
+struct OldGraphView: View {
     let nodes: [DeviceInfo]
     
     private func positions(in size: CGSize) -> [DeviceInfo.ID: CGPoint] {
@@ -361,17 +301,25 @@ struct DiscoveryView: View {
                             .frame(height: 40)
                     }
                     else {
+                        
                         VStack(spacing: 0) {
 //                            Spacer()
 //                                .frame(height: 20)
 //                                .background(.purple)
                             
-                            
-//
                             if let graph = graphState.graph {
-                                let DrawableGraph = ConvertGraph(graph: graph)
-                                //GraphView(graph : DrawableGraph)
-                                GraphView(nodes: devices.devices)
+                                // code for using the new graph view
+//                                GeometryReader { geo in
+//                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
+//
+//                                    GraphView(graph: drawableGraph)
+//                                        .frame(width: geo.size.width, height: geo.size.height)
+//                                    
+//                                }
+//                                .frame(width: 600, height: 360)
+                                
+                                // keeping old one for now
+                                OldGraphView(nodes:devices.devices)
                                     .frame(width: 600, height: 360)
                             }
                             
@@ -379,7 +327,6 @@ struct DiscoveryView: View {
                             Spacer()
                                 .frame(height: 40)
                                 .background(.purple)
-
 
                             Text("Ring Topology Detected")
                                 .font(.largeTitle)
@@ -394,7 +341,7 @@ struct DiscoveryView: View {
                 }
                     .frame(height: 460)
                     .animation(.easeInOut(duration: 0.5), value: areNodesFound.b)
-                // check if graph state is correct
+                    // check if graph state is correct
                     .onChange(of: areNodesFound.b) { oldValue, newValue in
                         if newValue {
                             print("Nodes found, building graph")
@@ -474,8 +421,7 @@ struct DiscoveryView: View {
             IntroView(show: $firstLaunch)
         }
     }
-        
-
+    
 
 
     private func buildGraphAndContinue() {
@@ -499,48 +445,220 @@ struct DiscoveryView: View {
         }
     }
     
-    // Convert graph from model to UI
-    private func ConvertGraph(graph: GraphModel) -> Graph {
-        let radius = CGFloat(120)
-        let center = CGPoint(x: radius + 150, y: radius)
-        let nodeSize = CGSize(width: 100, height: 40)
+    // Convert graph from model to UI using graph model
+//    private func ConvertGraph(size: CGSize, graph: GraphModel) -> Graph {
+//        let nodeCount = graph.nodes.count
+//        
+//        let centerX = size.width / 2
+//        let centerY = size.height / 2
+//        
+//        let horizontalSpacing = size.width * 0.3
+//        let verticalSpacing = size.height * 0.55
+//        
+//        func rowXs(items: Int) -> [CGFloat] {
+//            let totalWidth = CGFloat(items - 1) * horizontalSpacing
+//            let startX = centerX - totalWidth / 2
+//            return (0..<items).map {
+//                startX + CGFloat($0) * horizontalSpacing
+//            }
+//        }
+//
+//        var points: [CGPoint] = []
+//
+//        switch nodeCount {
+//            case 1:
+//                points = [
+//                    CGPoint(x: centerX, y: centerY)
+//                ]
+//
+//            case 2, 3:
+//                let xs = rowXs(items: nodeCount)
+//                points = xs.map {
+//                    CGPoint(x: $0, y: centerY)
+//                }
+//
+//            case let n where n % 2 == 0:
+//                let columns = n / 2
+//                let xs = rowXs(items: columns)
+//
+//                let topY = centerY - verticalSpacing / 2
+//                let bottomY = centerY + verticalSpacing / 2
+//
+//                points =
+//                    xs.map { CGPoint(x: $0, y: topY) } +
+//                    xs.reversed().map { CGPoint(x: $0, y: bottomY) }
+//            default:
+//                let topCount = nodeCount / 2
+//                let bottomCount = topCount + 1
+//
+//                let topY = centerY - verticalSpacing / 2
+//                let bottomY = centerY + verticalSpacing / 2
+//
+//                let topXs = rowXs(items: topCount)
+//                let bottomXs = rowXs(items: bottomCount)
+//
+//                points =
+//                    topXs.map { CGPoint(x: $0, y: topY) } +
+//                    bottomXs.reversed().map { CGPoint(x: $0, y: bottomY) }
+//        }
+//
+//        // come up with a better solution for this
+//        // only works with mac studio image
+//        let scale = 0.16
+//        let nodeSize = CGSize(
+//            width: size.width * scale,
+//            height: size.width * (scale/2)
+//        )
+//
+//        var nodes: [Node] = []
+//        var edges: [Edge] = []
+//        
+//        
+//        for (index, node) in graph.nodes.enumerated() {
+//            let pos = points[index]
+//                
+//            let newNode = Node(
+//                index: index,
+//                hostUUID: node.hostUUID,
+//                ip: node.ip,
+//                name: node.name,
+//                wifiConnected: node.wifiConnected ?? false,
+//                wifiMAC: node.wifiMAC,
+//                wifiSSID: node.wifiSSID,
+//                frame: CGRect(
+//                    origin: CGPoint(x: pos.x - nodeSize.width / 2, y: pos.y - nodeSize.height / 2),
+//                    size: nodeSize)
+//            )
+//            
+//            nodes.append(newNode)
+//            
+//        }
+//        
+//        for edge in graph.edges {
+//            let sourceNode = nodes[edge.from]
+//            let destNode = nodes[edge.to]
+//            let newEdge = Edge(source: sourceNode.id, destination: destNode.id, type: edge.type, weight: edge.weight)
+//            
+//            edges.append(newEdge)
+//        }
+//        
+//        
+//        
+//        let result = Graph(nodes:nodes, edges: edges)
+//        
+//        return result
+//        
+//    }
+    // convert to graph using device info
+    private func ConvertGraph(size: CGSize, devices: [DeviceInfo], graph: GraphModel) -> Graph {
+        let nodeCount = devices.count
         
-        let nodeCount = graph.nodes.count
+        let centerX = size.width / 2
+        let centerY = size.height / 2
         
+        let horizontalSpacing = size.width * 0.3
+        let verticalSpacing = size.height * 0.55
+        
+        @StateObject var graphState = GraphState.shared
+        
+        func rowXs(items: Int) -> [CGFloat] {
+            let totalWidth = CGFloat(items - 1) * horizontalSpacing
+            let startX = centerX - totalWidth / 2
+            return (0..<items).map {
+                startX + CGFloat($0) * horizontalSpacing
+            }
+        }
+
+        var points: [CGPoint] = []
+
+        switch nodeCount {
+            case 1:
+                points = [
+                    CGPoint(x: centerX, y: centerY)
+                ]
+
+            case 2, 3:
+                let xs = rowXs(items: nodeCount)
+                points = xs.map {
+                    CGPoint(x: $0, y: centerY)
+                }
+
+            case let n where n % 2 == 0:
+                let columns = n / 2
+                let xs = rowXs(items: columns)
+
+                let topY = centerY - verticalSpacing / 2
+                let bottomY = centerY + verticalSpacing / 2
+
+                points =
+                    xs.map { CGPoint(x: $0, y: topY) } +
+                    xs.reversed().map { CGPoint(x: $0, y: bottomY) }
+            default:
+                let topCount = nodeCount / 2
+                let bottomCount = topCount + 1
+
+                let topY = centerY - verticalSpacing / 2
+                let bottomY = centerY + verticalSpacing / 2
+
+                let topXs = rowXs(items: topCount)
+                let bottomXs = rowXs(items: bottomCount)
+
+                points =
+                    topXs.map { CGPoint(x: $0, y: topY) } +
+                    bottomXs.reversed().map { CGPoint(x: $0, y: bottomY) }
+        }
+
+        // come up with a better solution for this
+        // only works with mac studio image
+        let scale = 0.16
+        let nodeSize = CGSize(
+            width: size.width * scale,
+            height: size.width * (scale/2)
+        )
+
         var nodes: [Node] = []
         var edges: [Edge] = []
         
-        var currNodeCount = Int(0)
         
-        for node in graph.nodes {
-            let angle = 2 * .pi * CGFloat(currNodeCount) / CGFloat(nodeCount)
-            
-            let x = center.x + radius * cos(angle) - nodeSize.width / 2
-            let y = center.y + radius * sin(angle) - nodeSize.height / 2
+        for (index, device) in devices.enumerated() {
+            let pos = points[index]
                 
             let newNode = Node(
-                index: currNodeCount,
-                hostUUID: node.hostUUID,
-                ip: node.ip,
-                name: node.name,
-                wifiConnected: node.wifiConnected ?? false,
-                wifiMAC: node.wifiMAC,
-                wifiSSID: node.wifiSSID,
-                frame: CGRect(origin: CGPoint(x: x, y: y), size: nodeSize)
+                index: index,
+                hostUUID: device.id,
+                ip: "",
+                name: device.name,
+                wifiConnected: false,
+                wifiMAC: "",
+                wifiSSID: "",
+                frame: CGRect(
+                    origin: CGPoint(x: pos.x - nodeSize.width / 2, y: pos.y - nodeSize.height / 2),
+                    size: nodeSize)
             )
             
             nodes.append(newNode)
-            currNodeCount = currNodeCount + 1
             
         }
         
-        for edge in graph.edges {
-            let sourceNode = nodes[edge.from]
-            let destNode = nodes[edge.to]
-            let newEdge = Edge(source: sourceNode.id, destination: destNode.id, type: edge.type, weight: edge.weight)
+        // fake edge for now
+        if nodeCount >= 2{
+            let newEdge = Edge(
+                id: nodes[0].id,
+                source: nodes[0].id,
+                destination: nodes[1].id,
+                type: "thunderbolt",
+                weight: 1)
             
             edges.append(newEdge)
         }
+        
+//        for edge in graph.edges {
+//            let sourceNode = nodes[edge.from]
+//            let destNode = nodes[edge.to]
+//            let newEdge = Edge(source: sourceNode.id, destination: destNode.id, type: edge.type, weight: edge.weight)
+//            
+//            edges.append(newEdge)
+//        }
         
         
         
@@ -549,7 +667,7 @@ struct DiscoveryView: View {
         return result
         
     }
-
+    
 }
     
     
