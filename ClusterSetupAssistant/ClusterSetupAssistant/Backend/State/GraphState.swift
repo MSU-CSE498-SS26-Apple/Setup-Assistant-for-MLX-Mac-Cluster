@@ -21,6 +21,7 @@ final class GraphState: ObservableObject {
             self.graph = graph
             self.lastError = nil
         }
+        print("GraphState updated, Nodes:", graph.nodes.count)
     }
 
     func fail(_ error: Error) {
@@ -30,3 +31,4 @@ final class GraphState: ObservableObject {
         }
     }
 }
+
