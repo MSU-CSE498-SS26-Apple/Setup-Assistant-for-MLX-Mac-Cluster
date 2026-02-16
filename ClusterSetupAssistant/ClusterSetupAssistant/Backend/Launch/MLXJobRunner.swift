@@ -80,6 +80,20 @@ final class MLXJobRunner {
         env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
         env["MLX_RANK"] = "\(launch.node.rank)"
         env["MLX_RING_VERBOSE"] = "1"
+        
+        // build MLX host list from peers
+        let hosts: [[String]] = launch.peers.compactMap { peer in
+            guard let firstIP = peer.ipAddresses.first else { return nil }
+            return ["\(firstIP):\(launch.cluster.masterPort)"]
+        }
+
+        // build JSON config
+        let configDict: [String: Any] = ["hosts": hosts]
+
+        let configData = try JSONSerialization.data(withJSONObject: configDict)
+
+        env["MLX_DISTRIBUTED_CONFIG"] =
+            String(data: configData, encoding: .utf8)
 
         if let iface = interfaceName(for: launch.cluster.masterAddr) {
             print("Using interface:", iface)
@@ -90,6 +104,7 @@ final class MLXJobRunner {
         }
 
         p.environment = env
+        
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
