@@ -77,18 +77,41 @@ final class MLXJobRunner {
 
             print("Launching in distributed ring mode")
 
-            env["MLX_RANK"] = "\(launch.node.rank)"
-
+            let basePort = 32323
             let hostfilePath = try writeHostfile(
                 peers: launch.peers,
-                basePort: launch.cluster.masterPort
+                basePort: basePort
+//                basePort: launch.cluster.masterPort
             )
 
             env["MLX_HOSTFILE"] = hostfilePath
+            env["MLX_RANK"] = "\(launch.node.rank)"
+            env["MLX_HOSTFILE"] = hostfilePath
+            env["MLX_RING_VERBOSE"] = "1"
+//            env["RANK"] = "\(launch.node.rank)"
+//            env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
+//            env["MASTER_ADDR"] = launch.cluster.masterAddr
+//            env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
 
         } else {
-            print("Launching in single-node mode (no distributed env)")
+            print("Launching in single-node mode")
         }
+//        if launch.cluster.worldSize > 1 {
+//
+//            print("Launching in distributed ring mode")
+//
+//            env["RANK"] = "\(launch.node.rank)"
+//            env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
+//            env["MASTER_ADDR"] = launch.cluster.masterAddr
+//            env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
+//
+//            let hostfilePath = try writeHostfile(
+//                peers: launch.peers,
+//                basePort: launch.cluster.masterPort
+//            )
+//
+//            env["MLX_HOSTFILE"] = hostfilePath
+//        }
 
         p.environment = env
 
@@ -131,17 +154,23 @@ final class MLXJobRunner {
         basePort: Int
     ) throws -> String {
 
+        // Sort peers by rank
+        let sortedPeers = peers.sorted { $0.nodeID < $1.nodeID }
+//        let sortedPeers = peers.sorted { $0.hostname < $1.hostname }
+
         var hostEntries: [[String]] = []
 
-        for (index, peer) in peers.enumerated() {
+        for (index, peer) in sortedPeers.enumerated() {
 
             guard let ip = peer.ipAddresses.first else {
-                throw jobError("Peer \(peer.nodeID) missing IP address")
+                throw NSError(
+                    domain: "MLXJobRunner",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Peer missing IP"]
+                )
             }
 
-            // Each rank listens on basePort + rank
-            let entry = ["\(ip):\(basePort + index)"]
-            hostEntries.append(entry)
+            hostEntries.append(["\(ip):\(basePort + index)"])
         }
 
         let tempURL = FileManager.default.temporaryDirectory
@@ -154,8 +183,8 @@ final class MLXJobRunner {
 
         try data.write(to: tempURL)
 
-        print("Wrote hostfile to:", tempURL.path)
-        print(String(data: data, encoding: .utf8) ?? "")
+        print("Wrote hostfile:")
+        print(String(data: data, encoding: .utf8)!)
 
         return tempURL.path
     }

@@ -383,6 +383,33 @@ final class ClusterLeader {
             masterAddr: getLeaderIP(),
             masterPort: Int(port)
         )
+        
+        let peersList: [PeerInfo] = connectedPeers.compactMap { peer in
+            guard
+                let nodeID = peer.info["node_id"] as? String,
+                let hostname = peer.info["hostname"] as? String,
+                let ips = peer.info["ip_addresses"] as? [String]
+            else {
+                return nil
+            }
+
+            return PeerInfo(
+                nodeID: nodeID,
+                hostname: hostname,
+                ipAddresses: ips
+            )
+        }
+        
+        let hostfileJSON: String
+        do {
+            hostfileJSON = try generateHostfileJSON(
+                peers: peersList,
+                basePort: Int(port)
+            )
+        } catch {
+            print("Failed to generate hostfile:", error)
+            return
+        }
 
         for (rank, peer) in connectedPeers.enumerated() {
 
@@ -399,37 +426,44 @@ final class ClusterLeader {
                 hostname: hostname
             )
 
-            let peersList: [PeerInfo] = connectedPeers.compactMap { peer in
-                guard
-                    let nodeID = peer.info["node_id"] as? String,
-                    let hostname = peer.info["hostname"] as? String,
-                    let ips = peer.info["ip_addresses"] as? [String]
-                else {
-                    return nil
-                }
-
-                return PeerInfo(
-                    nodeID: nodeID,
-                    hostname: hostname,
-                    ipAddresses: ips
-                )
-            }
-
-
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
                 job: jobConfig,
                 cluster: clusterConfig,
                 node: nodeConfig,
-                peers: peersList
+                peers: peersList,
+                hostfileJSON: hostfileJSON
             )
             sendLaunchMessage(launchMessage, over: peer.connection)
         }
         
         scriptURL.stopAccessingSecurityScopedResource()
     }
+    
+    private func generateHostfileJSON(
+          peers: [PeerInfo],
+          basePort: Int
+      ) throws -> String {
 
+          var hostEntries: [[String]] = []
+
+          for (index, peer) in peers.enumerated() {
+
+              guard let ip = peer.ipAddresses.first else {
+                  continue
+              }
+
+              hostEntries.append(["\(ip):\(basePort + index)"])
+          }
+
+          let data = try JSONSerialization.data(
+              withJSONObject: hostEntries,
+              options: [.prettyPrinted]
+          )
+
+          return String(data: data, encoding: .utf8)!
+      }
     
     func createIP() {
         var thunderbolt_connections: [ThunderboltRoot] = []
