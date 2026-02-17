@@ -27,8 +27,6 @@
 		A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClusterSetupAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB1A2F2BE1FA001B1274 /* ClusterSetupAssistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B17C12BB2F3F605E001F8FB6 /* Python.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = Python.framework; sourceTree = "<group>"; };
-		B1D43CF82F3FE0E000B29917 /* Python.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Python.framework; path = ../../../../../Library/Frameworks/Python.framework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -77,8 +75,6 @@
 		A9CECB042F2BE1F8001B1274 = {
 			isa = PBXGroup;
 			children = (
-				B1D43CF82F3FE0E000B29917 /* Python.framework */,
-				B17C12BA2F3F5FAC001F8FB6 /* EmbeddedRuntime */,
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
 				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
 				A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
@@ -94,14 +90,6 @@
 				A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		B17C12BA2F3F5FAC001F8FB6 /* EmbeddedRuntime */ = {
-			isa = PBXGroup;
-			children = (
-				B17C12BB2F3F605E001F8FB6 /* Python.framework */,
-			);
-			path = EmbeddedRuntime;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
