@@ -104,10 +104,14 @@ final class ClusterPeer {
 
         let ips = sorted.map { $0.1 }
 
-        // only return best one for no ambiguity
-        // return Array(ips.prefix(1))
+        // Only return Thunderbolt link-local IP
+        if let tbIP = ips.first(where: { $0.hasPrefix("169.254.") }) {
+            return [tbIP]
+        }
 
-        return ips
+        // fallback if no Thunderbolt
+        return Array(ips.prefix(1))
+
     }
     
   

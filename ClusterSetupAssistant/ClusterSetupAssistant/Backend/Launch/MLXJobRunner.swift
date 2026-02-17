@@ -116,7 +116,8 @@ final class MLXJobRunner {
 
         for peer in peers {
 
-            guard let ip = peer.ipAddresses.first else {
+            guard let ip = peer.ipAddresses.first(where: { $0.hasPrefix("169.254.") })
+            else {
                 throw jobError("Peer \(peer.nodeID) missing IP")
             }
 
