@@ -116,12 +116,20 @@ final class MLXJobRunner {
 
         for peer in peers {
 
-            guard let ip = peer.ipAddresses.first(where: { $0.hasPrefix("169.254.") })
+            guard let ip = selectBestIP(from: peer.ipAddresses)
             else {
-                throw jobError("Peer \(peer.nodeID) missing IP")
+                throw jobError("Peer \(peer.nodeID) missing usable IP")
             }
 
-            hostEntries[peer.rank] = ["\(ip):\(basePort + peer.rank)"]
+
+            let port = basePort + peer.rank
+
+            if ip.contains(":") {  // IPv6
+                hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
+            } else {
+                hostEntries[peer.rank] = ["\(ip):\(port)"]
+            }
+
         }
 
         let tempURL = FileManager.default.temporaryDirectory
@@ -145,4 +153,30 @@ final class MLXJobRunner {
                 code: 1,
                 userInfo: [NSLocalizedDescriptionKey: message])
     }
+    
+    private func selectBestIP(from ips: [String]) -> String? {
+
+        // Prefer Thunderbolt IPv6 (fe80::%enX)
+        if let tbIPv6 = ips.first(where: { $0.hasPrefix("fe80::") && $0.contains("%en") }) {
+            return tbIPv6
+        }
+
+        // Fallback: Thunderbolt IPv4 169.254
+        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
+            return tbIPv4
+        }
+
+        // Fallback: Any non-loopback IPv4
+        if let ipv4 = ips.first(where: { $0.contains(".") && !$0.hasPrefix("127.") }) {
+            return ipv4
+        }
+
+        // Last resort: any IPv6
+        if let ipv6 = ips.first(where: { $0.hasPrefix("fe80::") }) {
+            return ipv6
+        }
+
+        return nil
+    }
+
 }
