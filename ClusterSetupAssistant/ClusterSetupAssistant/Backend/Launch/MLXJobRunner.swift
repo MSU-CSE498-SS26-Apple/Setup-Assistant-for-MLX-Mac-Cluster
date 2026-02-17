@@ -185,26 +185,10 @@ final class MLXJobRunner {
     
     private func selectBestIP(from ips: [String]) -> String? {
 
-        // Prefer Thunderbolt IPv6 (fe80::%enX)
-        if let tbIPv6 = ips.first(where: { $0.hasPrefix("fe80::") && $0.contains("%en") }) {
-            return tbIPv6
-        }
-
-        // Fallback: Thunderbolt IPv4 169.254
         if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
-            return tbIPv4
-        }
-
-        // Fallback: Any non-loopback IPv4
-        if let ipv4 = ips.first(where: { $0.contains(".") && !$0.hasPrefix("127.") }) {
-            return ipv4
-        }
-
-        // Last resort: any IPv6
-        if let ipv6 = ips.first(where: { $0.hasPrefix("fe80::") }) {
-            return ipv6
-        }
-
+             return tbIPv4
+         }
+        
         return nil
     }
 
