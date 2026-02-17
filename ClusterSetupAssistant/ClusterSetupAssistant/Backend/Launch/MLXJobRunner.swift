@@ -14,14 +14,13 @@ final class MLXJobRunner {
 
     func start(launch: MLXLaunchMessage) throws {
 
-        // Prevent double start
         if process?.isRunning == true {
             throw jobError("Job already running")
         }
 
         runningJobID = launch.job.jobID
 
-        // Decode script from base64
+        // Decode script
         guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
               let scriptString = String(data: scriptData, encoding: .utf8)
         else {
@@ -55,64 +54,53 @@ final class MLXJobRunner {
             throw jobError("Embedded python not found at \(pythonExec.path)")
         }
 
+        let pythonPath = pythonRoot
+            .appendingPathComponent("lib/python3.12/site-packages")
+            .path
+
         print("Launching MLX job:")
+        print("  Job ID:", launch.job.jobID)
         print("  Rank:", launch.node.rank)
         print("  World Size:", launch.cluster.worldSize)
-        print("  Master Addr:", launch.cluster.masterAddr)
-        print("  Master Port:", launch.cluster.masterPort)
 
-        // Configure process
         let p = Process()
         p.executableURL = pythonExec
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
+        // Base environment
         var env = ProcessInfo.processInfo.environment
-
-        // Python runtime
         env["PYTHONHOME"] = pythonRoot.path
-        env["PYTHONPATH"] = pythonRoot
-            .appendingPathComponent("lib/python3.12/site-packages")
-            .path
+        env["PYTHONPATH"] = pythonPath
 
-        // Minimal MLX distributed configuration
-        env["MLX_MASTER_ADDR"] = launch.cluster.masterAddr
-        env["MLX_MASTER_PORT"] = "\(launch.cluster.masterPort)"
-        env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
-        env["MLX_RANK"] = "\(launch.node.rank)"
-        env["MLX_RING_VERBOSE"] = "1"
-        
-        // build MLX host list from peers
-        let hosts: [[String]] = launch.peers.compactMap { peer in
-            guard let firstIP = peer.ipAddresses.first else { return nil }
-            return ["\(firstIP):\(launch.cluster.masterPort)"]
-        }
+        // Distributed configuration
+        if launch.cluster.worldSize > 1 {
 
-        // build JSON config
-        let configDict: [String: Any] = ["hosts": hosts]
+            print("Launching in distributed ring mode")
 
-        let configData = try JSONSerialization.data(withJSONObject: configDict)
+            env["MLX_RANK"] = "\(launch.node.rank)"
 
-        env["MLX_DISTRIBUTED_CONFIG"] =
-            String(data: configData, encoding: .utf8)
+            let hostfilePath = try writeHostfile(
+                peers: launch.peers,
+                basePort: launch.cluster.masterPort
+            )
 
-        if let iface = interfaceName(for: launch.cluster.masterAddr) {
-            print("Using interface:", iface)
-            env["GLOO_SOCKET_IFNAME"] = iface
-            env["MLX_SOCKET_IFNAME"] = iface
+            env["MLX_HOSTFILE"] = hostfilePath
+
         } else {
-            print("Warning: Could not determine interface for master address")
+            print("Launching in single-node mode (no distributed env)")
         }
 
         p.environment = env
-        
+
+        // Output piping
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
 
         outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if !data.isEmpty,
-               let str = String(data: data, encoding: .utf8) {
+            if let str = String(data: data, encoding: .utf8),
+               !str.isEmpty {
                 print("[MLX]", str, terminator: "")
             }
         }
@@ -120,7 +108,7 @@ final class MLXJobRunner {
         try p.run()
         process = p
 
-        print("Started MLX job \(launch.job.jobID) rank \(launch.node.rank)")
+        print("Started MLX job rank \(launch.node.rank)")
 
         p.terminationHandler = { proc in
             print("\nMLX job finished with code:", proc.terminationStatus)
@@ -131,11 +119,45 @@ final class MLXJobRunner {
         guard let proc = process else { return }
 
         print("Stopping MLX job:", jobID ?? runningJobID ?? "unknown")
-
         proc.terminate()
 
         process = nil
         runningJobID = nil
+    }
+
+    // Hostfile writer for ring
+    private func writeHostfile(
+        peers: [PeerInfo],
+        basePort: Int
+    ) throws -> String {
+
+        var hostEntries: [[String]] = []
+
+        for (index, peer) in peers.enumerated() {
+
+            guard let ip = peer.ipAddresses.first else {
+                throw jobError("Peer \(peer.nodeID) missing IP address")
+            }
+
+            // Each rank listens on basePort + rank
+            let entry = ["\(ip):\(basePort + index)"]
+            hostEntries.append(entry)
+        }
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
+
+        let data = try JSONSerialization.data(
+            withJSONObject: hostEntries,
+            options: [.prettyPrinted]
+        )
+
+        try data.write(to: tempURL)
+
+        print("Wrote hostfile to:", tempURL.path)
+        print(String(data: data, encoding: .utf8) ?? "")
+
+        return tempURL.path
     }
 
     private func jobError(_ message: String) -> NSError {
@@ -145,39 +167,5 @@ final class MLXJobRunner {
             userInfo: [NSLocalizedDescriptionKey: message]
         )
     }
-    
-    private func interfaceName(for ipAddress: String) -> String? {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0 else { return nil }
-        defer { freeifaddrs(ifaddr) }
-
-        var ptr = ifaddr
-
-        while let interface = ptr?.pointee {
-            ptr = interface.ifa_next
-
-            guard interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else {
-                continue
-            }
-
-            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(
-                interface.ifa_addr,
-                socklen_t(interface.ifa_addr.pointee.sa_len),
-                &hostname,
-                socklen_t(hostname.count),
-                nil,
-                0,
-                NI_NUMERICHOST
-            )
-
-            let currentIP = String(cString: hostname)
-            if currentIP == ipAddress {
-                return String(cString: interface.ifa_name)
-            }
-        }
-
-        return nil
-    }
-
 }
+

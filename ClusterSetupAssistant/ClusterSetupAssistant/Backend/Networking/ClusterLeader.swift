@@ -347,7 +347,6 @@ final class ClusterLeader {
          }
 
         print("Launching distributed MLX job...")
-
         let worldSize = connectedPeers.count
         let jobID = UUID().uuidString
 
@@ -425,7 +424,6 @@ final class ClusterLeader {
                 node: nodeConfig,
                 peers: peersList
             )
-
             sendLaunchMessage(launchMessage, over: peer.connection)
         }
         
@@ -458,8 +456,6 @@ final class ClusterLeader {
         let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
         
         print(tb_hosts)
-        
-        
         
         let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
         print(connectivity)
