@@ -58,29 +58,6 @@ struct GraphView: View {
     // connects to graph backend code
     var graph: Graph
     
-    private var edgesToDraw: [Edge] {
-        if !graph.edges.isEmpty {
-            return graph.edges
-        }
-        
-        // old style: zip nodes sequentially + loop back to first
-        var fakeEdges: [Edge] = []
-        let nodeCount = graph.nodes.count
-        guard nodeCount > 1 else { return [] }
-        
-        for i in 0..<nodeCount {
-            let next = (i + 1) % nodeCount
-            let edge = Edge(
-                source: graph.nodes[i].id,
-                destination: graph.nodes[next].id,
-                type: "fake",
-                weight: 1
-            )
-            fakeEdges.append(edge)
-        }
-        return fakeEdges
-    }
-    
     var body: some View {
         
         ZStack(alignment: .topLeading) {
