@@ -29,13 +29,36 @@ final class MLXJobRunner {
             throw jobError("Invalid scriptBase64")
         }
 
-        // Write script to temp file
-        let scriptURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_job_\(launch.job.jobID).py")
+        let jobFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx_job_\(launch.job.jobID)")
 
-        try scriptString.write(to: scriptURL,
-                               atomically: true,
-                               encoding: .utf8)
+        try FileManager.default.createDirectory(
+            at: jobFolder,
+            withIntermediateDirectories: true
+        )
+
+        // Write all assets
+        for asset in launch.job.assets {
+
+            let fileURL = jobFolder.appendingPathComponent(asset.relativePath)
+
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+
+            guard let data = Data(base64Encoded: asset.base64Data) else {
+                throw jobError("Invalid base64 asset")
+            }
+
+            try data.write(to: fileURL)
+        }
+
+        // Script path inside reconstructed folder
+        let scriptURL = jobFolder.appendingPathComponent(
+            launch.job.scriptName
+        )
+
 
         print("Launching MLX job:")
         print("  Job ID:", launch.job.jobID)
@@ -85,6 +108,8 @@ final class MLXJobRunner {
             }
         }
 
+        p.currentDirectoryURL = jobFolder
+
         try p.run()
         process = p
 
@@ -103,8 +128,11 @@ final class MLXJobRunner {
         print("Stopping MLX job:", jobID ?? runningJobID ?? "unknown")
         proc.terminate()
 
-        process = nil
-        runningJobID = nil
+        proc.terminationHandler = { [weak self] proc in
+            print("\nMLX job finished with code:", proc.terminationStatus)
+            self?.process = nil
+            self?.runningJobID = nil
+        }
     }
 
     private func writeHostfile(

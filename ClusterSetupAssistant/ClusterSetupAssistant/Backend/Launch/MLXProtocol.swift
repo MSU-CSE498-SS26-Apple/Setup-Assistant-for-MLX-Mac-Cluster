@@ -37,13 +37,20 @@ struct PeerInfo: Codable {
 }
 
 
+struct AssetFile: Codable {
+    let relativePath: String
+    let base64Data: String
+}
+
 
 // Job Info
 struct JobConfig: Codable {
     let jobID: String
     let scriptBase64: String
+    let scriptName: String 
     let arguments: [String]
     let environment: [String: String]
+    let assets: [AssetFile]
 }
 
 

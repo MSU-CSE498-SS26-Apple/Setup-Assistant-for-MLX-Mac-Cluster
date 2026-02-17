@@ -366,12 +366,26 @@ final class ClusterLeader {
 
         let scriptBase64 = scriptData.base64EncodedString()
 
+        let scriptFolder = scriptURL.deletingLastPathComponent()
+
+        let assets: [AssetFile]
+        do {
+            assets = try collectAssets(from: scriptFolder)
+            print("Collected \(assets.count) assets")
+        } catch {
+            print("Failed collecting assets:", error)
+            return
+        }
+
         let jobConfig = JobConfig(
             jobID: jobID,
             scriptBase64: scriptBase64,
+            scriptName: scriptURL.lastPathComponent,
             arguments: [],
-            environment: [:]
+            environment: [:],
+            assets: assets
         )
+
 
         // Deterministic ordering
         let sortedPeers = connectedPeers.sorted {
@@ -433,6 +447,37 @@ final class ClusterLeader {
 
         scriptURL.stopAccessingSecurityScopedResource()
     }
+    
+    private func collectAssets(from folder: URL) throws -> [AssetFile] {
+
+        var assets: [AssetFile] = []
+
+        let enumerator = FileManager.default.enumerator(
+            at: folder,
+            includingPropertiesForKeys: nil
+        )!
+
+        for case let fileURL as URL in enumerator {
+
+            if fileURL.hasDirectoryPath { continue }
+
+            let data = try Data(contentsOf: fileURL)
+            let base64 = data.base64EncodedString()
+
+            let relative = fileURL.path
+                .replacingOccurrences(of: folder.path + "/", with: "")
+
+            assets.append(
+                AssetFile(
+                    relativePath: relative,
+                    base64Data: base64
+                )
+            )
+        }
+
+        return assets
+    }
+
 
 
     
