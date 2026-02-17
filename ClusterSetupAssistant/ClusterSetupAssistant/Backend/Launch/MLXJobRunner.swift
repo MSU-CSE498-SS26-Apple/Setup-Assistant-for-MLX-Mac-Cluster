@@ -5,6 +5,7 @@
 //  Created by Constance Chen on 2/12/26.
 //
 
+
 import Foundation
 
 final class MLXJobRunner {
@@ -72,50 +73,29 @@ final class MLXJobRunner {
         env["PYTHONHOME"] = pythonRoot.path
         env["PYTHONPATH"] = pythonPath
 
-        // Distributed configuration
+        // Distributed Ring Backend
         if launch.cluster.worldSize > 1 {
 
             print("Launching in distributed ring mode")
 
             let basePort = 32323
+
             let hostfilePath = try writeHostfile(
                 peers: launch.peers,
                 basePort: basePort
-//                basePort: launch.cluster.masterPort
             )
 
-            env["MLX_HOSTFILE"] = hostfilePath
             env["MLX_RANK"] = "\(launch.node.rank)"
             env["MLX_HOSTFILE"] = hostfilePath
             env["MLX_RING_VERBOSE"] = "1"
-//            env["RANK"] = "\(launch.node.rank)"
-//            env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
-//            env["MASTER_ADDR"] = launch.cluster.masterAddr
-//            env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
 
         } else {
             print("Launching in single-node mode")
         }
-//        if launch.cluster.worldSize > 1 {
-//
-//            print("Launching in distributed ring mode")
-//
-//            env["RANK"] = "\(launch.node.rank)"
-//            env["WORLD_SIZE"] = "\(launch.cluster.worldSize)"
-//            env["MASTER_ADDR"] = launch.cluster.masterAddr
-//            env["MASTER_PORT"] = "\(launch.cluster.masterPort)"
-//
-//            let hostfilePath = try writeHostfile(
-//                peers: launch.peers,
-//                basePort: launch.cluster.masterPort
-//            )
-//
-//            env["MLX_HOSTFILE"] = hostfilePath
-//        }
 
         p.environment = env
 
-        // Output piping
+        // Output streaming
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
@@ -148,33 +128,28 @@ final class MLXJobRunner {
         runningJobID = nil
     }
 
-    // Hostfile writer for ring
+    // Hostfile generator (rank-based)
     private func writeHostfile(
         peers: [PeerInfo],
         basePort: Int
     ) throws -> String {
 
-        // Sort peers by rank
-        let sortedPeers = peers.sorted { $0.nodeID < $1.nodeID }
-//        let sortedPeers = peers.sorted { $0.hostname < $1.hostname }
+        var hostEntries: [[String]] = Array(
+            repeating: [],
+            count: peers.count
+        )
 
-        var hostEntries: [[String]] = []
-
-        for (index, peer) in sortedPeers.enumerated() {
+        for peer in peers {
 
             guard let ip = peer.ipAddresses.first else {
-                throw NSError(
-                    domain: "MLXJobRunner",
-                    code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: "Peer missing IP"]
-                )
+                throw jobError("Peer \(peer.nodeID) missing IP")
             }
 
-            hostEntries.append(["\(ip):\(basePort + index)"])
+            hostEntries[peer.rank] = ["\(ip):\(basePort + peer.rank)"]
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
+            .appendingPathComponent("mlx_hostfile_fixed.json")
 
         let data = try JSONSerialization.data(
             withJSONObject: hostEntries,
@@ -197,4 +172,3 @@ final class MLXJobRunner {
         )
     }
 }
-

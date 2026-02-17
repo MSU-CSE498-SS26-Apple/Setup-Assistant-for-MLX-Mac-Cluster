@@ -338,16 +338,16 @@ final class ClusterLeader {
 
     
     func launchCluster(scriptURL: URL) {
-        
+
         do {
-             try RuntimeManager.shared.ensureEnvironment()
-         } catch {
-             print("Runtime setup failed:", error)
-             return
-         }
+            try RuntimeManager.shared.ensureEnvironment()
+        } catch {
+            print("Runtime setup failed:", error)
+            return
+        }
 
         print("Launching distributed MLX job...")
-        let worldSize = connectedPeers.count
+
         let jobID = UUID().uuidString
 
         // Read script
@@ -360,7 +360,7 @@ final class ClusterLeader {
         }
 
         guard let scriptData = originalScript.data(using: .utf8) else {
-            print("Failed to encode injected script")
+            print("Failed to encode script")
             return
         }
 
@@ -373,18 +373,15 @@ final class ClusterLeader {
             environment: [:]
         )
 
-        guard let port = listener.port?.rawValue else {
-            print("Listener port unavailable")
-            return
+        // Deterministic ordering
+        let sortedPeers = connectedPeers.sorted {
+            ($0.info["node_id"] as? String ?? "") <
+            ($1.info["node_id"] as? String ?? "")
         }
 
-        let clusterConfig = ClusterConfig(
-            worldSize: worldSize,
-            masterAddr: getLeaderIP(),
-            masterPort: Int(port)
-        )
-        
-        let peersList: [PeerInfo] = connectedPeers.compactMap { peer in
+        // Assign ranks
+        let peersList: [PeerInfo] = sortedPeers.enumerated().compactMap { (index, peer) -> PeerInfo? in
+
             guard
                 let nodeID = peer.info["node_id"] as? String,
                 let hostname = peer.info["hostname"] as? String,
@@ -396,34 +393,25 @@ final class ClusterLeader {
             return PeerInfo(
                 nodeID: nodeID,
                 hostname: hostname,
-                ipAddresses: ips
+                ipAddresses: ips,
+                rank: index
             )
         }
-        
-        let hostfileJSON: String
-        do {
-            hostfileJSON = try generateHostfileJSON(
-                peers: peersList,
-                basePort: Int(port)
-            )
-        } catch {
-            print("Failed to generate hostfile:", error)
-            return
-        }
 
-        for (rank, peer) in connectedPeers.enumerated() {
+        let worldSize = peersList.count
 
-            guard let nodeID = peer.info["node_id"] as? String,
-                  let hostname = peer.info["hostname"] as? String
-            else {
-                print("Missing node info for rank \(rank)")
-                continue
-            }
+        let clusterConfig = ClusterConfig(
+            worldSize: worldSize,
+            masterAddr: getLeaderIP(),
+            masterPort: 32323   // fixed for ring
+        )
+
+        for peer in peersList {
 
             let nodeConfig = NodeConfig(
-                rank: rank,
-                nodeID: nodeID,
-                hostname: hostname
+                rank: peer.rank,
+                nodeID: peer.nodeID,
+                hostname: peer.hostname
             )
 
             let launchMessage = MLXLaunchMessage(
@@ -432,38 +420,25 @@ final class ClusterLeader {
                 job: jobConfig,
                 cluster: clusterConfig,
                 node: nodeConfig,
-                peers: peersList,
-                hostfileJSON: hostfileJSON
+                peers: peersList
             )
-            sendLaunchMessage(launchMessage, over: peer.connection)
+
+            if peer.nodeID == self.nodeID {
+                print("Leader launching locally with rank \(peer.rank)")
+                try? RuntimeManager.shared.launch(launchMessage)
+            } else {
+                if let tuple = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                }) {
+                    sendLaunchMessage(launchMessage, over: tuple.connection)
+                }
+            }
         }
-        
+
         scriptURL.stopAccessingSecurityScopedResource()
     }
-    
-    private func generateHostfileJSON(
-          peers: [PeerInfo],
-          basePort: Int
-      ) throws -> String {
 
-          var hostEntries: [[String]] = []
 
-          for (index, peer) in peers.enumerated() {
-
-              guard let ip = peer.ipAddresses.first else {
-                  continue
-              }
-
-              hostEntries.append(["\(ip):\(basePort + index)"])
-          }
-
-          let data = try JSONSerialization.data(
-              withJSONObject: hostEntries,
-              options: [.prettyPrinted]
-          )
-
-          return String(data: data, encoding: .utf8)!
-      }
     
     func createIP() {
         var thunderbolt_connections: [ThunderboltRoot] = []
