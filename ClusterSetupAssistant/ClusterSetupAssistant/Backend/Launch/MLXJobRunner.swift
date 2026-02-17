@@ -16,7 +16,8 @@ final class MLXJobRunner {
     func start(launch: MLXLaunchMessage) throws {
 
         if process?.isRunning == true {
-            throw jobError("Job already running")
+            print("Existing MLX job running - stopping it")
+            stop()
         }
 
         runningJobID = launch.job.jobID
@@ -92,6 +93,8 @@ final class MLXJobRunner {
         p.terminationHandler = { proc in
             print("\nMLX job finished with code:", proc.terminationStatus)
         }
+        self.process = nil
+        self.runningJobID = nil
     }
 
     func stop(jobID: String? = nil) {
@@ -120,8 +123,6 @@ final class MLXJobRunner {
             else {
                 throw jobError("Peer \(peer.nodeID) missing usable IP")
             }
-
-
             let port = basePort + peer.rank
 
             if ip.contains(":") {  // IPv6
