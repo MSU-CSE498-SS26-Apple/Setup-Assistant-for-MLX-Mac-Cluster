@@ -5,6 +5,7 @@
 //  Created by Constance Chen on 2/12/26.
 //
 
+
 import Foundation
 
 final class MLXJobRunner {
@@ -14,14 +15,13 @@ final class MLXJobRunner {
 
     func start(launch: MLXLaunchMessage) throws {
 
-        // Prevent double start
         if process?.isRunning == true {
             throw jobError("Job already running")
         }
 
         runningJobID = launch.job.jobID
 
-        // Decode script from base64
+        // Decode script
         guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
               let scriptString = String(data: scriptData, encoding: .utf8)
         else {
@@ -29,92 +29,57 @@ final class MLXJobRunner {
         }
 
         // Write script to temp file
-        let tempDir = FileManager.default.temporaryDirectory
-        let scriptURL = tempDir.appendingPathComponent(
-            "mlx_job_\(launch.job.jobID).py"
-        )
-        try scriptString.write(
-            to: scriptURL,
-            atomically: true,
-            encoding: .utf8
-        )
+        let scriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx_job_\(launch.job.jobID).py")
 
-        // Locate embedded Python (framework-based, 3.12)
-        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
-            throw jobError("Frameworks folder not found in bundle")
-        }
+        try scriptString.write(to: scriptURL,
+                               atomically: true,
+                               encoding: .utf8)
 
-        let pythonRoot = frameworksURL
-            .appendingPathComponent("Python.framework/Versions/3.12")
+        print("Launching MLX job:")
+        print("  Job ID:", launch.job.jobID)
+        print("  Rank:", launch.node.rank)
+        print("  World Size:", launch.cluster.worldSize)
 
-        let pythonExec = pythonRoot
-            .appendingPathComponent("bin/python3")
-
-        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
-            throw jobError("Embedded python not found at \(pythonExec.path)")
-        }
-
-        // Build distributed host configuration
-        let startingPort = 32323
-        let peers = launch.peers
-
-        var hosts: [[String]] = []
-
-        for (rank, peer) in peers.enumerated() {
-            guard let ip = peer.ipAddresses.first else {
-                throw jobError("Peer missing IP address")
-            }
-
-            let port = startingPort + rank
-            hosts.append(["\(ip):\(port)"])
-        }
-
-        // Public MLX expects a JSON OBJECT with "hosts"
-        let distributedConfig: [String: Any] = [
-            "hosts": hosts
-        ]
-
-        let configData = try JSONSerialization.data(
-            withJSONObject: distributedConfig,
-            options: []
-        )
-        let configJSON = String(data: configData, encoding: .utf8)!
-
-        print("MLX_DISTRIBUTED_CONFIG:", configJSON)
-        print("Launching rank:", launch.node.rank)
-
-        // Configure process
         let p = Process()
-        p.executableURL = pythonExec
 
-        // Plain python execution (NOT mlx.launch)
+        let pythonExec = try RuntimeManager.shared.pythonExecutableURL()
+
+        p.executableURL = pythonExec
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
-        // Environment
         var env = ProcessInfo.processInfo.environment
 
-        env["PYTHONHOME"] = pythonRoot.path
-        env["PYTHONPATH"] = pythonRoot
-            .appendingPathComponent("lib/python3.12/site-packages")
-            .path
+        // Distributed Ring Backend
+        if launch.cluster.worldSize > 1 {
 
-        // MLX distributed environment
-        env["MLX_DISTRIBUTED_CONFIG"] = configJSON
-        env["MLX_RANK"] = "\(launch.node.rank)"
-        env["MLX_WORLD_SIZE"] = "\(launch.cluster.worldSize)"
-        env["MLX_RING_VERBOSE"] = "1"
+            print("Launching in distributed ring mode")
+
+            let basePort = 32323
+
+            let hostfilePath = try writeHostfile(
+                peers: launch.peers,
+                basePort: basePort
+            )
+
+            env["MLX_RANK"] = "\(launch.node.rank)"
+            env["MLX_HOSTFILE"] = hostfilePath
+            env["MLX_RING_VERBOSE"] = "1"
+
+        } else {
+            print("Launching in single-node mode")
+        }
 
         p.environment = env
 
-        // Live output streaming
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
 
         outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if !data.isEmpty,
-               let str = String(data: data, encoding: .utf8) {
+            if let str = String(data: data, encoding: .utf8),
+               !str.isEmpty {
                 print("[MLX]", str, terminator: "")
             }
         }
@@ -122,10 +87,7 @@ final class MLXJobRunner {
         try p.run()
         process = p
 
-        print(
-            "Started MLX job \(launch.job.jobID) "
-            + "rank \(launch.node.rank)"
-        )
+        print("Started MLX job rank \(launch.node.rank)")
 
         p.terminationHandler = { proc in
             print("\nMLX job finished with code:", proc.terminationStatus)
@@ -136,18 +98,85 @@ final class MLXJobRunner {
         guard let proc = process else { return }
 
         print("Stopping MLX job:", jobID ?? runningJobID ?? "unknown")
-
         proc.terminate()
 
         process = nil
         runningJobID = nil
     }
 
-    private func jobError(_ message: String) -> NSError {
-        NSError(
-            domain: "MLXJobRunner",
-            code: 1,
-            userInfo: [NSLocalizedDescriptionKey: message]
+    private func writeHostfile(
+        peers: [PeerInfo],
+        basePort: Int
+    ) throws -> String {
+
+        var hostEntries: [[String]] = Array(
+            repeating: [],
+            count: peers.count
         )
+
+        for peer in peers {
+
+            guard let ip = selectBestIP(from: peer.ipAddresses)
+            else {
+                throw jobError("Peer \(peer.nodeID) missing usable IP")
+            }
+
+
+            let port = basePort + peer.rank
+
+            if ip.contains(":") {  // IPv6
+                hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
+            } else {
+                hostEntries[peer.rank] = ["\(ip):\(port)"]
+            }
+
+        }
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx_hostfile.json")
+
+        let data = try JSONSerialization.data(
+            withJSONObject: hostEntries,
+            options: [.prettyPrinted]
+        )
+
+        try data.write(to: tempURL)
+
+        print("Wrote hostfile:")
+        print(String(data: data, encoding: .utf8)!)
+
+        return tempURL.path
     }
+
+    private func jobError(_ message: String) -> NSError {
+        NSError(domain: "MLXJobRunner",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message])
+    }
+    
+    private func selectBestIP(from ips: [String]) -> String? {
+
+        // Prefer Thunderbolt IPv6 (fe80::%enX)
+        if let tbIPv6 = ips.first(where: { $0.hasPrefix("fe80::") && $0.contains("%en") }) {
+            return tbIPv6
+        }
+
+        // Fallback: Thunderbolt IPv4 169.254
+        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
+            return tbIPv4
+        }
+
+        // Fallback: Any non-loopback IPv4
+        if let ipv4 = ips.first(where: { $0.contains(".") && !$0.hasPrefix("127.") }) {
+            return ipv4
+        }
+
+        // Last resort: any IPv6
+        if let ipv6 = ips.first(where: { $0.hasPrefix("fe80::") }) {
+            return ipv6
+        }
+
+        return nil
+    }
+
 }

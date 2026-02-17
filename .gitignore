@@ -238,4 +238,5 @@ build/
 #Python framework
 Python.framework/
 Contents/Frameworks/Python.framework/
-
+*.app/
+**/Contents/Frameworks/

@@ -13,31 +13,70 @@ final class RuntimeManager {
 
     private let jobRunner = MLXJobRunner()
     private init() {}
+    
+    private func pythonHasMLX(path: String) -> Bool {
 
-    private func pythonExecutableURL() throws -> URL {
-        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
-            throw runtimeError("Frameworks folder not found in bundle")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-c", "import mlx"]
+
+        let pipe = Pipe()
+        process.standardError = pipe
+        process.standardOutput = pipe
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
+
+    // Use system python via env
+    func pythonExecutableURL() throws -> URL {
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["bash", "-lc", "which python3"]
+
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+
+        try process.run()
+        process.waitUntilExit()
+
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+
+        guard
+            process.terminationStatus == 0,
+            let path = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !path.isEmpty
+        else {
+            throw runtimeError("Could not resolve python3 from login shell")
         }
 
-        let pythonExec = frameworksURL
-            .appendingPathComponent("Python.framework/Versions/3.12/bin/python3")
+        print("Resolved python3 via login shell:", path)
 
-        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
-            throw runtimeError("Embedded python not found at \(pythonExec.path)")
-        }
-
-        return pythonExec
+        return URL(fileURLWithPath: path)
     }
 
     func ensureEnvironment() throws {
+
         let pythonExec = try pythonExecutableURL()
 
-        print("Found embedded python at:")
-        print(pythonExec.path)
+        print("Validating Python + MLX...")
+        print("Using:", pythonExec.path)
 
         let process = Process()
         process.executableURL = pythonExec
-        process.arguments = ["-c", "import mlx; print('MLX OK')"]
+        process.arguments = [
+            "-c",
+            "import sys; import mlx; print(sys.executable); print('MLX OK')"
+        ]
 
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -54,12 +93,17 @@ final class RuntimeManager {
         if process.terminationStatus != 0 {
             print("Python/MLX validation failed:")
             print(output)
-            throw runtimeError("MLX not importable")
+            throw runtimeError("""
+                MLX not found in this python.
+                Install with:
+                pip install mlx
+                """)
         }
 
-        print("Embedded MLX validation success:")
+        print("Python/MLX validation success:")
         print(output)
     }
+
 
     func launch(_ launch: MLXLaunchMessage) throws {
         try ensureEnvironment()
@@ -75,7 +119,8 @@ final class RuntimeManager {
     }
 
     private func runtimeError(_ message: String) -> NSError {
-        NSError(domain: "RuntimeManager", code: 1,
+        NSError(domain: "RuntimeManager",
+                code: 1,
                 userInfo: [NSLocalizedDescriptionKey: message])
     }
 }

@@ -26,13 +26,14 @@ struct MLXLaunchMessage: Codable {
     let cluster: ClusterConfig
     let node: NodeConfig
     let peers: [PeerInfo]
-
 }
 
 struct PeerInfo: Codable {
     let nodeID: String
     let hostname: String
     let ipAddresses: [String]
+    let rank: Int
+
 }
 
 

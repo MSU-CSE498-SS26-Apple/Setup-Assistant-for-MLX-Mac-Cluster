@@ -51,38 +51,67 @@ final class ClusterPeer {
         return info
     }
     
-    // Get IP addresses
+    // get ip adr
     private func getIPAddresses() -> [String] {
-        
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        
-        // System call to get network info.
-        guard getifaddrs(&ifaddr) == 0 else { return [] }
-        // Clean up memory.
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return [] }
         defer { freeifaddrs(ifaddr) }
-        
-        var addresses: [String] = []
-        var ptr = ifaddr
-        
-        //Loop through all interfaces found.
+
+        // collect iffacename, ip
+        var found: [(String, String)] = []
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
-            
+
             let name = String(cString: interface.ifa_name)
-            
-            //Skip loopback interface
-            guard name != "lo0",
-                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-            
+
+            // skip bad candidates
+            if name == "lo0" || name == "awdl0" || name == "llw0" { continue }
+            if interface.ifa_addr.pointee.sa_family != UInt8(AF_INET) { continue }
+
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            
-            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-                        &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-            
-            addresses.append(String(cString: hostname))
+            getnameinfo(
+                interface.ifa_addr,
+                socklen_t(interface.ifa_addr.pointee.sa_len),
+                &hostname,
+                socklen_t(hostname.count),
+                nil,
+                0,
+                NI_NUMERICHOST
+            )
+
+            let ip = String(cString: hostname)
+            found.append((name, ip))
         }
-        
-        return addresses
+
+        // for scoring pick best first
+        func score(iface: String, ip: String) -> Int {
+            let isLinkLocal = ip.hasPrefix("169.254.")
+            let isBridge = iface.hasPrefix("bridge")
+            let isEn = iface.hasPrefix("en")
+            let isWifi = (iface == "en0")
+
+            if isLinkLocal && (isBridge || (isEn && !isWifi)) { return 100 }
+            if isLinkLocal { return 80 }
+            if (isBridge || (isEn && !isWifi)) { return 50 }
+            return 10
+        }
+
+        let sorted = found.sorted {
+            score(iface: $0.0, ip: $0.1) > score(iface: $1.0, ip: $1.1)
+        }
+
+        let ips = sorted.map { $0.1 }
+
+        // Only return Thunderbolt link-local IP
+        if let tbIP = ips.first(where: { $0.hasPrefix("169.254.") }) {
+            return [tbIP]
+        }
+
+        // fallback if no Thunderbolt
+        return Array(ips.prefix(1))
+
     }
     
   
