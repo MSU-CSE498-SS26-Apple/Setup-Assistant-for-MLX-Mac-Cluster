@@ -29,35 +29,12 @@ final class MLXJobRunner {
         }
 
         // Write script to temp file
-        let tempDir = FileManager.default.temporaryDirectory
-        let scriptURL = tempDir.appendingPathComponent(
-            "mlx_job_\(launch.job.jobID).py"
-        )
+        let scriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx_job_\(launch.job.jobID).py")
 
-        try scriptString.write(
-            to: scriptURL,
-            atomically: true,
-            encoding: .utf8
-        )
-
-        // Locate embedded Python
-        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
-            throw jobError("Frameworks folder not found in bundle")
-        }
-
-        let pythonRoot = frameworksURL
-            .appendingPathComponent("Python.framework/Versions/3.12")
-
-        let pythonExec = pythonRoot
-            .appendingPathComponent("bin/python3")
-
-        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
-            throw jobError("Embedded python not found at \(pythonExec.path)")
-        }
-
-        let pythonPath = pythonRoot
-            .appendingPathComponent("lib/python3.12/site-packages")
-            .path
+        try scriptString.write(to: scriptURL,
+                               atomically: true,
+                               encoding: .utf8)
 
         print("Launching MLX job:")
         print("  Job ID:", launch.job.jobID)
@@ -65,13 +42,12 @@ final class MLXJobRunner {
         print("  World Size:", launch.cluster.worldSize)
 
         let p = Process()
-        p.executableURL = pythonExec
+
+        // Use system python
+        p.executableURL = URL(fileURLWithPath: "/opt/anaconda3/bin/python3")
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
-        // Base environment
         var env = ProcessInfo.processInfo.environment
-        env["PYTHONHOME"] = pythonRoot.path
-        env["PYTHONPATH"] = pythonPath
 
         // Distributed Ring Backend
         if launch.cluster.worldSize > 1 {
@@ -95,7 +71,6 @@ final class MLXJobRunner {
 
         p.environment = env
 
-        // Output streaming
         let outputPipe = Pipe()
         p.standardOutput = outputPipe
         p.standardError = outputPipe
@@ -128,7 +103,6 @@ final class MLXJobRunner {
         runningJobID = nil
     }
 
-    // Hostfile generator (rank-based)
     private func writeHostfile(
         peers: [PeerInfo],
         basePort: Int
@@ -149,7 +123,7 @@ final class MLXJobRunner {
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_hostfile_fixed.json")
+            .appendingPathComponent("mlx_hostfile.json")
 
         let data = try JSONSerialization.data(
             withJSONObject: hostEntries,
@@ -165,10 +139,8 @@ final class MLXJobRunner {
     }
 
     private func jobError(_ message: String) -> NSError {
-        NSError(
-            domain: "MLXJobRunner",
-            code: 1,
-            userInfo: [NSLocalizedDescriptionKey: message]
-        )
+        NSError(domain: "MLXJobRunner",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message])
     }
 }

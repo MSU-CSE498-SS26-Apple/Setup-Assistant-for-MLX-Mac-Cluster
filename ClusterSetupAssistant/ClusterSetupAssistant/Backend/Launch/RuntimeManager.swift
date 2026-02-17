@@ -14,30 +14,39 @@ final class RuntimeManager {
     private let jobRunner = MLXJobRunner()
     private init() {}
 
+    // Use system python via env
     private func pythonExecutableURL() throws -> URL {
-        guard let frameworksURL = Bundle.main.privateFrameworksURL else {
-            throw runtimeError("Frameworks folder not found in bundle")
+
+        let condaPath = "/opt/anaconda3/bin/python3"
+
+        if FileManager.default.fileExists(atPath: condaPath) {
+            return URL(fileURLWithPath: condaPath)
         }
 
-        let pythonExec = frameworksURL
-            .appendingPathComponent("Python.framework/Versions/3.12/bin/python3")
+        throw runtimeError("""
+        Could not find Conda Python at:
+        \(condaPath)
 
-        guard FileManager.default.fileExists(atPath: pythonExec.path) else {
-            throw runtimeError("Embedded python not found at \(pythonExec.path)")
-        }
-
-        return pythonExec
+        Install MLX into system python or configure path.
+        """)
     }
 
+
     func ensureEnvironment() throws {
+
         let pythonExec = try pythonExecutableURL()
 
-        print("Found embedded python at:")
-        print(pythonExec.path)
+
+        print("Validating system Python + MLX...")
+        print("Using:", pythonExec.path)
 
         let process = Process()
         process.executableURL = pythonExec
-        process.arguments = ["-c", "import mlx; print('MLX OK')"]
+        process.arguments = [
+            "-c",
+            "import sys; import mlx; print(sys.executable); print('MLX OK')"
+        ]
+
 
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -54,10 +63,14 @@ final class RuntimeManager {
         if process.terminationStatus != 0 {
             print("Python/MLX validation failed:")
             print(output)
-            throw runtimeError("MLX not importable")
+            throw runtimeError("""
+                MLX not found.
+                Make sure python3 and mlx are installed:
+                pip3 install mlx
+                """)
         }
 
-        print("Embedded MLX validation success:")
+        print("Python/MLX validation success:")
         print(output)
     }
 
@@ -75,7 +88,8 @@ final class RuntimeManager {
     }
 
     private func runtimeError(_ message: String) -> NSError {
-        NSError(domain: "RuntimeManager", code: 1,
+        NSError(domain: "RuntimeManager",
+                code: 1,
                 userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
