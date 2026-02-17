@@ -43,8 +43,9 @@ final class MLXJobRunner {
 
         let p = Process()
 
-        // Use system python
-        p.executableURL = URL(fileURLWithPath: "/opt/anaconda3/bin/python3")
+        let pythonExec = try RuntimeManager.shared.pythonExecutableURL()
+
+        p.executableURL = pythonExec
         p.arguments = ["-u", scriptURL.path] + launch.job.arguments
 
         var env = ProcessInfo.processInfo.environment

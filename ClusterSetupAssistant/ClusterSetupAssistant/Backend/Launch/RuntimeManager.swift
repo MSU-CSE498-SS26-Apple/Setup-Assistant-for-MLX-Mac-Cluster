@@ -13,31 +13,62 @@ final class RuntimeManager {
 
     private let jobRunner = MLXJobRunner()
     private init() {}
+    
+    private func pythonHasMLX(path: String) -> Bool {
 
-    // Use system python via env
-    private func pythonExecutableURL() throws -> URL {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-c", "import mlx"]
 
-        let condaPath = "/opt/anaconda3/bin/python3"
+        let pipe = Pipe()
+        process.standardError = pipe
+        process.standardOutput = pipe
 
-        if FileManager.default.fileExists(atPath: condaPath) {
-            return URL(fileURLWithPath: condaPath)
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
         }
-
-        throw runtimeError("""
-        Could not find Conda Python at:
-        \(condaPath)
-
-        Install MLX into system python or configure path.
-        """)
     }
 
+
+    // Use system python via env
+    func pythonExecutableURL() throws -> URL {
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["bash", "-lc", "which python3"]
+
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+
+        try process.run()
+        process.waitUntilExit()
+
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+
+        guard
+            process.terminationStatus == 0,
+            let path = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !path.isEmpty
+        else {
+            throw runtimeError("Could not resolve python3 from login shell")
+        }
+
+        print("Resolved python3 via login shell:", path)
+
+        return URL(fileURLWithPath: path)
+    }
 
     func ensureEnvironment() throws {
 
         let pythonExec = try pythonExecutableURL()
 
-
-        print("Validating system Python + MLX...")
+        print("Validating Python + MLX...")
         print("Using:", pythonExec.path)
 
         let process = Process()
@@ -46,7 +77,6 @@ final class RuntimeManager {
             "-c",
             "import sys; import mlx; print(sys.executable); print('MLX OK')"
         ]
-
 
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -64,15 +94,16 @@ final class RuntimeManager {
             print("Python/MLX validation failed:")
             print(output)
             throw runtimeError("""
-                MLX not found.
-                Make sure python3 and mlx are installed:
-                pip3 install mlx
+                MLX not found in this python.
+                Install with:
+                pip install mlx
                 """)
         }
 
         print("Python/MLX validation success:")
         print(output)
     }
+
 
     func launch(_ launch: MLXLaunchMessage) throws {
         try ensureEnvironment()
