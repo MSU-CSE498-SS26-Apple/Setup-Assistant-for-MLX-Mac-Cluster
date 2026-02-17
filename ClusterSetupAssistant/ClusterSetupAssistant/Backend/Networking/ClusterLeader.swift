@@ -423,16 +423,12 @@ final class ClusterLeader {
                 peers: peersList
             )
 
-            if peer.nodeID == self.nodeID {
-                print("Leader launching locally with rank \(peer.rank)")
-                try? RuntimeManager.shared.launch(launchMessage)
-            } else {
-                if let tuple = connectedPeers.first(where: {
-                    $0.info["node_id"] as? String == peer.nodeID
-                }) {
-                    sendLaunchMessage(launchMessage, over: tuple.connection)
-                }
+            if let tuple = connectedPeers.first(where: {
+                $0.info["node_id"] as? String == peer.nodeID
+            }) {
+                sendLaunchMessage(launchMessage, over: tuple.connection)
             }
+
         }
 
         scriptURL.stopAccessingSecurityScopedResource()
