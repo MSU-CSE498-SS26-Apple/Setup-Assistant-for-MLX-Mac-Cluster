@@ -27,9 +27,25 @@ struct LaunchView: View {
                 .foregroundColor(.secondary)
 
             //  Upload Button
-            Button("Upload Training Script") {
+            Button {
                 showFileImporter = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.badge.plus")
+                        .font(.title2)
+
+                    Text("Upload Training Script")
+                        .font(.headline)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.accentColor.opacity(0.15))
+                )
             }
+            .buttonStyle(.plain)
+
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: [.pythonScript],
@@ -49,12 +65,24 @@ struct LaunchView: View {
                     print("File selection failed:", error)
                 }
             }
-
-
+            
             if let url = selectedScriptURL {
-                Text("Selected: \(url.lastPathComponent)")
-                    .foregroundColor(.green)
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+
+                    Text(url.lastPathComponent)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.green.opacity(0.12))
+                )
             }
+
 
             // Launch Button
             Button {
