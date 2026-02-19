@@ -121,9 +121,63 @@ final class ClusterPeer {
         return addresses
     }
     
+    func start() {
+        print("ClusterPeer starting")
+
+        // Start receiving messages from leader
+        receiveJSON(from: connection) { json in
+            self.handleMessage(json)
+        }
+
+        // Send hello message to leader
+        sendJSON(self.getDeviceInfo(), over: self.connection)
+
+        connection.stateUpdateHandler = { state in
+            print("Peer state:", state)
+
+            switch state {
+            case .waiting(let error):
+                print("Peer waiting:", error)
+
+            case .failed(let error):
+                print("Peer failed:", error)
+
+            case .ready:
+                print("Peer connected and ready")
+
+            default:
+                break
+            }
+        }
+    }
+
+    
     func handleMessage(_ json: [String: Any]) {
         guard let type = json["type"] as? String else { return }
 
+        // First try MLX protocol decoding
+        do {
+            let decoded = try MLXMsgDecoder().decode(from: json)
+
+            switch decoded {
+            case .launch(let launchMessage):
+                print("Received MLX launch for job:", launchMessage.job.jobID)
+                try RuntimeManager.shared.launch(launchMessage)
+
+            case .stop(let stopMessage):
+                print("Received MLX stop for job:", stopMessage.jobID)
+                RuntimeManager.shared.stop(jobID: stopMessage.jobID)
+
+            case .status(let statusMessage):
+                print("Received MLX status:", statusMessage.status)
+            }
+
+            return
+        } catch {
+            // Not an MLX message — fall back to normal protocol
+        }
+
+        // Existing CSA protocol handling
         switch type {
         case "ack":
             print("Received ACK from leader")
@@ -144,29 +198,7 @@ final class ClusterPeer {
             print("Unknown message type:", type)
         }
     }
-    
-    // Start connecting to leader.
-    func start() {
-        print("ClusterPeer starting")
-        receiveJSON(from: connection) { json in
-               self.handleMessage(json)
-           }
-           sendJSON(self.getDeviceInfo(), over: self.connection)
-        
-        connection.stateUpdateHandler = { state in
-            print("Peer state:", state)
 
-            if case .waiting(let error) = state {
-                print("Waiting:", error)
-            }
-
-            if case .failed(let error) = state {
-                print("Failed:", error)
-            }
-        }
-
-    }
-    
 
     
     func handleStateUpdate(state: NWConnection.State) {
