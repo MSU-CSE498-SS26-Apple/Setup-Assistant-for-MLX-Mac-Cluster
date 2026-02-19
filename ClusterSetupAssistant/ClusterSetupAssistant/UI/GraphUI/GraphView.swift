@@ -8,26 +8,27 @@
 import SwiftUI
 
 struct NodeView: View {
-    var node: Node
-
+    let node: Node
     var body: some View {
-        ZStack {
-                
-            // use image if there is one
-            // right now there should always been one, i set the default to a mac studio
-            VStack{
-                Image(node.modelName)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: node.frame.width, height: node.frame.height)
-                    Text(node.name)
-                }
-                .padding(8)
-                
-        }
-        .frame(width: node.frame.width, height: node.frame.height)
+        ZStack{
+            VStack(spacing: 4) {
+                nodeImage
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: node.frame.width, height: node.frame.height)
+                Text(node.name)
+            }
+            .padding(8)
+        }.frame(width: node.frame.width, height: node.frame.height)
     }
-    
+
+    private var nodeImage: Image {
+        if NSImage(named: node.modelName) != nil {
+            return Image(node.modelName)
+        } else {
+            return Image("Mac13,2")
+        }
+    }
 }
 
 
