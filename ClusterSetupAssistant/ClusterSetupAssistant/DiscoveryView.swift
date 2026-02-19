@@ -311,18 +311,18 @@ struct DiscoveryView: View {
                             
                             if let graph = graphState.graph {
                                  //code for using the new graph view
-                                GeometryReader { geo in
-                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
-
-                                    GraphView(graph: drawableGraph)
-                                        .frame(width: geo.size.width, height: geo.size.height)
-                                    
-                                }
-                                .frame(width: 600, height: 360)
+//                                GeometryReader { geo in
+//                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
+//
+//                                    GraphView(graph: drawableGraph)
+//                                        .frame(width: geo.size.width, height: geo.size.height)
+//                                    
+//                                }
+//                                .frame(width: 600, height: 360)
                                 
                                 // code for old graph view
-//                                OldGraphView(nodes:devices.devices)
-//                                    .frame(width: 600, height: 360)
+                                OldGraphView(nodes:devices.devices)
+                                    .frame(width: 600, height: 360)
                             }
                             
 
