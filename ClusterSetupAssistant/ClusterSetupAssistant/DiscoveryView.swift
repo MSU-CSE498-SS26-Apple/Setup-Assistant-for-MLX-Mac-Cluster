@@ -176,6 +176,8 @@ struct OldGraphView: View {
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) private var devices
+    @Environment(LeaderHolder.self) private var leaderholder
+
     @StateObject private var clusterState = ClusterState.shared
     @StateObject private var graphState = GraphState.shared
 
@@ -308,19 +310,19 @@ struct DiscoveryView: View {
 //                                .background(.purple)
                             
                             if let graph = graphState.graph {
-                                // code for using the new graph view
-//                                GeometryReader { geo in
-//                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices)
-//
-//                                    GraphView(graph: drawableGraph)
-//                                        .frame(width: geo.size.width, height: geo.size.height)
-//                                    
-//                                }
-//                                .frame(width: 600, height: 360)
+                                 //code for using the new graph view
+                                GeometryReader { geo in
+                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
+
+                                    GraphView(graph: drawableGraph)
+                                        .frame(width: geo.size.width, height: geo.size.height)
+                                    
+                                }
+                                .frame(width: 600, height: 360)
                                 
                                 // code for old graph view
-                                OldGraphView(nodes:devices.devices)
-                                    .frame(width: 600, height: 360)
+//                                OldGraphView(nodes:devices.devices)
+//                                    .frame(width: 600, height: 360)
                             }
                             
 
@@ -432,6 +434,10 @@ struct DiscoveryView: View {
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
 
+
+
+
+            print("tbHosts", tbHosts)
             let graph = try FinalGraph.buildGraph(
                 nodes: nodes,
                 tbHosts: tbHosts
@@ -447,7 +453,7 @@ struct DiscoveryView: View {
     }
     
     // convert to graph using device info
-    private func ConvertGraph(size: CGSize, devices: [DeviceInfo]) -> Graph {
+    private func ConvertGraph(size: CGSize, devices: [DeviceInfo], graph: GraphModel) -> Graph {
         let nodeCount = devices.count
         
         let centerX = size.width / 2
@@ -541,59 +547,35 @@ struct DiscoveryView: View {
             nodes.append(newNode)
         }
         
+//        for (index, node) in graph.nodes.enumerated() {
+//            let pos = points[index]
+//            
+//            let newNode = Node(
+//                        index: index,
+//                        hostUUID: UUID(uuidString: node.hostUUID) ?? UUID(),
+//                        ip: node.ip,
+//                        name: node.name,
+//                        wifiConnected: node.wifiConnected ?? false,
+//                        wifiMAC: node.wifiMAC,
+//                        wifiSSID: node.wifiSSID,
+//                        frame: CGRect(
+//                            origin: CGPoint(x: pos.x - nodeSize.width / 2, y: pos.y - nodeSize.height / 2),
+//                            size: nodeSize
+//                        )
+//                    )
+//
+//        }
         
-        // add edges
-        // track created edges
-        var existingEdges: Set<Set<String>> = []
-
-        for device in devices {
-            guard let tbRoot = decodeThunderbolt(device.tbConnections) else {
-                continue
+        for edge in graph.edges {
+                let sourceNode = nodes[edge.from]
+                let destNode = nodes[edge.to]
+                let newEdge = Edge(source: sourceNode.id, destination: destNode.id, type: edge.type, weight: edge.weight)
+                
+                edges.append(newEdge)
             }
 
-            for tbDevice in tbRoot.SPThunderboltDataType {
-                guard let sourceUUID = tbDevice.domain_uuid_key else { continue }
-
-                let connectedItems = tbDevice._items ?? []
-                for item in connectedItems {
-                    let destUUID = item.domain_uuid_key
-
-                    // detect duplicates
-                    let pair: Set<String> = [sourceUUID, destUUID]
-                    if existingEdges.contains(pair) {
-                        continue
-                    }
-
-                    // Find source node
-                    guard let sourceNode = nodes.first(where: { $0.hostUUID == device.id }) else {
-                        continue
-                    }
-
-                    // Find destination node
-                    guard let destIndex = devices.firstIndex(where: { otherDevice in
-                        guard let destRoot = decodeThunderbolt(otherDevice.tbConnections) else { return false }
-                        return destRoot.SPThunderboltDataType.contains {
-                            $0.domain_uuid_key == destUUID
-                        }
-                    }) else {
-                        continue
-                    }
-
-                    let destNode = nodes[destIndex]
-
-                    let newEdge = Edge(
-                        id: UUID(),
-                        source: sourceNode.id,
-                        destination: destNode.id,
-                        type: "thunderbolt",
-                        weight: 1
-                    )
-
-                    edges.append(newEdge)
-                    existingEdges.insert(pair)
-                }
-            }
-        }
+        
+        
 
         
         // fake edge between 1st and 2nd nodes

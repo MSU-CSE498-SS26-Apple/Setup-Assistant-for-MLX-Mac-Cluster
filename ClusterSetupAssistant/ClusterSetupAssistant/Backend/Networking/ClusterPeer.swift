@@ -13,10 +13,6 @@ final class ClusterPeer {
     private let nodeID: String
     private let hostname: String
     
-    // MLX protocol decoder (peer)
-    private let mlxDecoder = MLXMsgDecoder()
-    private let mlxRunner = MLXJobRunner()
-    
     var clusterData: [String: Any] = [:]
     
     // Constructor.
@@ -25,6 +21,7 @@ final class ClusterPeer {
         self.nodeID = nodeID
         self.hostname = Host.current().localizedName ?? "unknown"
     }
+
     
     // Gather device info
     private func getDeviceInfo() -> [String: Any] {
@@ -32,9 +29,7 @@ final class ClusterPeer {
             "type": "hello",
             "node_id": self.nodeID,
             "hostname": self.hostname,
-            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory),
-            "tbConnections": extract_tb_data(),
-            "ifaceMap": extract_interface()
+            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory)
         ]
         
         // OS version and physical memory.
@@ -42,84 +37,107 @@ final class ClusterPeer {
         info["os_version"] = processInfo.operatingSystemVersionString
         info["physical_memory"] = processInfo.physicalMemory
         
-        // Chipname
-        info["chip_name"] = SystemInfo.chipName
+#if canImport(UIKit)
+        // iOS/iPadOS device info.
+        let device = UIDevice.current
+        info["device_name"] = device.name
+        info["device_model"] = device.model
+        info["system_name"] = device.systemName
+        
+#elseif canImport(AppKit)
+        // macOS device info.
+        info["device_name"] = Host.current().localizedName ?? "Mac"
+        info["device_model"] = "Mac"
+        info["system_name"] = "macOS"
+
+#endif
         
         // IP addresses.
         info["ip_addresses"] = getIPAddresses()
         
+        // TB ports
+        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+        let tbPortsPayload: [[String: Any]] = ports.map { p in
+            [
+                "interface": p.interface,
+                "portUUID": p.portUUID,
+                "connectedToUUID": p.connectedToUUID as Any
+            ]
+        }
+        info["tb_ports"] = tbPortsPayload
+        
+        let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
+        print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
+
+//        print("Peer hello: tb_ports count =", tbPortsPayload.count)
+//        if let first = tbPortsPayload.first {
+//            print("Peer hello: first tb_port =", first)
+//        }
+        
         return info
     }
     
-    // get ip adr
+    // Get IP addresses
     private func getIPAddresses() -> [String] {
+        
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return [] }
+        
+        // System call to get network info.
+        guard getifaddrs(&ifaddr) == 0 else { return [] }
+        // Clean up memory.
         defer { freeifaddrs(ifaddr) }
-
-        // collect iffacename, ip
-        var found: [(String, String)] = []
-        var ptr: UnsafeMutablePointer<ifaddrs>? = first
-
+        
+        var addresses: [String] = []
+        var ptr = ifaddr
+        
+        //Loop through all interfaces found.
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
-
+            
             let name = String(cString: interface.ifa_name)
-
-            // skip bad candidates
-            if name == "lo0" || name == "awdl0" || name == "llw0" { continue }
-            if interface.ifa_addr.pointee.sa_family != UInt8(AF_INET) { continue }
-
+            
+            //Skip loopback interface
+            guard name != "lo0",
+                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+            
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(
-                interface.ifa_addr,
-                socklen_t(interface.ifa_addr.pointee.sa_len),
-                &hostname,
-                socklen_t(hostname.count),
-                nil,
-                0,
-                NI_NUMERICHOST
-            )
-
-            let ip = String(cString: hostname)
-            found.append((name, ip))
+            
+            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                        &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+            
+            addresses.append(String(cString: hostname))
         }
-
-        // for scoring pick best first
-        func score(iface: String, ip: String) -> Int {
-            let isLinkLocal = ip.hasPrefix("169.254.")
-            let isBridge = iface.hasPrefix("bridge")
-            let isEn = iface.hasPrefix("en")
-            let isWifi = (iface == "en0")
-
-            if isLinkLocal && (isBridge || (isEn && !isWifi)) { return 100 }
-            if isLinkLocal { return 80 }
-            if (isBridge || (isEn && !isWifi)) { return 50 }
-            return 10
-        }
-
-        let sorted = found.sorted {
-            score(iface: $0.0, ip: $0.1) > score(iface: $1.0, ip: $1.1)
-        }
-
-        let ips = sorted.map { $0.1 }
-
-        // Only return Thunderbolt link-local IP
-        if let tbIP = ips.first(where: { $0.hasPrefix("169.254.") }) {
-            return [tbIP]
-        }
-
-        // fallback if no Thunderbolt
-        return Array(ips.prefix(1))
-
+        
+        return addresses
     }
     
-  
+    func handleMessage(_ json: [String: Any]) {
+        guard let type = json["type"] as? String else { return }
+
+        switch type {
+        case "ack":
+            print("Received ACK from leader")
+            DispatchQueue.main.async {
+                ClusterState.shared.totalPeers += 1
+            }
+            sendPeerReady()
+
+        case "cluster_update":
+            print("Received cluster update")
+            ClusterState.shared.update(from: json)
+
+        case "graph_update":
+            print("Received graph update")
+            GraphDecoder.decodeAndApply(json)
+
+        default:
+            print("Unknown message type:", type)
+        }
+    }
     
-    // start connecting to leader
+    // Start connecting to leader.
     func start() {
         print("ClusterPeer starting")
-        
         receiveJSON(from: connection) { json in
                self.handleMessage(json)
            }
@@ -138,6 +156,8 @@ final class ClusterPeer {
         }
 
     }
+    
+
     
     func handleStateUpdate(state: NWConnection.State) {
         print("Peer state:", state)
@@ -159,55 +179,6 @@ final class ClusterPeer {
             break
         }
     }
-    
-    func handleMessage(_ json: [String: Any]) {
-        print("[Peer] received type:", json["type"] ?? "nil")
-        
-        // Always extract type once
-        guard let type = json["type"] as? String else { return }
-
-        if type.hasPrefix("mlx_") {
-            do {
-                let decoded = try mlxDecoder.decode(from: json)
-                
-                switch decoded {
-                case .launch(let launch):
-                    handleMLXLaunch(launch)
-                    
-                case .stop(let stop):
-                    handleMLXStop(stop)
-                    
-                case .status(let status):
-                    handleMLXStatus(status)
-                }
-            } catch {
-                print("MLX decode error:", error)
-            }
-            
-            return
-        }
-        switch type {
-            
-        case "ack":
-            print("Received ACK from leader")
-            DispatchQueue.main.async {
-               // ClusterState.shared.totalPeers += 1
-            }
-            sendPeerReady()
-            
-        case "cluster_update":
-            print("Received cluster update")
-            ClusterState.shared.update(from: json)
-            
-       // case "graph_update":
-           // print("Received graph update")
-           // GraphDecoder.decodeAndApply(json)
-            
-        default:
-            print("Unknown message type:", type)
-        }
-    }
-
     
     private func printClusterUpdate() {
             guard let totalPeers = clusterData["total_peers"] as? Int,
@@ -231,41 +202,8 @@ final class ClusterPeer {
                 "node_id": nodeID
             ], over: self.connection)
         }
-    
-    
-    // MLX handling
-    private func handleMLXLaunch(_ msg: MLXLaunchMessage) {
-        do {
-            try RuntimeManager.shared.ensureEnvironment()
-        } catch {
-            print("Runtime setup failed on peer:", error)
-            return
-        }
-        print("MLX launch received:",
-              "jobID=\(msg.job.jobID)",
-              "rank=\(msg.node.rank)",
-              "worldSize=\(msg.cluster.worldSize)",
-              "scriptBase64 length=\(msg.job.scriptBase64.count)")
 
 
-        do {
-            try mlxRunner.start(launch: msg)
-        } catch {
-            print("MLX job start failed:", error)
-        }
-    }
-
-    private func handleMLXStop(_ msg: MLXStopMessage) {
-        print("MLX stop received:", "jobID=\(msg.jobID)")
-        mlxRunner.stop(jobID: msg.jobID)
-    }
-
-    private func handleMLXStatus(_ msg: MLXStatusMessage) {
-        print("MLX status received:",
-              "type=\(msg.type.rawValue)",
-              "jobID=\(msg.jobID)",
-              "nodeID=\(msg.nodeID)",
-              "status=\(msg.status.rawValue)")
-    }
 }
+
 

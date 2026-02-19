@@ -1,6 +1,6 @@
 //
 //  TCPGraphAdapter.swift
-//  
+//
 //
 //  Created by Amelia Marine on 2/6/26.
 //

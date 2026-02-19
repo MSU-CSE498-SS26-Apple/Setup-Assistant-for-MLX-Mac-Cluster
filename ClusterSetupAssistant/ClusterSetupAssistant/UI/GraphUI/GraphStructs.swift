@@ -50,7 +50,7 @@ struct OldNode: Identifiable {
     var title: String
     var frame: CGRect
     // optional image arg
-    var imageName: String? = "studio_transparent"
+    var imageName: String? = "mac-studio-2025"
 }
 
 struct OldEdge: Identifiable {

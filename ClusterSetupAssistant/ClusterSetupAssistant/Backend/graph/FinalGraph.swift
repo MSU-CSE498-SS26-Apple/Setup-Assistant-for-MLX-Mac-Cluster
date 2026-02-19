@@ -10,6 +10,9 @@ import Foundation
 
 enum FinalGraph {
     static func buildGraph(nodes: [HostInfo], tbHosts: [TBHost]) throws -> GraphModel {
+        
+        print("tbhosts:", tbHosts)
+        
         let reverse = buildReverseIndex(tbHosts: tbHosts)
 
         // make matrix mutable
@@ -39,6 +42,11 @@ enum FinalGraph {
             tbHosts: tbHosts,
             uuidReverseIndex: reverse
         )
+        
+        print("graph model nodes:", nodes)
+        print("graph model edges:", edges)
+        print("graph model matrix:", matrix)
+    
 
         return GraphModel(
             nodes: nodes,

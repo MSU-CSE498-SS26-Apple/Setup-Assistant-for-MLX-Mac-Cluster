@@ -94,7 +94,7 @@ final class ClusterLeader {
 
                 if let tbConnections = json["tbConnections"] as? String {
                     if let ifaceMap = json["ifaceMap"] as? String {
-                        // self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
+                         self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
                     }}
             case "peer_ready":
                 if let id = json["node_id"] as? String {
