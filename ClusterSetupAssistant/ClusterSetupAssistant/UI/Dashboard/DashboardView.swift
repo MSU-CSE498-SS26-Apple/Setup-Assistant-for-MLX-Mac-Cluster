@@ -209,23 +209,8 @@ struct DashboardView: View {
         leaderHolder.leader = newLeader
         newLeader.start()
 
-        let selfInfo: [String: Any] = [
-            "role": "leader",
-            "node_id": discoveryService.leaderID,
-            "hostname": String(Host.current().localizedName ?? "This Mac"),
-            "chip_name": SystemInfo.chipName,
-            "physical_memory": ProcessInfo.processInfo.physicalMemory
-        ]
-        
         leader!.name = String(Host.current().localizedName ?? "This Mac")
 
-//        ClusterState.shared.update(from: [
-//            "total_peers": 1,
-//            "peers": [selfInfo]
-//        ])
-        
-
-        devices.devices.append(.init(name: Host.current().localizedName ?? "This Mac", image: "mac-studio-2025", tbConnections: extract_tb_data(), ifaceMap: extract_interface()))
     }
 
 
@@ -275,26 +260,5 @@ struct DashboardView: View {
 
         connection.start(queue: .main)
     }
-    
-//    private func buildGraphAndContinue() {
-//            do {
-//                let peers = ClusterState.shared.peers
-//
-//                let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-//                let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-//
-//                let graph = try FinalGraph.buildGraph(
-//                    nodes: nodes,
-//                    tbHosts: tbHosts
-//                )
-//
-//                GraphState.shared.update(graph: graph)
-//                showGraph = true
-//
-//            } catch {
-//                GraphState.shared.fail(error)
-//                showGraph = true
-//            }
-//        }
 
 }

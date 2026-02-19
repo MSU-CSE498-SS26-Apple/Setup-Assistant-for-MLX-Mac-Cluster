@@ -143,6 +143,8 @@ final class ClusterLeader {
             "physical_memory": processInfo.physicalMemory,
             "chip_name": SystemInfo.chipName,
             "ip_addresses": selfIPs,
+            "tbConnections": extract_tb_data(),
+            "ifaceMap": extract_interface(),
             "role": "leader",
             "is_self": true
         ]
@@ -515,5 +517,6 @@ final class ClusterLeader {
             configure_ring(hosts: hosts, ips: ips, ring: rings[0])
         }
     }
+    
 }
 

@@ -185,15 +185,6 @@ struct DiscoveryView: View {
 //    @State var areNodesFound: Bool = false
     @Environment(AreNodesFound.self) private var areNodesFound
 
-//    var nodes: [DeviceInfo] = [
-//        DeviceInfo(name: "Mac Studio", image: "mac-studio-2025"),
-//        DeviceInfo(name: "Mac Studio 1", image: "mac-studio-2025"),
-//        DeviceInfo(name: "Mac Studio 2", image: "mac-studio-2025"),
-//        DeviceInfo(name: "Mac Studio 3", image: "mac-studio-2025"),
-//        DeviceInfo(name: "Mac Studio 4", image: "mac-studio-2025"),
-//        DeviceInfo(name: "Mac Studio 5", image: "mac-studio-2025"),
-//    ]
-    
     let colors: [Color] = [.blue, .purple, .teal, .green]
     
     @State private var selectedIndex: Int? = nil
@@ -218,12 +209,14 @@ struct DiscoveryView: View {
             // Always rebuild from cluster state
             devices.devices = peers.compactMap { peer in
                 guard let hostname = peer["hostname"] as? String else { return nil }
+                guard let ss = peer["tbConnections"] as? String else { return nil }
+                guard let a = peer["ifaceMap"] as? String else { return nil }
 
                 return DeviceInfo(
                     name: hostname,
                     image: "mac-studio-2025",
-                    tbConnections: peer["tbConnections"] as? String ?? "",
-                    ifaceMap: peer["ifaceMap"] as? String ?? ""
+                    tbConnections: ss,
+                    ifaceMap: a
                 )
             }
 
@@ -264,8 +257,6 @@ struct DiscoveryView: View {
                                                     name: d.name,
                                                     image: d.image,
                                                     gradientColors: [
-//                                                        colors[idx % colors.count],
-//                                                        colors[(idx + 1) % colors.count]
                                                     ],
                                                     isExpanded: selectedIndex == idx
                                                 )
@@ -432,12 +423,57 @@ struct DiscoveryView: View {
             let peers = ClusterState.shared.peers
 
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
+            var tbHosts: [TBHost] = []
 
 
+            
+            var thunderbolt_connections: [ThunderboltRoot] = []
+            var interface_maps: [[String : String]] = []
+            var hosts: [Host_] = []
+            
+            let decoder = JSONDecoder()
+
+            for (idx, device) in devices.devices.enumerated() {
+                do {
+                    let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
+                    thunderbolt_connections.append(root)
+                } catch {
+                    print(error)
+                    break
+                }
+                interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
+
+                hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
+            }
+
+            
+            for (c, iface_map) in zip(thunderbolt_connections, interface_maps) {
+                var name: String = ""
+                var ports: [TBPort] = []
+
+                for t in c.SPThunderboltDataType {
+                    guard let uuid = t.domain_uuid_key else {
+                        continue
+                    }
+
+                    name = t.device_name_key
+                    let tag = t.receptacle_1_tag.receptacle_id_key
+
+                    let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
+                    let connectedTo = connectedItems.first?.domain_uuid_key
 
 
-            print("tbHosts", tbHosts)
+                    guard let iface: String = iface_map["Thunderbolt \(tag)"] else {
+                        continue
+                    }
+
+                    ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
+                }
+                // GOTTA DO SORT STUFF
+                tbHosts.append(TBHost(hostUUID: name, ports: ports))
+            }
+            print("paul", tbHosts)
+            
             let graph = try FinalGraph.buildGraph(
                 nodes: nodes,
                 tbHosts: tbHosts

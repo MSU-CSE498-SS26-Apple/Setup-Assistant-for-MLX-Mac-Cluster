@@ -29,7 +29,8 @@ final class ClusterPeer {
             "type": "hello",
             "node_id": self.nodeID,
             "hostname": self.hostname,
-            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory)
+            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory),
+            "zz": "paulopau"
         ]
         
         // OS version and physical memory.
@@ -66,6 +67,8 @@ final class ClusterPeer {
         }
         info["tb_ports"] = tbPortsPayload
         
+        info["tbConnections"] = extract_tb_data()
+        info["ifaceMap"] = extract_interface()
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
         print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
 
@@ -73,7 +76,7 @@ final class ClusterPeer {
 //        if let first = tbPortsPayload.first {
 //            print("Peer hello: first tb_port =", first)
 //        }
-        
+        print(info)
         return info
     }
     
