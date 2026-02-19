@@ -37,6 +37,7 @@ struct ClusterSetupAssistantApp: App {
     var devices = Devices()
     var areNodesFound = AreNodesFound()
     var leaderHolder = LeaderHolder()
+    var discoveryService = DiscoveryService()
 
 
     var body: some Scene {
@@ -48,6 +49,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(devices)
                 .environment(areNodesFound)
                 .environment(leaderHolder)
+                .environment(discoveryService)
         }
             .menuBarExtraStyle(.window)
         
@@ -56,6 +58,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(devices)
                 .environment(areNodesFound)
                 .environment(leaderHolder)
+                .environment(discoveryService)
                 .frame(width: 900, height: 550)
         }
             .windowStyle(.hiddenTitleBar)

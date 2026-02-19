@@ -51,8 +51,8 @@ enum NodeState {
 
 struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
-
-    @State private var discoveryService = DiscoveryService()
+    @Environment(DiscoveryService.self) private var discoveryService: DiscoveryService
+    
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
     @State private var localNodeID = UUID().uuidString
@@ -185,34 +185,23 @@ struct DashboardView: View {
     }
 
     func startLeader() {
-
         statusText = "No leader found. Becoming leader..."
+        guard leader == nil else { return }
 
-        if leader != nil {
-            return
-        }
-        discoveryService.becomeLeader()
-
-        guard let listener = discoveryService.listener else {
-            print("Listener not ready")
-            return
-        }
-
-
-        let newLeader = ClusterLeader(
-            nodeID: localNodeID,
-            listener: listener,
-            devices: devices
-        )
-        
+        let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
         leader = newLeader
         leaderHolder.leader = newLeader
-        newLeader.start()
 
-        leader!.name = String(Host.current().localizedName ?? "This Mac")
-
+        discoveryService.becomeLeader(
+            onConnection: { connection in
+                newLeader.handleIncomingConnection(connection)
+            },
+            onReady: {
+                newLeader.start()
+                newLeader.name = Host.current().localizedName ?? "This Mac"
+            }
+        )
     }
-
 
 
     func startPeer(_ leaderDevice: Device) {

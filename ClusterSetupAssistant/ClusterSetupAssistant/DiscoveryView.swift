@@ -158,7 +158,7 @@ struct OldGraphView: View {
                     if let point = pos[node.id] {
                         // Pass in actual item
                             DeviceItem(
-                                modelName: node.deviceName,
+                                modelName: node.modelName,
                                 chipName: node.chipName,
                                 unifiedMemory: node.unifiedMemory
                             )
