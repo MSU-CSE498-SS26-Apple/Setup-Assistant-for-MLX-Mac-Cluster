@@ -9,18 +9,24 @@ import SwiftUI
 
 struct DeviceInfo : Identifiable {
     let id = UUID()
-    let name: String
-    let image: String
     let tbConnections: String
     let ifaceMap: String
+    let deviceName: String
+    let modelName: String
+    let hostname: String
+    let chipName: String
+    let unifiedMemory: String
 }
 
 
 @Observable class Devices {
-    var devices: [DeviceInfo] = [
-    ]
-
+    var devices: [DeviceInfo] = []
+    
+    func addDevice(_ device: DeviceInfo) {
+        devices.append(device)
+    }
 }
+
 
 @Observable class AreNodesFound {
     var b: Bool = false

@@ -154,16 +154,16 @@ struct OldGraphView: View {
                     }
                 }
 
-                ForEach(nodes) { node in
+                ForEach(nodes) { (node: DeviceInfo) in
                     if let point = pos[node.id] {
                         // Pass in actual item
                             DeviceItem(
-                                name: node.name,
-                                image: node.image,
-                                gradientColors: [.teal, .pink]
+                                modelName: node.deviceName,
+                                chipName: node.chipName,
+                                unifiedMemory: node.unifiedMemory
                             )
                             .position(point)
-                        Text(node.name)
+                        Text(node.deviceName)
                             .font(.system(size: 11 * 1.2))
                             .position(CGPoint(x: point.x, y: point.y + 90))
                     }
@@ -175,7 +175,7 @@ struct OldGraphView: View {
 
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
-    @Environment(Devices.self) private var devices
+    @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
 
     @StateObject private var clusterState = ClusterState.shared
@@ -187,7 +187,7 @@ struct DiscoveryView: View {
 
     let colors: [Color] = [.blue, .purple, .teal, .green]
     
-    @State private var selectedIndex: Int? = nil
+    @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
 
     
@@ -213,14 +213,18 @@ struct DiscoveryView: View {
                 guard let a = peer["ifaceMap"] as? String else { return nil }
 
                 return DeviceInfo(
-                    name: hostname,
-                    image: "mac-studio-2025",
                     tbConnections: ss,
-                    ifaceMap: a
+                    ifaceMap: a,
+                    deviceName: peer["device_name"] as? String ?? "",
+                    modelName: peer["model_name"] as? String ?? "",
+                    hostname: hostname,
+                    chipName: peer["chip_name"] as? String ?? "",
+                    unifiedMemory: peer["unified_memory"] as? String ?? ""
+
                 )
             }
 
-            print("UI rebuilt device list:", devices.devices.map { $0.name })
+            print("UI rebuilt device list:", devices.devices.map { $0.hostname })
 
         }
     }
@@ -245,41 +249,7 @@ struct DiscoveryView: View {
 
                         Spacer()
                             .frame(height: 55 - 30)
-                        GeometryReader { scrollGeo in
-                            let scrollMidX = scrollGeo.frame(in: .global).midX
-
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 60) {
-                                    ForEach(Array(devices.devices.enumerated()), id: \.offset) {idx, d in
-                                        StageItem(scrollMidX: scrollMidX) {
-                                            VStack(spacing: 10) {
-                                                DeviceItem(
-                                                    name: d.name,
-                                                    image: d.image,
-                                                    gradientColors: [
-                                                    ],
-                                                    isExpanded: selectedIndex == idx
-                                                )
-                                                    .onTapGesture {
-                                                        if selectedIndex == idx {
-                                                            selectedIndex = nil
-                                                        } else {
-                                                            selectedIndex = idx
-                                                        }
-                                                    }
-                                                Text(d.name)
-                                                    .font(.system(size: 11 * 1.2))
-                                            }
-
-                                        }
-                                        .offset(x: calculateOffset(for: idx))
-                                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
-                                    }
-                                }
-                                .frame(height: 150 + 40 + 30 + 20)
-                                .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
-                            }
-                        }
+                        DiscoveredDevicesView(selectedIndex: $selectedIndex)
 
                         Spacer()
                             .frame(height: 30 - 20)
@@ -572,7 +542,8 @@ struct DiscoveryView: View {
                 index: index,
                 hostUUID: device.id,
                 ip: "",
-                name: device.name,
+                name: device.hostname,
+                modelName: device.modelName,
                 wifiConnected: false,
                 wifiMAC: "",
                 wifiSSID: "",
@@ -637,3 +608,56 @@ struct DiscoveryView: View {
     
     
     
+struct DiscoveredDevicesView : View {
+    @Environment(Devices.self) private var devices
+    @Binding var selectedIndex: Int?
+    
+    private func calculateOffset(for idx: Int) -> CGFloat {
+        guard let selected = selectedIndex else { return 0 }
+        if idx < selected {
+            return -100
+        } else if idx > selected {
+            return 100
+        } else {
+            return 0
+        }
+    }
+    
+    var body: some View {
+        GeometryReader { scrollGeo in
+            let scrollMidX = scrollGeo.frame(in: .global).midX
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 60) {
+                    ForEach(Array(devices.devices.enumerated()), id: \.offset) {idx, d in
+                        StageItem(scrollMidX: scrollMidX) {
+                            VStack(spacing: 10) {
+                                DeviceItem(
+                                    modelName: d.modelName,
+                                    chipName: d.chipName,
+                                    unifiedMemory: d.unifiedMemory,
+                                    isExpanded: selectedIndex == idx
+                                )
+                                    .onTapGesture {
+                                        if selectedIndex == idx {
+                                            selectedIndex = nil
+                                        } else {
+                                            selectedIndex = idx
+                                        }
+                                    }
+                                Text(d.deviceName)
+                                    .font(.system(size: 11 * 1.2))
+                            }
+
+                        }
+                        .offset(x: calculateOffset(for: idx))
+                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
+                    }
+                }
+                .frame(height: 150 + 40 + 30 + 20)
+                .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
+            }
+        }
+
+    }
+}

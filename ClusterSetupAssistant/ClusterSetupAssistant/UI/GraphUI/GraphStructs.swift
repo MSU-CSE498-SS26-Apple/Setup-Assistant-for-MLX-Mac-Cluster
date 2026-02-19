@@ -49,8 +49,6 @@ struct OldNode: Identifiable {
     var id: UUID = UUID()
     var title: String
     var frame: CGRect
-    // optional image arg
-    var imageName: String? = "mac-studio-2025"
 }
 
 struct OldEdge: Identifiable {
@@ -65,13 +63,12 @@ struct Node: Codable, Identifiable {
     let hostUUID: UUID
     let ip: String
     let name: String
+    let modelName: String
     let wifiConnected: Bool
     let wifiMAC: String?
     let wifiSSID: String?
     
     var frame: CGRect
-    // optional image arg
-    var imageName: String? = "mac-studio-2025"
     
 }
 

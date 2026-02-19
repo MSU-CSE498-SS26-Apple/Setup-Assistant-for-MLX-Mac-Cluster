@@ -94,7 +94,7 @@ final class ClusterLeader {
 
                 if let tbConnections = json["tbConnections"] as? String {
                     if let ifaceMap = json["ifaceMap"] as? String {
-                         self.devices.devices.append(.init(name: "This Mac", image: "mac-studio-2025", tbConnections: tbConnections, ifaceMap: ifaceMap))
+                        self.devices.addDevice(DeviceInfo(tbConnections: tbConnections, ifaceMap: ifaceMap, deviceName: SystemInfo.deviceName, modelName: SystemInfo.modelName, hostname: SystemInfo.hostName, chipName: SystemInfo.chipName, unifiedMemory: SystemInfo.unifiedMemory))
                     }}
             case "peer_ready":
                 if let id = json["node_id"] as? String {
@@ -131,17 +131,16 @@ final class ClusterLeader {
         }
     
     private func registerSelf() {
-        let processInfo = ProcessInfo.processInfo
-
-
         let selfIPs = getLocalIPAddresses()
 
         let selfInfo: [String: Any] = [
             "node_id": nodeID,
-            "hostname": Host.current().localizedName ?? "Leader",
-            "os_version": processInfo.operatingSystemVersionString,
-            "physical_memory": processInfo.physicalMemory,
+            "device_name": SystemInfo.deviceName,
+            "model_name": SystemInfo.modelName,
+            "hostname": SystemInfo.hostName,
             "chip_name": SystemInfo.chipName,
+            "unified_memory": SystemInfo.unifiedMemory,
+            "operating_system": SystemInfo.operatingSystem,
             "ip_addresses": selfIPs,
             "tbConnections": extract_tb_data(),
             "ifaceMap": extract_interface(),
@@ -517,6 +516,5 @@ final class ClusterLeader {
             configure_ring(hosts: hosts, ips: ips, ring: rings[0])
         }
     }
-    
 }
 

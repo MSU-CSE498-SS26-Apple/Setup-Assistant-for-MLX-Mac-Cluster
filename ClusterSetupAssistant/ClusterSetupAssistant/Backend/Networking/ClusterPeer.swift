@@ -11,7 +11,6 @@ final class ClusterPeer {
     
     private let connection: NWConnection
     private let nodeID: String
-    private let hostname: String
     
     var clusterData: [String: Any] = [:]
     
@@ -19,7 +18,6 @@ final class ClusterPeer {
     init(connection: NWConnection, nodeID: String) {
         self.connection = connection
         self.nodeID = nodeID
-        self.hostname = Host.current().localizedName ?? "unknown"
     }
 
     
@@ -28,9 +26,18 @@ final class ClusterPeer {
         var info: [String: Any] = [
             "type": "hello",
             "node_id": self.nodeID,
-            "hostname": self.hostname,
-            "dedupe_key": self.hostname + "_" + String(ProcessInfo.processInfo.physicalMemory),
-            "zz": "paulopau"
+            "dedupe_key": SystemInfo.hostName + "_" + String(ProcessInfo.processInfo.physicalMemory),
+            "zz": "paulopau",
+            
+            "tbConnections": extract_tb_data(),
+            "ifaceMap": extract_interface(),
+            "device_name": SystemInfo.deviceName,
+            "model_name": SystemInfo.modelName,
+            "hostname": SystemInfo.hostName,
+            "chip_name": SystemInfo.chipName,
+            "unified_memory": SystemInfo.unifiedMemory,
+            "ip_addresses": getIPAddresses(),
+            "os_version": SystemInfo.operatingSystem
         ]
         
         // OS version and physical memory.

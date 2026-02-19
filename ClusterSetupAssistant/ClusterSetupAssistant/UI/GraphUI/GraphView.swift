@@ -16,19 +16,11 @@ struct NodeView: View {
             // use image if there is one
             // right now there should always been one, i set the default to a mac studio
             VStack{
-                if let imageName = node.imageName {
-                    Image(imageName)
+                Image(node.modelName)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: node.frame.width, height: node.frame.height)
                     Text(node.name)
-                
-                } else {
-                    Rectangle()
-                        .fill(Color.blue)
-                        .frame(width: node.frame.width, height: node.frame.height)
-                    Text(node.name)
-                }
                 }
                 .padding(8)
                 

@@ -8,9 +8,12 @@
 import SwiftUI
 
 struct DeviceItem: View {
-    let name: String
-    let image: String
-    let gradientColors: [Color]
+    /// Model name eg.: Mac16,1
+    let modelName: String
+    /// Apple silicon chip name
+    let chipName: String
+    /// Unified Memory in GB
+    let unifiedMemory: String
     var isExpanded: Bool = false
     
     private let size: CGFloat = 1.2
@@ -18,20 +21,20 @@ struct DeviceItem: View {
     var body: some View {
         VStack() {
             HStack(spacing: 15 * size) {
-                    Image(image)
+                    Image(modelName)
                         .resizable()
                         .scaledToFit()
                         .frame(width: 80 * size, height: 80 * size)
                     
                     if isExpanded {
                         VStack(alignment: .leading, spacing: 5 * size) {
-                            Text("Mac Studio")
+                            Text(MacIdentifier.identifier[modelName]?[1] ?? "Mac")
                                 .font(.system(size: 18 * size, weight: .bold))
-                            Text("Apple M4")
+                            Text(chipName)
                                 .font(.system(size: 10 * size))
                                 .foregroundColor(.secondary)
                                 .lineLimit(3)
-                            Text("128 GB")
+                            Text(unifiedMemory)
                                 .font(.system(size: 10 * size))
                                 .foregroundColor(.secondary)
                                 .lineLimit(3)
