@@ -65,16 +65,13 @@ final class MLXJobRunner {
         print("  Rank:", launch.node.rank)
         print("  World Size:", launch.cluster.worldSize)
 
-        let p = Process()
+        print("Launching MLX job in Terminal...")
 
         let pythonExec = try RuntimeManager.shared.pythonExecutableURL()
 
-        p.executableURL = pythonExec
-        p.arguments = ["-u", scriptURL.path] + launch.job.arguments
+        // ---- Environment Setup ----
+        var envExports: [String] = []
 
-        var env = ProcessInfo.processInfo.environment
-
-        // Distributed Ring Backend
         if launch.cluster.worldSize > 1 {
 
             print("Launching in distributed ring mode")
@@ -86,38 +83,60 @@ final class MLXJobRunner {
                 basePort: basePort
             )
 
-            env["MLX_RANK"] = "\(launch.node.rank)"
-            env["MLX_HOSTFILE"] = hostfilePath
-            env["MLX_RING_VERBOSE"] = "1"
-
-        } else {
-            print("Launching in single-node mode")
+            envExports.append("export MLX_RANK=\(launch.node.rank)")
+            envExports.append("export MLX_HOSTFILE=\"\(hostfilePath)\"")
+            envExports.append("export MLX_RING_VERBOSE=1")
         }
 
-        p.environment = env
+        // ---- Build Shell Script ----
+        let shellURL = jobFolder.appendingPathComponent("run.sh")
 
-        let outputPipe = Pipe()
-        p.standardOutput = outputPipe
-        p.standardError = outputPipe
+        let scriptArgs = launch.job.arguments
+            .map { "\"\($0)\"" }
+            .joined(separator: " ")
 
-        outputPipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            if let str = String(data: data, encoding: .utf8),
-               !str.isEmpty {
-                print("[MLX]", str, terminator: "")
-            }
-        }
+        let shellScript = """
+        #!/bin/bash
 
-        p.currentDirectoryURL = jobFolder
+        cd "\(jobFolder.path)"
 
-        try p.run()
-        process = p
+        \(envExports.joined(separator: "\n"))
+
+        echo " MLX Job Starting"
+        echo " Rank: \(launch.node.rank)"
+        echo " World Size: \(launch.cluster.worldSize)"
+
+        "\(pythonExec.path)" -u "\(scriptURL.path)" \(scriptArgs)
+
+        echo
+        echo " Job Finished"
+        echo
+        echo "Press any key to close..."
+        read -n 1
+        """
+
+        try shellScript.write(to: shellURL, atomically: true, encoding: .utf8)
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: shellURL.path
+        )
+
+        // ---- Open in Terminal ----
+        let terminalProcess = Process()
+        terminalProcess.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        terminalProcess.arguments = [
+            "-a",
+            "Terminal",
+            shellURL.path
+        ]
+
+        try terminalProcess.run()
+
+        print("Opened Terminal window for MLX job.")
 
         print("Started MLX job rank \(launch.node.rank)")
 
-        p.terminationHandler = { proc in
-            print("\nMLX job finished with code:", proc.terminationStatus)
-        }
         self.process = nil
         self.runningJobID = nil
     }
