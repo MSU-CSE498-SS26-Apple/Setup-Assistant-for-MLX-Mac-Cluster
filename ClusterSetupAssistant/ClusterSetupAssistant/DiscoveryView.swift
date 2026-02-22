@@ -44,6 +44,7 @@ struct StageItem<Content: View>: View {
 // old version
 struct OldGraphView: View {
     let nodes: [DeviceInfo]
+    let showEdges: Bool
     
     private func positions(in size: CGSize) -> [DeviceInfo.ID: CGPoint] {
         let count = nodes.count
@@ -109,8 +110,12 @@ struct OldGraphView: View {
     }
 
     // Filler, edge will be passed in later?
+//    private func edges() -> [(DeviceInfo, DeviceInfo)] {
+//        guard nodes.count > 1 else { return [] }
+//        return zip(nodes, nodes.dropFirst()).map { ($0, $1) }
+//    }
     private func edges() -> [(DeviceInfo, DeviceInfo)] {
-        guard nodes.count > 1 else { return [] }
+        guard showEdges, nodes.count > 1 else { return [] }
         return zip(nodes, nodes.dropFirst()).map { ($0, $1) }
     }
 
@@ -138,21 +143,42 @@ struct OldGraphView: View {
                     }
                 }
 
-                HStack {
-                    if let start = pos[nodes[nodes.count - 1].id],
+//                HStack {
+//                    if let start = pos[nodes[nodes.count - 1].id],
+//                       let end = pos[nodes[0].id] {
+//                            Path { path in
+//                            path.move(to: start)
+//
+//                            let control1 = CGPoint(x: start.x - 100, y: start.y)
+//                            let control2 = CGPoint(x: end.x - 100, y: end.y)
+//
+//                            path.addCurve(to: end, control1: control1, control2: control2)
+//                            }
+//                            .stroke(.blue, lineWidth: 2)
+//                            .opacity(0.5)
+//                    }
+//                }
+                
+                // UNCOMMENT HSTACK ABOVE IF NO WORK AND DELETE THIS BLOW
+                // only draw closing ring edge if Thunderbolt connections exist
+                if showEdges {
+                    if nodes.count > 1,
+                       let start = pos[nodes[nodes.count - 1].id],
                        let end = pos[nodes[0].id] {
-                            Path { path in
+
+                        Path { path in
                             path.move(to: start)
 
                             let control1 = CGPoint(x: start.x - 100, y: start.y)
                             let control2 = CGPoint(x: end.x - 100, y: end.y)
 
                             path.addCurve(to: end, control1: control1, control2: control2)
-                            }
-                            .stroke(.blue, lineWidth: 2)
-                            .opacity(0.5)
+                        }
+                        .stroke(.blue, lineWidth: 2)
+                        .opacity(0.5)
                     }
                 }
+                // DELETE IF NO WORK
 
                 ForEach(nodes) { (node: DeviceInfo) in
                     if let point = pos[node.id] {
@@ -180,6 +206,11 @@ struct DiscoveryView: View {
 
     @StateObject private var clusterState = ClusterState.shared
     @StateObject private var graphState = GraphState.shared
+    
+    // DELETE IF DOESN'T WORK
+    // for rebuilding graph when peer info updates
+    @State private var graphRebuildWorkItem: DispatchWorkItem?
+    // DELETE IF DOESN'T WORK
 
 
 //    @State var areNodesFound: Bool = false
@@ -209,8 +240,10 @@ struct DiscoveryView: View {
             // Always rebuild from cluster state
             devices.devices = peers.compactMap { peer in
                 guard let hostname = peer["hostname"] as? String else { return nil }
-                guard let ss = peer["tbConnections"] as? String else { return nil }
-                guard let a = peer["ifaceMap"] as? String else { return nil }
+//                guard let ss = peer["tbConnections"] as? String else { return nil }
+//                guard let a = peer["ifaceMap"] as? String else { return nil }
+                guard let ss = peer["tbConnections"] as? String, !ss.isEmpty else { return nil }
+                guard let a = peer["ifaceMap"] as? String, !a.isEmpty else { return nil }
 
                 return DeviceInfo(
                     tbConnections: ss,
@@ -264,42 +297,43 @@ struct DiscoveryView: View {
                             .frame(height: 40)
                     }
                     else {
-                        
                         VStack(spacing: 0) {
-//                            Spacer()
-//                                .frame(height: 20)
-//                                .background(.purple)
-                            
                             if let graph = graphState.graph {
-                                 //code for using the new graph view
-//                                GeometryReader { geo in
-//                                    let drawableGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
-//
-//                                    GraphView(graph: drawableGraph)
-//                                        .frame(width: geo.size.width, height: geo.size.height)
-//                                    
-//                                }
-//                                .frame(width: 600, height: 360)
-                                
-                                // code for old graph view
-                                OldGraphView(nodes:devices.devices)
+                                let hasConnections = !graph.edges.isEmpty
+
+                                OldGraphView(nodes: devices.devices, showEdges: hasConnections)
                                     .frame(width: 600, height: 360)
-                            }
-                            
 
-                            Spacer()
-                                .frame(height: 40)
-                                .background(.purple)
+                                Spacer().frame(height: 40)
 
-                            Text("Ring Topology Detected")
-                                .font(.largeTitle)
-                                .frame(height: 30)
+                                Text(
+                                    hasConnections
+                                    ? "Ring Topology Detected"
+                                    : (devices.devices.count <= 1
+                                        ? "No Thunderbolt connections detected.\nSingle-device mode is OK for testing — click Continue."
+                                        : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
+                                      )
+                                )
+//                                Text(
+//                                    hasConnections
+//                                    ? "Ring Topology Detected"
+//                                    : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
+//                                )
+                                .font(hasConnections ? .largeTitle : .title3)
+                                .multilineTextAlignment(.center)
+                                .foregroundColor(hasConnections ? .primary : .red)
+                                .frame(height: 60)
                                 .bold()
 
-                            Spacer()
-                                .frame(height: 30)
+                                Spacer().frame(height: 10)
+                            } else {
+                                ProgressView("Building topology…")
+                                    .frame(width: 600, height: 360)
+                            }
+
+                            Spacer().frame(height: 30)
                         }
-                            .frame(width: 700, height: 460)
+                        .frame(width: 700, height: 460)
                     }
                 }
                     .frame(height: 460)
@@ -338,6 +372,13 @@ struct DiscoveryView: View {
                     // comment this out to use sample nodes
                     .onReceive(clusterState.$peers) { peers in
                         updateDevicesFromCluster(peers)
+                        
+                        // DELETE IF THIS DOESN'T WORK
+                        // If we’re already on the graph screen, rebuild graph when peer info changes
+                        if areNodesFound.b {
+                            scheduleGraphRebuild()
+                        }
+                        // DELETE IT THIS DOESN'T WORK
                     }
 
                 HStack {
@@ -354,23 +395,53 @@ struct DiscoveryView: View {
                     }
                     .controlSize(.large)
 
+//                    Button {
+//                        if !areNodesFound.b {
+//                            // First press → show graph
+//                            areNodesFound.b = true
+//                        } else {
+//                            // Second press → navigate to launch screen
+//                            navigateToLaunch = true
+//                        }
+//                    } label: {
+//                        Text(!areNodesFound.b
+//                             ? "Continue"
+//                             : "Continue"
+//                        )
+//                            .frame(width: 100, height: 25)
+//                    }
+//                        .buttonStyle(.borderedProminent)
+//                        .controlSize(.large)
+                    
+                    // DELETE THIS BLOCK + UNCOMMENT BLOCK ABOVE IF IT DOESN'T WORK
                     Button {
                         if !areNodesFound.b {
-                            // First press → show graph
                             areNodesFound.b = true
+                            buildGraphAndContinue()
+                            return
+                        }
+
+                        // We are on graph screen
+                        let nodeCount = devices.devices.count
+                        let edgesEmpty = (graphState.graph?.edges.isEmpty ?? true)
+
+                        if nodeCount <= 1 {
+                            // allow single-node testing, even without TB
+                            navigateToLaunch = true
+                        } else if edgesEmpty {
+                            // 2+ devices but no TB edges -> rescan
+                            buildGraphAndContinue()
                         } else {
-                            // Second press → navigate to launch screen
+                            // TB edges exist -> proceed
                             navigateToLaunch = true
                         }
                     } label: {
-                        Text(!areNodesFound.b
-                             ? "Continue"
-                             : "Continue"
-                        )
+                        Text("Continue")
                             .frame(width: 100, height: 25)
                     }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    // DELETE THIS BLOCK IF NO WOKR
                 }
                     .frame(height: 80)
                 
@@ -457,6 +528,21 @@ struct DiscoveryView: View {
             //showGraph = true
         }
     }
+    
+    // DELETE IF NO WORK
+    // rebuild graph when peers update (debounced so it’s not rebuilding constantly)
+    private func scheduleGraphRebuild() {
+        graphRebuildWorkItem?.cancel()
+
+        let item = DispatchWorkItem {
+            buildGraphAndContinue()
+        }
+        graphRebuildWorkItem = item
+
+        // debounce a bit so we don’t rebuild on every tiny update
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+    }
+    // DELETE IF NO WORK
     
     // convert to graph using device info
     private func ConvertGraph(size: CGSize, devices: [DeviceInfo], graph: GraphModel) -> Graph {
