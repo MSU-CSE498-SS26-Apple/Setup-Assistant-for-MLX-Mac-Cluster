@@ -40,6 +40,53 @@ final class ClusterLeader {
     private func handleConnection(_ connection: NWConnection) {
         receiveJSON(from: connection) { json in
             guard let type = json["type"] as? String else { return }
+            
+            // NEW ERROR LOGGING STUFF DELETE IF IT DOESN'T WORK
+            // MLX protocol messages (status/errors from peers)
+            if type.hasPrefix("mlx_") {
+                do {
+                    let decoded = try MLXMsgDecoder().decode(from: json)
+                    switch decoded {
+                    case .status(let statusMessage):
+                        let detail = statusMessage.message ?? ""
+                        print("[ClusterLeader] MLX status from \(statusMessage.nodeID): \(statusMessage.status.rawValue) \(detail)")
+
+                        DispatchQueue.main.async {
+                            NotificationCenter.default.post(
+                                name: .mlxStatusUpdate,
+                                object: nil,
+                                userInfo: [
+                                    "jobID": statusMessage.jobID,
+                                    "nodeID": statusMessage.nodeID,
+                                    "status": statusMessage.status.rawValue,
+                                    "message": detail
+                                ]
+                            )
+                        }
+
+                        if statusMessage.status == .failed {
+                            DispatchQueue.main.async {
+                                NotificationCenter.default.post(
+                                    name: .mlxLaunchError,
+                                    object: nil,
+                                    userInfo: [
+                                        "jobID": statusMessage.jobID,
+                                        "nodeID": statusMessage.nodeID,
+                                        "message": detail
+                                    ]
+                                )
+                            }
+                        }
+
+                    default:
+                        break
+                    }
+                } catch {
+                    print("[ClusterLeader] Failed to decode MLX message:", error)
+                }
+                return
+            }
+            // BLOCK ENDS HERE, DELETE IF DOESN'T WORK
 
             switch type {
             case "hello":
@@ -222,8 +269,26 @@ final class ClusterLeader {
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
-            print("[ClusterLeader] Runtime setup failed:", error)
+//            print("[ClusterLeader] Runtime setup failed:", error)
+//            return
+            
+            // DELETE IF NO WORK + UNCOMMENT TWO LINES ABOVE
+            let msg = (error as NSError).localizedDescription
+            print("[ClusterLeader] Runtime setup failed:", msg)
+
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .mlxLaunchError,
+                    object: nil,
+                    userInfo: [
+                        "jobID": "local", // no jobID yet here
+                        "nodeID": "leader",
+                        "message": msg
+                    ]
+                )
+            }
             return
+            // DELETE IF NO WORK
         }
 
         print("[ClusterLeader] Launching distributed MLX job...")
@@ -234,13 +299,47 @@ final class ClusterLeader {
         do {
             originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
         } catch {
-            print("[ClusterLeader] Failed to read script:", error)
+//            print("[ClusterLeader] Failed to read script:", error)
+//            return
+            
+            // DELETE IF NO WORK UNCOMMENT TWO LINES ABOVE
+            let msg = "Failed to read script: \((error as NSError).localizedDescription)"
+            print("[ClusterLeader] \(msg)")
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .mlxLaunchError,
+                    object: nil,
+                    userInfo: [
+                        "jobID": "local",
+                        "nodeID": "leader",
+                        "message": msg
+                    ]
+                )
+            }
             return
+            // DELETE IF NO WORK
         }
 
         guard let scriptData = originalScript.data(using: .utf8) else {
-            print("[ClusterLeader] Failed to encode script")
+//            print("[ClusterLeader] Failed to encode script")
+//            return
+            
+            // DELETE IF NO WORK UNCOMMENT TWO LINES ABOVE
+            let msg = "Failed to encode script as UTF-8"
+            print("[ClusterLeader] \(msg)")
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .mlxLaunchError,
+                    object: nil,
+                    userInfo: [
+                        "jobID": "local",
+                        "nodeID": "leader",
+                        "message": msg
+                    ]
+                )
+            }
             return
+            // DELETE IF NO WORK
         }
 
         let scriptFolder = scriptURL.deletingLastPathComponent()

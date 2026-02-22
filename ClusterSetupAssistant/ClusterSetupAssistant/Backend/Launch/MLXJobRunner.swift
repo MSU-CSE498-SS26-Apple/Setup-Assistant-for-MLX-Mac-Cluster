@@ -202,13 +202,31 @@ final class MLXJobRunner {
                 userInfo: [NSLocalizedDescriptionKey: message])
     }
     
+//    private func selectBestIP(from ips: [String]) -> String? {
+//
+//        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
+//             return tbIPv4
+//         }
+//        
+//        return nil
+//    }
+    
+    // DELETE IF NO WORK UNCOMMENT BLOCK ABOVE
     private func selectBestIP(from ips: [String]) -> String? {
 
+        // Prefer Thunderbolt link-local IPv4 when present.
         if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
-             return tbIPv4
-         }
-        
-        return nil
+            return tbIPv4
+        }
+
+        // Fallback to the first IPv4 address.
+        if let ipv4 = ips.first(where: { !$0.contains(":") }) {
+            return ipv4
+        }
+
+        // Last resort: any address.
+        return ips.first
     }
+    // DELETE IF NO WORK
 
 }

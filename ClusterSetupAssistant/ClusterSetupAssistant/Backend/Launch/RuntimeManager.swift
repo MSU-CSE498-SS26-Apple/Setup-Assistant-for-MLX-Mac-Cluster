@@ -73,10 +73,17 @@ final class RuntimeManager {
 
         let process = Process()
         process.executableURL = pythonExec
+//        process.arguments = [
+//            "-c",
+//            "import sys; import mlx; print(sys.executable); print('MLX OK')"
+//        ]
+        
+        // FOR TESTING ERROR LOGGING
         process.arguments = [
             "-c",
-            "import sys; import mlx; print(sys.executable); print('MLX OK')"
+            "import sys; import mlx_DOES_NOT_EXIST; print(sys.executable)"
         ]
+        // FOR TESTING ERROR LOGGING
 
         let pipe = Pipe()
         process.standardOutput = pipe

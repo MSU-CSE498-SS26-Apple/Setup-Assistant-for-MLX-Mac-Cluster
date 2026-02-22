@@ -160,10 +160,63 @@ final class ClusterPeer {
             let decoded = try MLXMsgDecoder().decode(from: json)
 
             switch decoded {
+//            case .launch(let launchMessage):
+//                print("Received MLX launch for job:", launchMessage.job.jobID)
+//                try RuntimeManager.shared.launch(launchMessage)
+                
+            // NEW FOR ERROR LOGGING, DELETE IF DOESNT WORK
             case .launch(let launchMessage):
                 print("Received MLX launch for job:", launchMessage.job.jobID)
-                try RuntimeManager.shared.launch(launchMessage)
 
+                do {
+                    // tell leader we’re starting
+                    sendJSON([
+                        "type": MLXMessageType.status.rawValue,
+                        "jobID": launchMessage.job.jobID,
+                        "nodeID": self.nodeID,
+                        "status": MLXJobStatus.starting.rawValue,
+                        "message": "Launching rank \(launchMessage.node.rank)"
+                    ], over: self.connection)
+
+                    try RuntimeManager.shared.launch(launchMessage)
+
+                    // if we get here, successfully handed off to terminal
+                    sendJSON([
+                        "type": MLXMessageType.status.rawValue,
+                        "jobID": launchMessage.job.jobID,
+                        "nodeID": self.nodeID,
+                        "status": MLXJobStatus.running.rawValue,
+                        "message": "Terminal opened"
+                    ], over: self.connection)
+
+                } catch {
+                    let msg = (error as NSError).localizedDescription
+                    print("[Peer] MLX launch failed:", msg)
+
+                    // report failure to leader so leader UI can alert
+                    sendJSON([
+                        "type": MLXMessageType.status.rawValue,
+                        "jobID": launchMessage.job.jobID,
+                        "nodeID": self.nodeID,
+                        "status": MLXJobStatus.failed.rawValue,
+                        "message": msg
+                    ], over: self.connection)
+                    
+                    // also show popup for peer
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(
+                            name: .mlxLaunchError,
+                            object: nil,
+                            userInfo: [
+                                "jobID": launchMessage.job.jobID,
+                                "nodeID": self.nodeID,
+                                "message": msg
+                            ]
+                        )
+                    }
+                }
+            // DELETE IF DOESN'T WORK
+                
             case .stop(let stopMessage):
                 print("Received MLX stop for job:", stopMessage.jobID)
                 RuntimeManager.shared.stop(jobID: stopMessage.jobID)

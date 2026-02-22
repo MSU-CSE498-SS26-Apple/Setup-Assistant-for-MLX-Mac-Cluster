@@ -81,6 +81,9 @@ struct MLXStatusMessage: Codable {
     let jobID: String
     let nodeID: String
     let status: MLXJobStatus
+    
+    // error string, human readable
+    let message: String?
 }
 
 // Job Status Enum
@@ -89,4 +92,10 @@ enum MLXJobStatus: String, Codable {
     case running
     case completed
     case failed
+}
+
+// UI notifs
+extension Notification.Name {
+    static let mlxStatusUpdate = Notification.Name("mlxStatusUpdate")
+    static let mlxLaunchError = Notification.Name("mlxLaunchError")
 }
