@@ -14,10 +14,25 @@ final class ClusterPeer {
     
     var clusterData: [String: Any] = [:]
     
+    private var peerUpdateTimer: DispatchSourceTimer?
+    
     // Constructor.
     init(connection: NWConnection, nodeID: String) {
         self.connection = connection
         self.nodeID = nodeID
+    }
+    
+    // send updated TB + interface info to leader
+    private func sendPeerUpdate() {
+        let msg: [String: Any] = [
+            "type": "peer_update",
+            "node_id": self.nodeID,
+            "tbConnections": extract_tb_data(),
+            "ifaceMap": extract_interface(),
+            "ip_addresses": getIPAddresses()
+        ]
+
+        sendJSON(msg, over: self.connection)
     }
 
     
@@ -131,6 +146,16 @@ final class ClusterPeer {
 
         // Send hello message to leader
         sendJSON(self.getDeviceInfo(), over: self.connection)
+        
+        // keep sending updates so TB disconnects get reflected in leader UI
+        peerUpdateTimer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + 1.0, repeating: 1.5) // adjust interval if you want
+        t.setEventHandler { [weak self] in
+            self?.sendPeerUpdate()
+        }
+        t.resume()
+        peerUpdateTimer = t
 
         connection.stateUpdateHandler = { state in
             print("Peer state:", state)
@@ -141,9 +166,12 @@ final class ClusterPeer {
 
             case .failed(let error):
                 print("Peer failed:", error)
+                self.peerUpdateTimer?.cancel()
+                self.peerUpdateTimer = nil
 
             case .ready:
                 print("Peer connected and ready")
+                
 
             default:
                 break

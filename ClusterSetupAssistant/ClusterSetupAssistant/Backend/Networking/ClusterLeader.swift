@@ -135,6 +135,30 @@ final class ClusterLeader {
                     print("[ClusterLeader] Peer ready: \(id)")
                     self.readyPeers.insert(id)
                 }
+                
+            case "peer_update":
+                guard let id = json["node_id"] as? String else { return }
+
+                // find the peer entry for this node_id and update data
+                if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
+                    var updated = self.connectedPeers[idx].info
+
+                    // update only the fields that change over time
+                    if let tbConnections = json["tbConnections"] as? String {
+                        updated["tbConnections"] = tbConnections
+                    }
+                    if let ifaceMap = json["ifaceMap"] as? String {
+                        updated["ifaceMap"] = ifaceMap
+                    }
+                    if let ips = json["ip_addresses"] as? [String] {
+                        updated["ip_addresses"] = ips
+                    }
+
+                    self.connectedPeers[idx].info = updated
+
+                    // broadcast so DiscoveryView sees the new tbConnections and rebuilds the graph
+                    self.broadcastClusterState()
+                }
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
