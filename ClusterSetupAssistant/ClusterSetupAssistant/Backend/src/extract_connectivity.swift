@@ -105,7 +105,9 @@ func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_
 
     for (i, h) in tb_hosts.enumerated() {
         for (j, p) in h.ports.enumerated() {
-            uuid_reverse_index[p.connectedToUUID!] = (i, j)
+            if let connectedUUID = p.connectedToUUID {
+                uuid_reverse_index[connectedUUID] = (i, j)
+            }
         }
     }
 

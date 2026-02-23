@@ -9,25 +9,33 @@ import SwiftUI
 
 struct NodeView: View {
     let node: Node
-    var body: some View {
-        ZStack{
-            VStack(spacing: 4) {
-                nodeImage
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: node.frame.width, height: node.frame.height)
-                Text(node.name)
-            }
-            .padding(8)
-        }.frame(width: node.frame.width, height: node.frame.height)
-    }
+    
+    private let size: CGFloat = 1.2
+    private let circleSize: CGFloat = 120 // diameter of the glass circle
+    private let imageSize: CGFloat = 80   // inner image size
 
-    private var nodeImage: Image {
-        if NSImage(named: node.modelName) != nil {
-            return Image(node.modelName)
-        } else {
-            return Image("Mac13,2")
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                // Circle / glass behind node
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .frame(width: circleSize * size, height: circleSize * size)
+                    .glassEffectWithFallback()
+                
+                // Node image
+                Image(nsImage: NSImage(named: node.modelName) ?? NSImage(named: "Mac13,2")!)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: imageSize * size, height: imageSize * size)
+            }
+            // Device name below
+            Text(node.name)
+                .font(.system(size: 11 * size))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
         }
+        .frame(width: circleSize * size)
     }
 }
 

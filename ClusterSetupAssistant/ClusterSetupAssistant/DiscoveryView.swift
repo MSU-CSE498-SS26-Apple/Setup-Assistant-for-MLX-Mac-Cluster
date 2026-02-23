@@ -300,43 +300,50 @@ struct DiscoveryView: View {
                             .frame(height: 40)
                     }
                     else {
-                        VStack(spacing: 0) {
-                            if let graph = graphState.graph {
-                                let hasConnections = !graph.edges.isEmpty
-
-                                OldGraphView(nodes: devices.devices, showEdges: hasConnections)
-                                    .frame(width: 600, height: 360)
-
-                                Spacer().frame(height: 40)
-
-                                Text(
-                                    hasConnections
-                                    ? "Ring Topology Detected"
-                                    : (devices.devices.count <= 1
-                                        ? "No Thunderbolt connections detected.\nSingle-device mode is OK for testing — click Continue."
-                                        : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
-                                      )
-                                )
-//                                Text(
-//                                    hasConnections
-//                                    ? "Ring Topology Detected"
-//                                    : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
-//                                )
-                                .font(hasConnections ? .largeTitle : .title3)
-                                .multilineTextAlignment(.center)
-                                .foregroundColor(hasConnections ? .primary : .red)
-                                .frame(height: 60)
-                                .bold()
-
-                                Spacer().frame(height: 10)
-                            } else {
-                                ProgressView("Building topology…")
-                                    .frame(width: 600, height: 360)
+                            VStack(spacing: 0) {
+                                
+                                if let graph = graphState.graph {
+                                    let hasConnections = !graph.edges.isEmpty
+                                    GeometryReader { geo in
+                                        //                                OldGraphView(nodes: devices.devices, showEdges: hasConnections)
+                                        //                                    .frame(width: 600, height: 360)
+                                        
+                                        let UIGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
+                                        GraphView(graph: UIGraph)
+                                    }
+                                        Spacer().frame(height: 40)
+                                        
+                                        Text(
+                                            hasConnections
+                                            ? "Ring Topology Detected"
+                                            : (devices.devices.count <= 1
+                                               ? "No Thunderbolt connections detected.\nSingle-device mode is OK for testing — click Continue."
+                                               : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
+                                              )
+                                        )
+                                        //                                Text(
+                                        //                                    hasConnections
+                                        //                                    ? "Ring Topology Detected"
+                                        //                                    : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
+                                        //                                )
+                                        .font(hasConnections ? .largeTitle : .title3)
+                                        .multilineTextAlignment(.center)
+                                        .foregroundColor(hasConnections ? .primary : .red)
+                                        .frame(height: 60)
+                                        .bold()
+                                        
+                                        Spacer().frame(height: 10)
+                                    
+                                    
+                                } else {
+                                    ProgressView("Building topology…")
+                                        .frame(width: 600, height: 360)
+                                }
+                                
+                                Spacer().frame(height: 30)
                             }
-
-                            Spacer().frame(height: 30)
-                        }
-                        .frame(width: 700, height: 460)
+                            .frame(width: 700, height: 460)
+                        
                     }
                 }
                     .frame(height: 460)
@@ -631,6 +638,13 @@ struct DiscoveryView: View {
         // add nodes
         for (index, device) in devices.enumerated() {
             let pos = points[index]
+            
+            let circleSize = CGSize(width: 100, height: 120)
+            
+            let circleFrame = CGRect(
+                origin: CGPoint(x: pos.x - circleSize.width/2, y: pos.y - circleSize.height/2),
+                size: circleSize
+            )
                 
             let newNode = Node(
                 index: index,
@@ -641,9 +655,7 @@ struct DiscoveryView: View {
                 wifiConnected: false,
                 wifiMAC: "",
                 wifiSSID: "",
-                frame: CGRect(
-                    origin: CGPoint(x: pos.x - nodeSize.width / 2, y: pos.y - nodeSize.height / 2),
-                    size: nodeSize)
+                frame: circleFrame
             )
             nodes.append(newNode)
         }
