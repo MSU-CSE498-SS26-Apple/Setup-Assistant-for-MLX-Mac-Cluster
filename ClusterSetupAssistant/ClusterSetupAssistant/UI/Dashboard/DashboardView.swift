@@ -92,7 +92,7 @@ struct DashboardView: View {
 
                         Text(nodeState.statusText)
                             .font(.callout)
-                            .foregroundColor(.gray)
+                            .foregroundColor(.secondary)
 
                         Circle()
                             .fill(nodeState.color)
@@ -101,13 +101,13 @@ struct DashboardView: View {
 
                     Text("Available Memory: 497/640 GB")
                         .font(.callout)
-                        .foregroundColor(.gray)
+                        .foregroundColor(.secondary)
 
                     // This is for the throughput monitor, feek free to change the positioning/layout
                     HStack {
                         Text("Send rate: \(throughput.sendRateString), Receive rate: \(throughput.receiveRateString)")
                             .font(.caption2)
-                            .foregroundColor(.gray)
+                            .foregroundColor(.secondary)
                             .monospacedDigit()
                     }
 
@@ -122,7 +122,7 @@ struct DashboardView: View {
                     HStack {
                         Text(nodeState.jobText)
                             .font(.callout)
-                            .foregroundColor(.gray)
+                            .foregroundColor(.secondary)
                         Spacer()
                     }
                 }
