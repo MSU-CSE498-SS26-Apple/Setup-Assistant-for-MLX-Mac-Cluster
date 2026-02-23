@@ -700,6 +700,29 @@ struct DiscoveryView: View {
     
 }
     
+func getEdges(devices: [DeviceInfo]) -> [[Int]] {
+    var thunderbolt_connections: [ThunderboltRoot] = []
+    var interface_maps: [[String : String]] = []
+
+    let decoder = JSONDecoder()
+
+    for (idx, device) in devices.enumerated() {
+        do {
+            let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
+            thunderbolt_connections.append(root)
+        } catch {
+            print(error)
+            break
+        }
+        interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
+    }
+
+    let (tb_hosts, uuid_reverse_index) = extract_connectivity(thunderbolt_connections: thunderbolt_connections, interface_maps: interface_maps)
+
+    let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
+
+    return connectivity
+}
     
     
 struct DiscoveredDevicesView : View {

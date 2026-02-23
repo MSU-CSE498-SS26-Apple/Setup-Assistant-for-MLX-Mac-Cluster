@@ -71,12 +71,12 @@ func extract_interface() -> String {
     return String(data: data, encoding: .utf8)!
 }
 
-func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_maps: [[String : String]]) -> ([ThunderboltHost], [String: (Int, Int)]) {
-    var tb_hosts: [ThunderboltHost] = []
+func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_maps: [[String : String]]) -> ([TBHost], [String: (Int, Int)]) {
+    var tb_hosts: [TBHost] = []
 
     for (c, iface_map) in zip(thunderbolt_connections, interface_maps) {
         var name: String = ""
-        var ports: [ThunderboltPort] = []
+        var ports: [TBPort] = []
 
         for t in c.SPThunderboltDataType {
             guard let uuid = t.domain_uuid_key else {
@@ -95,17 +95,17 @@ func extract_connectivity(thunderbolt_connections: [ThunderboltRoot], interface_
             }
 
 
-            ports.append(ThunderboltPort(iface: iface, uuid: uuid, connected_to: connectedTo))
+            ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
         }
         // GOTTA DO SORT STUFF
-        tb_hosts.append(ThunderboltHost(name: name, ports: ports))
+        tb_hosts.append(TBHost(hostUUID: name, ports: ports))
     }
 
     var uuid_reverse_index: [String: (Int, Int)] = [:]
 
     for (i, h) in tb_hosts.enumerated() {
         for (j, p) in h.ports.enumerated() {
-            uuid_reverse_index[p.uuid] = (i, j)
+            uuid_reverse_index[p.connectedToUUID!] = (i, j)
         }
     }
 
