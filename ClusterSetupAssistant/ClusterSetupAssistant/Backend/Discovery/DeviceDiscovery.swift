@@ -8,6 +8,7 @@
 import Network
 import Foundation
 import Observation
+import os
 
 private let kServiceType = "_csa._tcp"
 private let kAppName     = "Cluster Setup Assistant"
@@ -137,6 +138,8 @@ final class DiscoveryService {
             self.listener = listener
 
         } catch {
+            ErrorState.shared.reportError("Device listener start failure: \(error.localizedDescription)")
+            
             print("[DiscoveryService] ERROR — Failed to create listener: \(error)")
             self.listener = nil
         }
@@ -147,6 +150,8 @@ final class DiscoveryService {
         id: ObjectIdentifier,
         onReady: (() -> Void)?
     ) {
+        let idString = String(describing: id)
+
         switch state {
         case .ready:
             print("[DiscoveryService] Listener \(id) READY — leader=\(isLeader)")
@@ -155,6 +160,9 @@ final class DiscoveryService {
                 DispatchQueue.main.async { onReady() }
             }
         case .failed(let error):
+            Logger.discovery.error("Listener \(idString) FAILED: \(error.localizedDescription)")
+            ErrorState.shared.reportError("Listener failure: \(error.localizedDescription)")
+            
             print("[DiscoveryService] Listener \(id) FAILED: \(error)")
         case .cancelled:
             print("[DiscoveryService] Listener \(id) cancelled")

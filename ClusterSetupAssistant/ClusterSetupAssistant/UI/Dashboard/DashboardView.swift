@@ -75,6 +75,9 @@ struct DashboardView: View {
     }
 
     @State private var isHovering = false
+
+    // For the throughput monitor
+    @State private var throughput = ThroughputMonitor.shared
     
     var body: some View {
         VStack {
@@ -99,9 +102,18 @@ struct DashboardView: View {
                     Text("Available Memory: 497/640 GB")
                         .font(.callout)
                         .foregroundColor(.gray)
+
+                    // This is for the throughput monitor, feek free to change the positioning/layout
+                    HStack {
+                        Text("Send rate: \(throughput.sendRateString), Receive rate: \(throughput.receiveRateString)")
+                            .font(.caption2)
+                            .foregroundColor(.gray)
+                            .monospacedDigit()
+                    }
+
                 }
                 .padding(.vertical, 10)
-                .frame(height: 40)
+                .frame(height: 60)
 
 
                 if isSetup {
@@ -141,13 +153,14 @@ struct DashboardView: View {
                     isHovering = hovering
                 }
             }
-            .frame(width: 260, height: isSetup ? 110 : 85)
+            .frame(width: 260, height: isSetup ? 130 : 105)
         }
-        .frame(width: 290, height: isSetup ? 120 : 95)
+        .frame(width: 290, height: isSetup ? 140 : 115)
 //        .frame(width: 290 * 4, height: isSetup ? 120 * 4: 95)
 //        .scaleEffect(4.0)
         .onAppear {
             startIfNeeded()
+            throughput.startMonitor()
         }
         .onChange(of: areNodesFound.b) {
             print("hi")
