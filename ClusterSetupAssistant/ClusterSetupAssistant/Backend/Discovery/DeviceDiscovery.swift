@@ -55,13 +55,13 @@ final class DiscoveryService {
     )
 
     init() {
-        print("[DiscoveryService] init() — deviceID: \(deviceID)")
+        Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
         startListener(asLeader: false, onConnection: nil, onReady: nil)
         startBrowser()
     }
 
     func start() {
-        print("[DiscoveryService] start() called — no-op, already running from init()")
+        Logger.discovery.info("[DiscoveryService] start() called — no-op, already running from init()")
     }
 
     /// Promotes this device to leader and restarts the listener.
@@ -69,7 +69,7 @@ final class DiscoveryService {
         onConnection: ((NWConnection) -> Void)? = nil,
         onReady: (() -> Void)? = nil
     ) {
-        print("[DiscoveryService] becomeLeader() called — isLeader=\(isLeader) isTransitioning=\(isTransitioningToLeader)")
+        Logger.discovery.info("[DiscoveryService] becomeLeader() called — isLeader=\(self.isLeader) isTransitioning=\(self.isTransitioningToLeader)")
 
         guard !isLeader, !isTransitioningToLeader else {
             print("[DiscoveryService] becomeLeader() IGNORED — already leader or transition in flight")
@@ -85,12 +85,13 @@ final class DiscoveryService {
             return
         }
 
-        print("[DiscoveryService] Cancelling listener \(ObjectIdentifier(existingListener)), waiting for .cancelled...")
+        let listenerIdStr = String(describing: ObjectIdentifier(existingListener))
+        Logger.discovery.info("[DiscoveryService] Cancelling listener \(listenerIdStr), waiting for .cancelled...")
 
         existingListener.stateUpdateHandler = { [weak self] state in
-            print("[DiscoveryService] Transitioning listener state: \(state)")
+            Logger.discovery.debug("[DiscoveryService] Transitioning listener state: \(String(describing: state))")
             guard case .cancelled = state, let self else { return }
-            print("[DiscoveryService] Listener cancelled — starting leader replacement")
+            Logger.discovery.info("[DiscoveryService] Listener cancelled — starting leader replacement")
             self.listener = nil
             self.isTransitioningToLeader = false
             self.startListener(asLeader: true, onConnection: onConnection, onReady: onReady)
@@ -124,23 +125,23 @@ final class DiscoveryService {
 
             listener.newConnectionHandler = { connection in
                 if let onConnection {
-                    print("[DiscoveryService] Accepted connection — forwarding to ClusterLeader")
+                    Logger.discovery.debug("[DiscoveryService] Accepted connection — forwarding to ClusterLeader")
                     onConnection(connection)
                 } else {
-                    print("[DiscoveryService] Rejecting connection (discovery phase)")
+                    Logger.discovery.debug("[DiscoveryService] Rejecting connection (discovery phase)")
                     connection.cancel()
                 }
             }
 
             listener.start(queue: networkQueue)
-            print("[DiscoveryService] Listener \(ObjectIdentifier(listener)) started (asLeader=\(asLeader))")
+            let newListenerIdStr = String(describing: ObjectIdentifier(listener))
+            Logger.discovery.info("[DiscoveryService] Listener \(newListenerIdStr) started (asLeader=\(asLeader))")
 
             self.listener = listener
 
         } catch {
+            Logger.discovery.error("[DiscoveryService] ERROR — Failed to create listener: \(error.localizedDescription)")
             ErrorState.shared.reportError("Device listener start failure: \(error.localizedDescription)")
-            
-            print("[DiscoveryService] ERROR — Failed to create listener: \(error)")
             self.listener = nil
         }
     }
@@ -154,7 +155,7 @@ final class DiscoveryService {
 
         switch state {
         case .ready:
-            print("[DiscoveryService] Listener \(id) READY — leader=\(isLeader)")
+            Logger.discovery.info("[DiscoveryService] Listener \(idString) READY — leader=\(self.isLeader)")
             
             if let onReady {
                 DispatchQueue.main.async { onReady() }
@@ -162,12 +163,10 @@ final class DiscoveryService {
         case .failed(let error):
             Logger.discovery.error("Listener \(idString) FAILED: \(error.localizedDescription)")
             ErrorState.shared.reportError("Listener failure: \(error.localizedDescription)")
-            
-            print("[DiscoveryService] Listener \(id) FAILED: \(error)")
         case .cancelled:
-            print("[DiscoveryService] Listener \(id) cancelled")
+            Logger.discovery.info("[DiscoveryService] Listener \(idString) cancelled")
         case .waiting(let error):
-            print("[DiscoveryService] Listener \(id) waiting: \(error)")
+            Logger.discovery.debug("[DiscoveryService] Listener \(idString) waiting: \(error.localizedDescription)")
         default:
             break
         }
@@ -188,13 +187,13 @@ final class DiscoveryService {
         }
 
         browser.browseResultsChangedHandler = { [weak self] results, changes in
-            print("[DiscoveryService] browseResultsChanged — \(results.count) result(s)")
+            Logger.discovery.debug("[DiscoveryService] browseResultsChanged — \(results.count) result(s)")
             for change in changes {
                 switch change {
-                case .added(let r): print("[DiscoveryService] + \(r.endpoint)")
-                case .removed(let r): print("[DiscoveryService] - \(r.endpoint)")
+                case .added(let r): Logger.discovery.debug("[DiscoveryService] + \(String(describing: r.endpoint))")
+                case .removed(let r): Logger.discovery.debug("[DiscoveryService] - \(String(describing: r.endpoint))")
                 case .changed(let old, let new, _):
-                    print("[DiscoveryService] ~ \(old.endpoint) -> \(new.endpoint)")
+                    Logger.discovery.debug("[DiscoveryService] ~ \(String(describing: old.endpoint)) -> \(String(describing: new.endpoint))")
                 case .identical: break
                 @unknown default: break
                 }
@@ -204,14 +203,16 @@ final class DiscoveryService {
 
         browser.start(queue: networkQueue)
         self.browser = browser
-        print("[DiscoveryService] Browser started")
+        Logger.discovery.info("[DiscoveryService] Browser started")
     }
 
     private func handleBrowserState(_ state: NWBrowser.State) {
         switch state {
-        case .ready: print("[DiscoveryService] Browser READY")
-        case .failed(let e): print("[DiscoveryService] Browser FAILED: \(e)")
-        case .cancelled: print("[DiscoveryService] Browser cancelled")
+        case .ready: Logger.discovery.info("[DiscoveryService] Browser READY")
+        case .failed(let e): 
+            Logger.discovery.error("[DiscoveryService] Browser FAILED: \(e.localizedDescription)")
+            ErrorState.shared.reportError("Device browsing failure: \(e.localizedDescription)")
+        case .cancelled: Logger.discovery.info("[DiscoveryService] Browser cancelled")
         default: break
         }
     }
@@ -231,7 +232,7 @@ final class DiscoveryService {
             return Device(id: id, endpoint: result.endpoint, txt: txt)
         })
 
-        print("[DiscoveryService] updateDevices — \(discovered.count) peer(s) after filtering self")
+        Logger.discovery.info("[DiscoveryService] updateDevices — \(discovered.count) peer(s) after filtering self")
 
         DispatchQueue.main.async {
             self.deviceSet = discovered
@@ -239,7 +240,7 @@ final class DiscoveryService {
     }
 
     deinit {
-        print("[DiscoveryService] deinit")
+        Logger.discovery.info("[DiscoveryService] deinit")
         browser?.cancel()
         listener?.cancel()
     }
