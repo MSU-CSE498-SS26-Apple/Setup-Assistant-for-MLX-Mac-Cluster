@@ -62,5 +62,6 @@ struct ClusterSetupAssistantApp: App {
                 .frame(width: 900, height: 550)
         }
             .windowStyle(.hiddenTitleBar)
+            .restorationBehavior(.disabled)
     }
 }
