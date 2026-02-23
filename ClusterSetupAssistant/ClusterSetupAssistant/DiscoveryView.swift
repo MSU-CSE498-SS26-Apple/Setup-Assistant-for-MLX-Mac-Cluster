@@ -239,23 +239,41 @@ struct DiscoveryView: View {
 
             // Always rebuild from cluster state
             devices.devices = peers.compactMap { peer in
+                // hostname is the only thing we rlly need to keep the node in the UI
                 guard let hostname = peer["hostname"] as? String else { return nil }
-//                guard let ss = peer["tbConnections"] as? String else { return nil }
-//                guard let a = peer["ifaceMap"] as? String else { return nil }
-                guard let ss = peer["tbConnections"] as? String, !ss.isEmpty else { return nil }
-                guard let a = peer["ifaceMap"] as? String, !a.isEmpty else { return nil }
+
+                // allow these to be empty so unplugged TB still shows in UI, and graph rebuild can correctly produce 0 edges
+                let tb = (peer["tbConnections"] as? String) ?? ""
+                let iface = (peer["ifaceMap"] as? String) ?? ""
 
                 return DeviceInfo(
-                    tbConnections: ss,
-                    ifaceMap: a,
+                    tbConnections: tb,
+                    ifaceMap: iface,
                     deviceName: peer["device_name"] as? String ?? "",
                     modelName: peer["model_name"] as? String ?? "",
                     hostname: hostname,
                     chipName: peer["chip_name"] as? String ?? "",
                     unifiedMemory: peer["unified_memory"] as? String ?? ""
-
                 )
             }
+//            devices.devices = peers.compactMap { peer in
+//                guard let hostname = peer["hostname"] as? String else { return nil }
+////                guard let ss = peer["tbConnections"] as? String else { return nil }
+////                guard let a = peer["ifaceMap"] as? String else { return nil }
+//                guard let ss = peer["tbConnections"] as? String, !ss.isEmpty else { return nil }
+//                guard let a = peer["ifaceMap"] as? String, !a.isEmpty else { return nil }
+//
+//                return DeviceInfo(
+//                    tbConnections: ss,
+//                    ifaceMap: a,
+//                    deviceName: peer["device_name"] as? String ?? "",
+//                    modelName: peer["model_name"] as? String ?? "",
+//                    hostname: hostname,
+//                    chipName: peer["chip_name"] as? String ?? "",
+//                    unifiedMemory: peer["unified_memory"] as? String ?? ""
+//
+//                )
+//            }
 
             print("UI rebuilt device list:", devices.devices.map { $0.hostname })
 
@@ -433,17 +451,27 @@ struct DiscoveryView: View {
 
                         // We are on graph screen
                         let nodeCount = devices.devices.count
-                        let edgesEmpty = (graphState.graph?.edges.isEmpty ?? true)
 
                         if nodeCount <= 1 {
-                            // allow single-node testing, even without TB
+                            // allow single-node testing
                             navigateToLaunch = true
-                        } else if edgesEmpty {
-                            // 2+ devices but no TB edges -> rescan
-                            buildGraphAndContinue()
-                        } else {
-                            // TB edges exist -> proceed
-                            navigateToLaunch = true
+                            return
+                        }
+
+                        // 2+ devices: always rescan first (catches TB unplug even if graph is stale)
+                        buildGraphAndContinue()
+
+                        // decide whether to proceed after graph state updates
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                            let edgesEmpty = (graphState.graph?.edges.isEmpty ?? true)
+
+                            if edgesEmpty {
+                                // stay here; red warning will show
+                                navigateToLaunch = false
+                            } else {
+                                // TB connections exist, proceed
+                                navigateToLaunch = true
+                            }
                         }
                     } label: {
                         Text("Continue")
@@ -472,77 +500,139 @@ struct DiscoveryView: View {
         }
     }
     
-
-
     private func buildGraphAndContinue() {
         do {
             let peers = ClusterState.shared.peers
-
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+
             var tbHosts: [TBHost] = []
-
-
-            
-            var thunderbolt_connections: [ThunderboltRoot] = []
-            var interface_maps: [[String : String]] = []
-            var hosts: [Host_] = []
-            
             let decoder = JSONDecoder()
 
-            for (idx, device) in devices.devices.enumerated() {
-                do {
-                    let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
-                    thunderbolt_connections.append(root)
-                } catch {
-                    print(error)
-                    break
+            for device in devices.devices {
+                // iface map can be empty; that's ok
+                let ifaceMap = parse_hardware_ports(ports_string: device.ifaceMap)
+
+                // if tbConnections is empty OR decode fails -> treat as "no TB ports"
+                guard !device.tbConnections.isEmpty,
+                      let data = device.tbConnections.data(using: .utf8),
+                      let root = try? decoder.decode(ThunderboltRoot.self, from: data)
+                else {
+                    tbHosts.append(TBHost(hostUUID: device.hostname, ports: []))
+                    continue
                 }
-                interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
 
-                hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
-            }
-
-            
-            for (c, iface_map) in zip(thunderbolt_connections, interface_maps) {
-                var name: String = ""
                 var ports: [TBPort] = []
-
-                for t in c.SPThunderboltDataType {
-                    guard let uuid = t.domain_uuid_key else {
-                        continue
-                    }
-
-                    name = t.device_name_key
+                
+                for t in root.SPThunderboltDataType {
+                    guard let uuid = t.domain_uuid_key else { continue }
                     let tag = t.receptacle_1_tag.receptacle_id_key
 
                     let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
                     let connectedTo = connectedItems.first?.domain_uuid_key
 
-
-                    guard let iface: String = iface_map["Thunderbolt \(tag)"] else {
-                        continue
-                    }
+                    guard let iface = ifaceMap["Thunderbolt \(tag)"] else { continue }
 
                     ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
                 }
-                // GOTTA DO SORT STUFF
-                tbHosts.append(TBHost(hostUUID: name, ports: ports))
-            }
-            print("paul", tbHosts)
-            
-            let graph = try FinalGraph.buildGraph(
-                nodes: nodes,
-                tbHosts: tbHosts
-            )
 
+                tbHosts.append(TBHost(hostUUID: device.hostname, ports: ports))
+//                var hostNameForTB = device.hostname  // fallback identifier
+//
+//                for t in root.SPThunderboltDataType {
+//                    // keep your existing naming if you want, but use device.hostname as a safe fallback
+//                    hostNameForTB = t.device_name_key.isEmpty ? device.hostname : t.device_name_key
+//
+//                    guard let uuid = t.domain_uuid_key else { continue }
+//                    let tag = t.receptacle_1_tag.receptacle_id_key
+//
+//                    let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
+//                    let connectedTo = connectedItems.first?.domain_uuid_key
+//
+//                    guard let iface = ifaceMap["Thunderbolt \(tag)"] else { continue }
+//
+//                    ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
+//                }
+//
+//                tbHosts.append(TBHost(hostUUID: hostNameForTB, ports: ports))
+            }
+
+            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
             GraphState.shared.update(graph: graph)
-            //showGraph = true
 
         } catch {
             GraphState.shared.fail(error)
-            //showGraph = true
         }
     }
+    
+//    private func buildGraphAndContinue() {
+//        do {
+//            let peers = ClusterState.shared.peers
+//
+//            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+//            var tbHosts: [TBHost] = []
+//
+//
+//            
+//            var thunderbolt_connections: [ThunderboltRoot] = []
+//            var interface_maps: [[String : String]] = []
+//            var hosts: [Host_] = []
+//            
+//            let decoder = JSONDecoder()
+//
+//            for (idx, device) in devices.devices.enumerated() {
+//                do {
+//                    let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
+//                    thunderbolt_connections.append(root)
+//                } catch {
+//                    print(error)
+//                    break
+//                }
+//                interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
+//
+//                hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
+//            }
+//
+//            
+//            for (c, iface_map) in zip(thunderbolt_connections, interface_maps) {
+//                var name: String = ""
+//                var ports: [TBPort] = []
+//
+//                for t in c.SPThunderboltDataType {
+//                    guard let uuid = t.domain_uuid_key else {
+//                        continue
+//                    }
+//
+//                    name = t.device_name_key
+//                    let tag = t.receptacle_1_tag.receptacle_id_key
+//
+//                    let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
+//                    let connectedTo = connectedItems.first?.domain_uuid_key
+//
+//
+//                    guard let iface: String = iface_map["Thunderbolt \(tag)"] else {
+//                        continue
+//                    }
+//
+//                    ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
+//                }
+//                // GOTTA DO SORT STUFF
+//                tbHosts.append(TBHost(hostUUID: name, ports: ports))
+//            }
+//            print("paul", tbHosts)
+//            
+//            let graph = try FinalGraph.buildGraph(
+//                nodes: nodes,
+//                tbHosts: tbHosts
+//            )
+//
+//            GraphState.shared.update(graph: graph)
+//            //showGraph = true
+//
+//        } catch {
+//            GraphState.shared.fail(error)
+//            //showGraph = true
+//        }
+//    }
     
     // DELETE IF NO WORK
     // rebuild graph when peers update (debounced so it’s not rebuilding constantly)

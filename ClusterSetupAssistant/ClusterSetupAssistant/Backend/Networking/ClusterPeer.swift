@@ -24,6 +24,9 @@ final class ClusterPeer {
     
     // send updated TB + interface info to leader
     private func sendPeerUpdate() {
+        let tb = extract_tb_data()
+        print("[Peer] sending peer_update tbConnections chars:", tb.count)
+        
         let msg: [String: Any] = [
             "type": "peer_update",
             "node_id": self.nodeID,

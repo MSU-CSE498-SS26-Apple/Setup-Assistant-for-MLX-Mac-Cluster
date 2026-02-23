@@ -137,6 +137,13 @@ final class ClusterLeader {
                 }
                 
             case "peer_update":
+//                guard let id = json["node_id"] as? String else { return }
+                let tbCount = (json["tbConnections"] as? String)?.count ?? -1
+                
+                let fromID = String(describing: json["node_id"] ?? "??")
+                print("[Leader] got peer_update from \(fromID) tbConnections chars: \(tbCount)")
+//                print("[Leader] got peer_update from \(id) tbConnections chars: \(tbCount)")
+                
                 guard let id = json["node_id"] as? String else { return }
 
                 // find the peer entry for this node_id and update data
@@ -167,6 +174,8 @@ final class ClusterLeader {
     }
 
     private func broadcastClusterState() {
+        refreshSelfInfo()
+        
         let clusterData: [String: Any] = [
             "type": "cluster_update",
             "total_peers": connectedPeers.count,
@@ -183,6 +192,18 @@ final class ClusterLeader {
         ClusterState.shared.update(from: clusterData)
     }
 
+    private func refreshSelfInfo() {
+        // leader is always the entry with connection == nil
+        guard let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
+
+        var updated = connectedPeers[idx].info
+        updated["ip_addresses"]  = getLocalIPAddresses()
+        updated["tbConnections"] = extract_tb_data()
+        updated["ifaceMap"]      = extract_interface()
+
+        connectedPeers[idx].info = updated
+    }
+    
     private func registerSelf() {
         let selfInfo: [String: Any] = [
             "node_id": nodeID,
@@ -460,9 +481,21 @@ final class ClusterLeader {
         )
 
         //let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+//        var ips: [String: [InterfaceIP]] = [:]
+//        do {
+//            let ips = try computeIPAssignments(
+//                tbHosts: tb_hosts,
+//                uuidReverseIndex: uuid_reverse_index
+//            )
+//        } catch IPConfigError.ranOutOfIPs {
+//            print("Ran out of IP addresses.")
+//        } catch {
+//            print("Unexpected error: \(error.localizedDescription)")
+//        }
         var ips: [String: [InterfaceIP]] = [:]
+
         do {
-            let ips = try computeIPAssignments(
+            ips = try computeIPAssignments(
                 tbHosts: tb_hosts,
                 uuidReverseIndex: uuid_reverse_index
             )
