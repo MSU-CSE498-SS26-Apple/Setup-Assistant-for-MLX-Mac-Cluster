@@ -21,10 +21,12 @@ struct DeviceItem: View {
     var body: some View {
         VStack() {
             HStack(spacing: 15 * size) {
-                    Image(modelName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 80 * size, height: 80 * size)
+                
+                Image(nsImage: NSImage(named: "modelName") ?? NSImage(named: "Mac13,2")!)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 80 * size, height: 80 * size)
+                
                     
                     if isExpanded {
                         VStack(alignment: .leading, spacing: 5 * size) {
