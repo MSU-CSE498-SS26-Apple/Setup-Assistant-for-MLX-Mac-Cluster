@@ -91,7 +91,7 @@ struct HostfileEntry: Codable {
     let rdma: [String]
 }
 
-func configure_ring(hosts: [Host_], ips: IPConfigurator, ring: ([Int], Int)) {
+func configure_ring(hosts: [Host_], ips: [String: [InterfaceIP]], ring: ([Int], Int)) {
     let (ring_list, count) = ring
     var hostfile: [HostfileEntry] = []
 
@@ -100,10 +100,17 @@ func configure_ring(hosts: [Host_], ips: IPConfigurator, ring: ([Int], Int)) {
         
         let peer = ring_list[(idx - 1 + ring_list.count) % ring_list.count]
 
+//        let ipList: [String] =
+//            (ips.ips[NodePair(src: node, dst: peer)] ?? [])
+//                .prefix(count)
+//                .map { $0.1 }
+        
+        let key = "\(node)->\(peer)"
+
         let ipList: [String] =
-            (ips.ips[NodePair(src: node, dst: peer)] ?? [])
+            (ips[key] ?? [])
                 .prefix(count)
-                .map { $0.1 }
+                .map { $0.ip }
 
         hostfile.append(
             HostfileEntry(

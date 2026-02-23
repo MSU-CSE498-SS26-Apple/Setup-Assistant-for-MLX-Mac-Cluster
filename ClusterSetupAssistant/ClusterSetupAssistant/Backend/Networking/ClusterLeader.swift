@@ -435,15 +435,28 @@ final class ClusterLeader {
             interface_maps: interface_maps
         )
 
-        let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
-
+        //let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        var ips: [String: [InterfaceIP]] = [:]
+        do {
+            let ips = try computeIPAssignments(
+                tbHosts: tb_hosts,
+                uuidReverseIndex: uuid_reverse_index
+            )
+        } catch IPConfigError.ranOutOfIPs {
+            print("Ran out of IP addresses.")
+        } catch {
+            print("Unexpected error: \(error.localizedDescription)")
+        }
+        
         print("[ClusterLeader] TB hosts:", tb_hosts)
 
-        let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        //let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
+        let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
         print("[ClusterLeader] Connectivity:", connectivity)
 
         let rings = extract_rings(connectivity: connectivity)
         print("[ClusterLeader] Rings:", rings)
+        
 
         if let firstRing = rings.first {
             configure_ring(hosts: hosts, ips: ips, ring: firstRing)
