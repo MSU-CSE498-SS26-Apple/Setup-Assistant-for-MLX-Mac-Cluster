@@ -265,6 +265,9 @@ struct DiscoveryView: View {
     
     // Whether the user has oppened the app before. Hardcoded for now.
     @State var firstLaunch: Bool = true
+
+    // For error handling and popup
+    @State private var errorState = ErrorState.shared
     
     var body: some View {
         NavigationStack {
@@ -454,6 +457,11 @@ struct DiscoveryView: View {
 
         .sheet(isPresented: $firstLaunch) {
             IntroView(show: $firstLaunch)
+        }
+        .alert("Cluster Setup Error", isPresented: $errorState.showError) {
+            Button("Ok", role: .cancel) { }
+        } message: {
+            Text(errorState.errorMessage ?? "Unknown error occurred")
         }
     }
     
