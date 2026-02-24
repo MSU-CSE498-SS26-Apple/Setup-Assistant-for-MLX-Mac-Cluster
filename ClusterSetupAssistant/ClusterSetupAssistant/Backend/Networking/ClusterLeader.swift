@@ -406,17 +406,51 @@ final class ClusterLeader {
             assets: assets
         )
 
-        let sortedPeers = connectedPeers.sorted {
-            ($0.info["node_id"] as? String ?? "") < ($1.info["node_id"] as? String ?? "")
+        let sorted = connectedPeers.sorted {
+            ($0.info["node_id"] as? String ?? "") <
+            ($1.info["node_id"] as? String ?? "")
         }
 
-        let peersList: [PeerInfo] = sortedPeers.enumerated().compactMap { index, peer in
-            guard let nodeID   = peer.info["node_id"] as? String,
-                  let hostname = peer.info["hostname"] as? String,
-                  let ips      = peer.info["ip_addresses"] as? [String]
-            else { return nil }
-            return PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index)
+        var peersList: [PeerInfo] = []
+
+        // Force leader first
+        if let leader = sorted.first(where: {
+            ($0.info["node_id"] as? String) == self.nodeID
+        }),
+           let nodeID = leader.info["node_id"] as? String,
+           let hostname = leader.info["hostname"] as? String,
+           let ips = leader.info["ip_addresses"] as? [String] {
+
+            peersList.append(
+                PeerInfo(
+                    nodeID: nodeID,
+                    hostname: hostname,
+                    ipAddresses: ips,
+                    rank: 0
+                )
+            )
         }
+
+        let others = sorted.filter {
+            ($0.info["node_id"] as? String) != self.nodeID
+        }
+
+        for (index, peer) in others.enumerated() {
+            guard let nodeID = peer.info["node_id"] as? String,
+                  let hostname = peer.info["hostname"] as? String,
+                  let ips = peer.info["ip_addresses"] as? [String]
+            else { continue }
+
+            peersList.append(
+                PeerInfo(
+                    nodeID: nodeID,
+                    hostname: hostname,
+                    ipAddresses: ips,
+                    rank: index + 1
+                )
+            )
+        }
+
 
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
