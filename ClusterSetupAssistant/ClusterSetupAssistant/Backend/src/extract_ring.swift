@@ -1,26 +1,3 @@
-func make_connectivity_matrix(tb_hosts: [ThunderboltHost], uuid_reverse_index: [String: (Int, Int)]) -> [[Int]] {
-    var connectivity: [[Int]] = []
-    for (_, host) in tb_hosts.enumerated() {
-        var c = Array(repeating: 0, count: tb_hosts.count)
-        for p in host.ports {
-            print("sdfsd")
-            if p.connected_to == nil {
-                continue
-            }
-            if uuid_reverse_index.keys.contains(p.connected_to!) {
-                print("sdfsd")
-                if let (j, _) = uuid_reverse_index[p.connected_to!] {
-                    print("qq")
-
-                    c[j] += 1
-                }
-            }
-        }
-        connectivity.append(c)
-    }
-    return connectivity
-}
-
 func extract_rings(connectivity: [[Int]]) -> [([Int], Int)] {
     var rings: [([Int], Int)] = []
     var existing_rings: Set<[Int]> = []
@@ -40,7 +17,6 @@ func extract_rings(connectivity: [[Int]]) -> [([Int], Int)] {
                 res.append(path)
             }
             if !visited.contains(j) {
-                // print("hi")
                 let subRes = dfs(start_node: start_node, node: j, path: &path, visited: &visited)
                 res.append(contentsOf: subRes)
             }

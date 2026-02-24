@@ -45,13 +45,6 @@ final class ClusterLeader {
             case .cancelled:
                 print("[ClusterLeader] peer connection cancelled")
                 DispatchQueue.main.async { self.removePeer(for: connection) }
-//            case .failed(let err):
-//                print("[ClusterLeader] peer connection failed:", err)
-//                self.removePeer(for: connection)
-//
-//            case .cancelled:
-//                print("[ClusterLeader] peer connection cancelled")
-//                self.removePeer(for: connection)
 
             default:
                 break
@@ -61,18 +54,11 @@ final class ClusterLeader {
         connection.start(queue: .main)
         handleConnection(connection)
     }
-    
-//    func handleIncomingConnection(_ connection: NWConnection) {
-//        print("[ClusterLeader] Incoming peer connection — starting and handling")
-//        connection.start(queue: .main)
-//        handleConnection(connection)
-//    }
 
     private func handleConnection(_ connection: NWConnection) {
         receiveJSON(from: connection) { json in
             guard let type = json["type"] as? String else { return }
-            
-            // NEW ERROR LOGGING STUFF DELETE IF IT DOESN'T WORK
+
             // MLX protocol messages (status/errors from peers)
             if type.hasPrefix("mlx_") {
                 do {
@@ -117,7 +103,6 @@ final class ClusterLeader {
                 }
                 return
             }
-            // BLOCK ENDS HERE, DELETE IF DOESN'T WORK
 
             switch type {
             case "hello":
@@ -166,7 +151,7 @@ final class ClusterLeader {
                     print("[ClusterLeader] Peer ready: \(id)")
                     self.readyPeers.insert(id)
                 }
-                
+
             case "peer_update":
                 guard let id = json["node_id"] as? String else { return }
 
@@ -174,7 +159,6 @@ final class ClusterLeader {
                 let ifaceLen = (json["ifaceMap"] as? String)?.count ?? -1
                 print("[Leader] peer_update from \(id) tbLen=\(tbLen) ifaceLen=\(ifaceLen)")
 
-                // find the peer entry for this node_id and update data
                 if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
                     var updated = self.connectedPeers[idx].info
 
@@ -205,7 +189,7 @@ final class ClusterLeader {
 
     private func broadcastClusterState() {
         refreshSelfInfo()
-        
+
         let clusterData: [String: Any] = [
             "type": "cluster_update",
             "total_peers": connectedPeers.count,
@@ -221,7 +205,7 @@ final class ClusterLeader {
 
         ClusterState.shared.update(from: clusterData)
     }
-    
+
     private func removePeer(for connection: NWConnection) {
         let targetID = ObjectIdentifier(connection)
 
@@ -241,7 +225,6 @@ final class ClusterLeader {
     }
 
     private func refreshSelfInfo() {
-        // leader is always the entry with connection == nil
         guard let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
 
         var updated = connectedPeers[idx].info
@@ -251,7 +234,7 @@ final class ClusterLeader {
 
         connectedPeers[idx].info = updated
     }
-    
+
     private func registerSelf() {
         let selfInfo: [String: Any] = [
             "node_id": nodeID,
@@ -362,10 +345,6 @@ final class ClusterLeader {
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
-//            print("[ClusterLeader] Runtime setup failed:", error)
-//            return
-            
-            // DELETE IF NO WORK + UNCOMMENT TWO LINES ABOVE
             let msg = (error as NSError).localizedDescription
             print("[ClusterLeader] Runtime setup failed:", msg)
 
@@ -374,14 +353,13 @@ final class ClusterLeader {
                     name: .mlxLaunchError,
                     object: nil,
                     userInfo: [
-                        "jobID": "local", // no jobID yet here
+                        "jobID": "local",
                         "nodeID": "leader",
                         "message": msg
                     ]
                 )
             }
             return
-            // DELETE IF NO WORK
         }
 
         print("[ClusterLeader] Launching distributed MLX job...")
@@ -392,10 +370,6 @@ final class ClusterLeader {
         do {
             originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
         } catch {
-//            print("[ClusterLeader] Failed to read script:", error)
-//            return
-            
-            // DELETE IF NO WORK UNCOMMENT TWO LINES ABOVE
             let msg = "Failed to read script: \((error as NSError).localizedDescription)"
             print("[ClusterLeader] \(msg)")
             DispatchQueue.main.async {
@@ -410,14 +384,9 @@ final class ClusterLeader {
                 )
             }
             return
-            // DELETE IF NO WORK
         }
 
         guard let scriptData = originalScript.data(using: .utf8) else {
-//            print("[ClusterLeader] Failed to encode script")
-//            return
-            
-            // DELETE IF NO WORK UNCOMMENT TWO LINES ABOVE
             let msg = "Failed to encode script as UTF-8"
             print("[ClusterLeader] \(msg)")
             DispatchQueue.main.async {
@@ -432,7 +401,6 @@ final class ClusterLeader {
                 )
             }
             return
-            // DELETE IF NO WORK
         }
 
         let scriptFolder = scriptURL.deletingLastPathComponent()
@@ -461,7 +429,6 @@ final class ClusterLeader {
 
         var peersList: [PeerInfo] = []
 
-        // Force leader first
         if let leader = sorted.first(where: {
             ($0.info["node_id"] as? String) == self.nodeID
         }),
@@ -498,7 +465,6 @@ final class ClusterLeader {
                 )
             )
         }
-
 
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
@@ -562,18 +528,6 @@ final class ClusterLeader {
             interface_maps: interface_maps
         )
 
-        //let ips = IPConfigurator(hosts: hosts, tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
-//        var ips: [String: [InterfaceIP]] = [:]
-//        do {
-//            let ips = try computeIPAssignments(
-//                tbHosts: tb_hosts,
-//                uuidReverseIndex: uuid_reverse_index
-//            )
-//        } catch IPConfigError.ranOutOfIPs {
-//            print("Ran out of IP addresses.")
-//        } catch {
-//            print("Unexpected error: \(error.localizedDescription)")
-//        }
         var ips: [String: [InterfaceIP]] = [:]
 
         do {
@@ -586,16 +540,14 @@ final class ClusterLeader {
         } catch {
             print("Unexpected error: \(error.localizedDescription)")
         }
-        
+
         print("[ClusterLeader] TB hosts:", tb_hosts)
 
-        //let connectivity = make_connectivity_matrix(tb_hosts: tb_hosts, uuid_reverse_index: uuid_reverse_index)
         let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
         print("[ClusterLeader] Connectivity:", connectivity)
 
         let rings = extract_rings(connectivity: connectivity)
         print("[ClusterLeader] Rings:", rings)
-        
 
         if let firstRing = rings.first {
             configure_ring(hosts: hosts, ips: ips, ring: firstRing)
