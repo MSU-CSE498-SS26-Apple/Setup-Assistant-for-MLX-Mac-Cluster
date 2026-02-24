@@ -218,3 +218,9 @@ __marimo__/
 # DS store
 .DS_Store
 **/.DS_Store
+
+
+# Xcode user data
+**/xcuserdata/
+**/*.xcuserstate
+**/xcschememanagement.plist
