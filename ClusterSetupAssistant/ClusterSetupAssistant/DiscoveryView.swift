@@ -274,8 +274,8 @@ struct DiscoveryView: View {
 //
 //                )
 //            }
-
-            print("UI rebuilt device list:", devices.devices.map { $0.hostname })
+//
+//            print("UI rebuilt device list:", devices.devices.map { $0.hostname })
 
         }
     }
@@ -369,17 +369,17 @@ struct DiscoveryView: View {
                     // check if graph state is correct
                     .onChange(of: areNodesFound.b) { oldValue, newValue in
                         if newValue {
-                            print("Nodes found, building graph")
+//                            print("Nodes found, building graph")
                             buildGraphAndContinue()
                         }
                     }
-                    .onReceive(graphState.$graph) { graph in
-                        print("View observed Graph change")
-                        if let g = graph {
-                            print("Nodes:", g.nodes.count)
-                            print("Edges:", g.edges.count)
-                        }
-                    }
+//                    .onReceive(graphState.$graph) { graph in
+//                        print("View observed Graph change")
+//                        if let g = graph {
+//                            print("Nodes:", g.nodes.count)
+//                            print("Edges:", g.edges.count)
+//                        }
+//                    }
 
                 ZStack {
                     if !areNodesFound.b {
@@ -555,7 +555,7 @@ struct DiscoveryView: View {
 //
 //                tbHosts.append(TBHost(hostUUID: hostNameForTB, ports: ports))
             }
-
+            
             let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
             GraphState.shared.update(graph: graph)
 

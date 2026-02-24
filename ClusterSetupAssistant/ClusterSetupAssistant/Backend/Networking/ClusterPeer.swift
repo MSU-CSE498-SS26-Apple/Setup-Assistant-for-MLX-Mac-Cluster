@@ -25,6 +25,20 @@ final class ClusterPeer {
     // send updated TB + interface info to leader
     private func sendPeerUpdate() {
         let tb = extract_tb_data()
+        
+        // DELETE LATER
+        var connected = -1
+        if let data = tb.data(using: .utf8),
+           let root = try? JSONDecoder().decode(ThunderboltRoot.self, from: data) {
+
+            connected = root.SPThunderboltDataType
+                .flatMap { $0._items ?? [] }
+                .filter { !$0.domain_uuid_key.isEmpty }
+                .count
+        }
+        print("[Peer] tb chars=\(tb.count) connectedItems=\(connected)")
+        // DELETE LATER
+        
         print("[Peer] sending peer_update tbConnections chars:", tb.count)
         
         let msg: [String: Any] = [

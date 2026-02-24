@@ -33,9 +33,40 @@ final class ClusterLeader {
     /// DiscoveryService calls this on networkQueue for each new connection.
     func handleIncomingConnection(_ connection: NWConnection) {
         print("[ClusterLeader] Incoming peer connection — starting and handling")
+
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+
+            switch state {
+            case .failed(let err):
+                print("[ClusterLeader] peer connection failed:", err)
+                DispatchQueue.main.async { self.removePeer(for: connection) }
+
+            case .cancelled:
+                print("[ClusterLeader] peer connection cancelled")
+                DispatchQueue.main.async { self.removePeer(for: connection) }
+//            case .failed(let err):
+//                print("[ClusterLeader] peer connection failed:", err)
+//                self.removePeer(for: connection)
+//
+//            case .cancelled:
+//                print("[ClusterLeader] peer connection cancelled")
+//                self.removePeer(for: connection)
+
+            default:
+                break
+            }
+        }
+
         connection.start(queue: .main)
         handleConnection(connection)
     }
+    
+//    func handleIncomingConnection(_ connection: NWConnection) {
+//        print("[ClusterLeader] Incoming peer connection — starting and handling")
+//        connection.start(queue: .main)
+//        handleConnection(connection)
+//    }
 
     private func handleConnection(_ connection: NWConnection) {
         receiveJSON(from: connection) { json in
@@ -137,22 +168,21 @@ final class ClusterLeader {
                 }
                 
             case "peer_update":
-//                guard let id = json["node_id"] as? String else { return }
-                let tbCount = (json["tbConnections"] as? String)?.count ?? -1
-                
-                let fromID = String(describing: json["node_id"] ?? "??")
-                print("[Leader] got peer_update from \(fromID) tbConnections chars: \(tbCount)")
-//                print("[Leader] got peer_update from \(id) tbConnections chars: \(tbCount)")
-                
                 guard let id = json["node_id"] as? String else { return }
+
+                let tbLen = (json["tbConnections"] as? String)?.count ?? -1
+                let ifaceLen = (json["ifaceMap"] as? String)?.count ?? -1
+                print("[Leader] peer_update from \(id) tbLen=\(tbLen) ifaceLen=\(ifaceLen)")
 
                 // find the peer entry for this node_id and update data
                 if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
                     var updated = self.connectedPeers[idx].info
 
-                    // update only the fields that change over time
                     if let tbConnections = json["tbConnections"] as? String {
                         updated["tbConnections"] = tbConnections
+                    }
+                    if let tbPorts = json["tb_ports"] as? [[String: Any]] {
+                        updated["tb_ports"] = tbPorts
                     }
                     if let ifaceMap = json["ifaceMap"] as? String {
                         updated["ifaceMap"] = ifaceMap
@@ -162,9 +192,9 @@ final class ClusterLeader {
                     }
 
                     self.connectedPeers[idx].info = updated
-
-                    // broadcast so DiscoveryView sees the new tbConnections and rebuilds the graph
                     self.broadcastClusterState()
+                } else {
+                    print("[Leader] peer_update for unknown id \(id) (maybe already removed)")
                 }
 
             default:
@@ -190,6 +220,24 @@ final class ClusterLeader {
         }
 
         ClusterState.shared.update(from: clusterData)
+    }
+    
+    private func removePeer(for connection: NWConnection) {
+        let targetID = ObjectIdentifier(connection)
+
+        if let idx = connectedPeers.firstIndex(where: { tuple in
+            guard let c = tuple.connection else { return false }
+            return ObjectIdentifier(c) == targetID
+        }) {
+            let removedNode = connectedPeers[idx].info["node_id"] as? String ?? "unknown"
+            let removedHost = connectedPeers[idx].info["hostname"] as? String ?? "unknown"
+            print("[ClusterLeader] Removing peer node_id=\(removedNode) host=\(removedHost) (connection dropped)")
+
+            connectedPeers.remove(at: idx)
+            broadcastClusterState()
+        } else {
+            print("[ClusterLeader] removePeer: connection not found in connectedPeers")
+        }
     }
 
     private func refreshSelfInfo() {
