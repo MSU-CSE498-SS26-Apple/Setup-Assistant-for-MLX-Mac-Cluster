@@ -5,7 +5,6 @@
 //  Created by Constance Chen on 2/12/26.
 //
 
-
 import Foundation
 
 final class MLXJobRunner {
@@ -22,9 +21,8 @@ final class MLXJobRunner {
 
         runningJobID = launch.job.jobID
 
-        // Decode script
         guard let scriptData = Data(base64Encoded: launch.job.scriptBase64),
-              let scriptString = String(data: scriptData, encoding: .utf8)
+              let _ = String(data: scriptData, encoding: .utf8)
         else {
             throw jobError("Invalid scriptBase64")
         }
@@ -37,7 +35,6 @@ final class MLXJobRunner {
             withIntermediateDirectories: true
         )
 
-        // Write all assets
         for asset in launch.job.assets {
 
             let fileURL = jobFolder.appendingPathComponent(asset.relativePath)
@@ -54,26 +51,19 @@ final class MLXJobRunner {
             try data.write(to: fileURL)
         }
 
-        // Script path inside reconstructed folder
-        let scriptURL = jobFolder.appendingPathComponent(
-            launch.job.scriptName
-        )
-
+        let scriptURL = jobFolder.appendingPathComponent(launch.job.scriptName)
 
         print("Launching MLX job:")
         print("  Job ID:", launch.job.jobID)
         print("  Rank:", launch.node.rank)
         print("  World Size:", launch.cluster.worldSize)
-
         print("Launching MLX job in Terminal...")
 
         let pythonExec = try RuntimeManager.shared.pythonExecutableURL()
 
-        // ---- Environment Setup ----
         var envExports: [String] = []
 
         if launch.cluster.worldSize > 1 {
-
             print("Launching in distributed ring mode")
 
             let basePort = 32323
@@ -88,7 +78,6 @@ final class MLXJobRunner {
             envExports.append("export MLX_RING_VERBOSE=1")
         }
 
-        // ---- Build Shell Script ----
         let shellURL = jobFolder.appendingPathComponent("run.sh")
 
         let scriptArgs = launch.job.arguments
@@ -122,19 +111,13 @@ final class MLXJobRunner {
             ofItemAtPath: shellURL.path
         )
 
-        // ---- Open in Terminal ----
         let terminalProcess = Process()
         terminalProcess.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        terminalProcess.arguments = [
-            "-a",
-            "Terminal",
-            shellURL.path
-        ]
+        terminalProcess.arguments = ["-a", "Terminal", shellURL.path]
 
         try terminalProcess.run()
 
         print("Opened Terminal window for MLX job.")
-
         print("Started MLX job rank \(launch.node.rank)")
 
         self.process = nil
@@ -154,40 +137,27 @@ final class MLXJobRunner {
         }
     }
 
-    private func writeHostfile(
-        peers: [PeerInfo],
-        basePort: Int
-    ) throws -> String {
+    private func writeHostfile(peers: [PeerInfo], basePort: Int) throws -> String {
 
-        var hostEntries: [[String]] = Array(
-            repeating: [],
-            count: peers.count
-        )
+        var hostEntries: [[String]] = Array(repeating: [], count: peers.count)
 
         for peer in peers {
-
-            guard let ip = selectBestIP(from: peer.ipAddresses)
-            else {
+            guard let ip = selectBestIP(from: peer.ipAddresses) else {
                 throw jobError("Peer \(peer.nodeID) missing usable IP")
             }
             let port = basePort + peer.rank
 
-            if ip.contains(":") {  // IPv6
+            if ip.contains(":") {
                 hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
             } else {
                 hostEntries[peer.rank] = ["\(ip):\(port)"]
             }
-
         }
 
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mlx_hostfile.json")
 
-        let data = try JSONSerialization.data(
-            withJSONObject: hostEntries,
-            options: [.prettyPrinted]
-        )
-
+        let data = try JSONSerialization.data(withJSONObject: hostEntries, options: [.prettyPrinted])
         try data.write(to: tempURL)
 
         print("Wrote hostfile:")
@@ -197,36 +167,16 @@ final class MLXJobRunner {
     }
 
     private func jobError(_ message: String) -> NSError {
-        NSError(domain: "MLXJobRunner",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: message])
+        NSError(domain: "MLXJobRunner", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
-    
-//    private func selectBestIP(from ips: [String]) -> String? {
-//
-//        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
-//             return tbIPv4
-//         }
-//        
-//        return nil
-//    }
-    
-    // DELETE IF NO WORK UNCOMMENT BLOCK ABOVE
-    private func selectBestIP(from ips: [String]) -> String? {
 
-        // Prefer Thunderbolt link-local IPv4 when present.
+    private func selectBestIP(from ips: [String]) -> String? {
         if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
             return tbIPv4
         }
-
-        // Fallback to the first IPv4 address.
         if let ipv4 = ips.first(where: { !$0.contains(":") }) {
             return ipv4
         }
-
-        // Last resort: any address.
         return ips.first
     }
-    // DELETE IF NO WORK
-
 }

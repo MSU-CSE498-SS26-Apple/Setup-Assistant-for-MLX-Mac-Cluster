@@ -5,13 +5,6 @@
 //  Created by Anika Balakrishnan on 2/18/26.
 //
 
-//
-//  ThunderboltDiscovery.swift
-//  ClusterSetupAssistant
-//
-//  Created by Constance Chen on 2/8/26.
-//
-
 import Foundation
 
 enum ThunderboltDiscovery {
@@ -31,14 +24,11 @@ enum ThunderboltDiscovery {
             let busName = (bus["_name"] as? String) ?? "thunderbolt"
             let localDomain = (bus["domain_uuid_key"] as? String) ?? "unknown-domain"
 
-            // if a device is connected on this bus, it appears under _items
             let connectedDeviceDomain: String? = {
                 guard let items = bus["_items"] as? [[String: Any]] else { return nil }
-                // usually first item is the connected device
                 return items.first?["domain_uuid_key"] as? String
             }()
 
-            // receptacle tags look like: receptacle_1_tag, receptacle_2_tag, etc
             for (k, v) in bus {
                 guard k.hasPrefix("receptacle_"), k.hasSuffix("_tag"),
                       let tag = v as? [String: Any]
@@ -54,13 +44,11 @@ enum ThunderboltDiscovery {
                 let isConnected = (status == "receptacle_connected")
 
                 let portUUID = "\(localDomain):receptacle:\(receptacleID)"
-
-                // only set connectedToUUID if receptacle says connected
                 let connectedToUUID = isConnected ? connectedDeviceDomain : nil
 
                 ports.append(
                     TBPort(
-                        interface: busName, // or "thunderbolt"
+                        interface: busName,
                         portUUID: portUUID,
                         connectedToUUID: connectedToUUID
                     )
@@ -72,7 +60,6 @@ enum ThunderboltDiscovery {
         return ports.filter { seen.insert($0.portUUID).inserted }
     }
 
-    // runs subprocess + stdout capture, throwing on nonzero exit with stderr message
     private static func run(_ launchPath: String, _ args: [String]) throws -> Data {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: launchPath)

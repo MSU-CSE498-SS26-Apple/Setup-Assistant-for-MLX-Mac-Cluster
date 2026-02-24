@@ -13,9 +13,8 @@ final class RuntimeManager {
 
     private let jobRunner = MLXJobRunner()
     private init() {}
-    
-    private func pythonHasMLX(path: String) -> Bool {
 
+    private func pythonHasMLX(path: String) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["-c", "import mlx"]
@@ -33,10 +32,7 @@ final class RuntimeManager {
         }
     }
 
-
-    // Use system python via env
     func pythonExecutableURL() throws -> URL {
-
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["bash", "-lc", "which python3"]
@@ -65,7 +61,6 @@ final class RuntimeManager {
     }
 
     func ensureEnvironment() throws {
-
         let pythonExec = try pythonExecutableURL()
 
         print("Validating Python + MLX...")
@@ -77,13 +72,6 @@ final class RuntimeManager {
             "-c",
             "import sys; import mlx; print(sys.executable); print('MLX OK')"
         ]
-        
-        // FOR TESTING ERROR LOGGING
-//        process.arguments = [
-//            "-c",
-//            "import sys; import mlx_DOES_NOT_EXIST; print(sys.executable)"
-//        ]
-        // FOR TESTING ERROR LOGGING
 
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -111,7 +99,6 @@ final class RuntimeManager {
         print(output)
     }
 
-
     func launch(_ launch: MLXLaunchMessage) throws {
         try ensureEnvironment()
         try jobRunner.start(launch: launch)
@@ -126,8 +113,6 @@ final class RuntimeManager {
     }
 
     private func runtimeError(_ message: String) -> NSError {
-        NSError(domain: "RuntimeManager",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: message])
+        NSError(domain: "RuntimeManager", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
