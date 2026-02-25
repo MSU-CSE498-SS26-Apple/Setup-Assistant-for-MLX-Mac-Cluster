@@ -237,7 +237,6 @@ final class ClusterPeer {
             ClusterState.shared.update(from: json)
 
         case "graph_update":
-            print("Received graph update")
             GraphDecoder.decodeAndApply(json)
 
         default:

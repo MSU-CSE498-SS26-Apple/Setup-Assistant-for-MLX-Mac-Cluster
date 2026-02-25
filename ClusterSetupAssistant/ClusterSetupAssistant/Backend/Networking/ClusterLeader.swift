@@ -157,7 +157,6 @@ final class ClusterLeader {
 
                 let tbLen = (json["tbConnections"] as? String)?.count ?? -1
                 let ifaceLen = (json["ifaceMap"] as? String)?.count ?? -1
-                print("[Leader] peer_update from \(id) tbLen=\(tbLen) ifaceLen=\(ifaceLen)")
 
                 if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
                     var updated = self.connectedPeers[idx].info
