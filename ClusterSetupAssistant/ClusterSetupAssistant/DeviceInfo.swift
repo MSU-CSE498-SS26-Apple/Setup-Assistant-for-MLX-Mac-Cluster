@@ -22,7 +22,7 @@ struct DeviceItem: View {
         VStack() {
             HStack(spacing: 15 * size) {
                 
-                Image(nsImage: NSImage(named: "modelName") ?? NSImage(named: "Mac13,2")!)
+                Image(nsImage: NSImage(named: MacIdentifier.identifier[modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 80 * size, height: 80 * size)
@@ -46,6 +46,7 @@ struct DeviceItem: View {
                 }
                 .padding(.horizontal, 15 * size)
                 .frame(width: isExpanded ? 250 * size : 120 * size, height: 120 * size)
+                .contentShape(Rectangle())
                 .glassEffectWithFallback()
         }
         .frame(width: 120 * size, height: 160 * size)

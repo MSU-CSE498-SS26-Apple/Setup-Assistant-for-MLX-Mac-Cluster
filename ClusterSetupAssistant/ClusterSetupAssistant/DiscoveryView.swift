@@ -36,7 +36,7 @@ struct StageItem<Content: View>: View {
                         .opacity(phase.isIdentity ? 1.0 : 1 - Double(smooth) * 0.25)
                 }
         }
-        .frame(width: 120)
+        .frame(width: 200)
     }
 }
 
@@ -428,7 +428,7 @@ struct DiscoveredDevicesView: View {
                                     unifiedMemory: d.unifiedMemory,
                                     isExpanded: selectedIndex == idx
                                 )
-                                .onTapGesture {
+                                .onHover {_ in 
                                     if selectedIndex == idx {
                                         selectedIndex = nil
                                     } else {
@@ -445,6 +445,7 @@ struct DiscoveredDevicesView: View {
                 }
                 .frame(height: 150 + 40 + 30 + 20)
                 .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
+                
             }
         }
     }
