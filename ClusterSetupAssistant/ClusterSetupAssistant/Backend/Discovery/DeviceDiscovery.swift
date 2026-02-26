@@ -65,11 +65,14 @@ final class DiscoveryService {
         startBrowser()
         
         self.discoveryMonitor = ThunderboltMonitor { ports in
-            DispatchQueue.global(qos: .userInitiated).async {
-                ThunderboltPreflight.runIfNeeded()
-            }
-
             ClusterState.shared.updateThunderboltPorts(ports)
+            let hasConnected = ports.contains { $0.connectedToUUID != nil }
+
+            if hasConnected {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    ThunderboltPreflight.runIfNeeded()
+                }
+            }
         }
         self.discoveryMonitor?.start()
         DispatchQueue.global(qos: .userInitiated).async {

@@ -11,6 +11,7 @@ enum ThunderboltPreflight {
 
     private static var hasRunAtLaunch = false
     private static var lastRunTime: Date = .distantPast
+    private static var isRepairing = false
 
     static func run() {
         guard !hasRunAtLaunch else { return }
@@ -21,21 +22,28 @@ enum ThunderboltPreflight {
 
     static func runIfNeeded() {
 
-        guard Date().timeIntervalSince(lastRunTime) > 3.0 else { return }
+        guard !isRepairing else {
+            print("[TBPreflight] Repair already in progress — skipping")
+            return
+        }
+
+        guard Date().timeIntervalSince(lastRunTime) > 5.0 else { return }
         lastRunTime = Date()
 
-        print("[TBPreflight] Checking Thunderbolt health")
         do {
             let ports = try ThunderboltDiscovery.discoverLocalPorts()
-            print("[TBPreflight] Found \(ports.count) port(s)")
+
             for port in ports {
-                let hasIP = hasLinkLocalIP(interface: port.interface)
-                print("[TBPreflight] \(port.interface) connected=\(port.connectedToUUID != nil) hasLinkLocal=\(hasIP)")
                 guard port.connectedToUUID != nil else { continue }
+
+                let hasIP = hasLinkLocalIP(interface: port.interface)
+
                 if !hasIP {
+                    isRepairing = true
                     print("[TBPreflight] Repairing \(port.interface)")
                     bounce(interface: port.interface)
-                    Thread.sleep(forTimeInterval: 2.0)
+                    Thread.sleep(forTimeInterval: 3.0)
+                    isRepairing = false
                 }
             }
         } catch {
