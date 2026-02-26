@@ -57,8 +57,20 @@ struct DiscoveryView: View {
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
+//    private var canContinue: Bool {
+//        // treat as multi-device as soon as we know there are 2+ nodes even if leaderNodeID hasn't arrived yet
+//        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
+//        if nodeCount <= 1 { return true }
+//        return clusterState.isLeader
+//    }
+    
     private var canContinue: Bool {
-        // treat as multi-device as soon as we know there are 2+ nodes even if leaderNodeID hasn't arrived yet
+        // if we discovered someone but haven't gotten leader_node_id yet,
+        // we're almost certainly a peer so block Continue until we know roles
+        if !clusterState.hasLeader {
+            return !(clusterState.totalPeers > 1 || !devices.devices.isEmpty) // only allow if alone
+        }
+
         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
         if nodeCount <= 1 { return true }
         return clusterState.isLeader
@@ -199,7 +211,9 @@ struct DiscoveryView: View {
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                 
                 // only show the warning when there are 2+ devices and we're not leader
-                if nodeCount > 1 && !clusterState.isLeader {
+                if (nodeCount > 1 && !clusterState.isLeader) ||
+                   (!clusterState.hasLeader && (clusterState.totalPeers > 1 || !devices.devices.isEmpty)) {
+
                     Text("Only the leader can click Continue. Waiting for the leader…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -219,6 +233,11 @@ struct DiscoveryView: View {
                         if !areNodesFound.b {
                             areNodesFound.b = true
                             buildGraphAndContinue()
+                            return
+                        }
+                        
+                        if !clusterState.hasLeader && (clusterState.totalPeers > 1 || !devices.devices.isEmpty) {
+                            print("[DiscoveryView] blocked Continue: leader unknown (likely peer)")
                             return
                         }
 
