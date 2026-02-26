@@ -38,7 +38,7 @@ actor ThunderboltPreflight {
                 return
             }
 
-            let hasIP = hasLinkLocalIP(interface: connectedPort.interface)
+            let hasIP =  hasAnyLinkLocalIP()
 
             if hasIP {
                 print("[TBPreflight] Connected port has IP — no repair needed")
@@ -58,7 +58,7 @@ actor ThunderboltPreflight {
                 return
             }
 
-            guard !hasLinkLocalIP(interface: refreshedPort.interface) else {
+            guard !hasAnyLinkLocalIP() else {
                 print("[TBPreflight] IP auto-assigned — repair not needed")
                 return
             }
@@ -80,7 +80,7 @@ actor ThunderboltPreflight {
         }
     }
 
-    private nonisolated func hasLinkLocalIP(interface: String) -> Bool {
+    private nonisolated func hasAnyLinkLocalIP() -> Bool {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return false }
         defer { freeifaddrs(ifaddr) }
@@ -88,8 +88,6 @@ actor ThunderboltPreflight {
         var ptr = ifaddr
         while let interfaceData = ptr?.pointee {
             defer { ptr = interfaceData.ifa_next }
-            let name = String(cString: interfaceData.ifa_name)
-            guard name == interface else { continue }
             guard interfaceData.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
@@ -98,8 +96,7 @@ actor ThunderboltPreflight {
                         &hostname, socklen_t(hostname.count),
                         nil, 0, NI_NUMERICHOST)
 
-            let ip = String(cString: hostname)
-            if ip.hasPrefix("169.254.") { return true }
+            if String(cString: hostname).hasPrefix("169.254.") { return true }
         }
         return false
     }
