@@ -58,7 +58,10 @@ struct DiscoveryView: View {
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
-        clusterState.hasLeader ? clusterState.isLeader : true
+        // treat as multi-device as soon as we know there are 2+ nodes even if leaderNodeID hasn't arrived yet
+        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
+        if nodeCount <= 1 { return true }
+        return clusterState.isLeader
     }
 
     private func calculateOffset(for idx: Int) -> CGFloat {
@@ -189,9 +192,14 @@ struct DiscoveryView: View {
                         scheduleGraphRebuild()
                     }
                 }
+                .onReceive(clusterState.$totalPeers) { _ in
+                    // just triggers UI refresh when ACK updates totalPeers
+                }
 
+                let nodeCount = max(devices.devices.count, clusterState.totalPeers)
+                
                 // only show the warning when there are 2+ devices and we're not leader
-                if clusterState.hasLeader && !clusterState.isLeader {
+                if nodeCount > 1 && !clusterState.isLeader {
                     Text("Only the leader can click Continue. Waiting for the leader…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -214,7 +222,14 @@ struct DiscoveryView: View {
                             return
                         }
 
-                        let nodeCount = devices.devices.count
+//                        let nodeCount = devices.devices.count
+                        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
+                        
+                        // block peer from continuing in multi-device mode
+                        if nodeCount > 1 && !clusterState.isLeader {
+                            print("[DiscoveryView] blocked Continue: not leader")
+                            return
+                        }
 
                         if nodeCount <= 1 {
                             navigateToLaunch = true
