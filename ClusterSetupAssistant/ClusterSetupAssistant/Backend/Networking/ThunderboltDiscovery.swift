@@ -57,28 +57,17 @@ enum ThunderboltDiscovery {
         return iterator
     }
 
-    /// Reads a single IOThunderboltPort service and returns a TBPort, or nil if data is missing.
     private static func extractPort(
         from service: io_service_t,
         ifaceMap: [String: String]
     ) -> TBPort? {
 
-        // ---- Local domain UUID (this port's identity) ----
         guard let localUUID = stringProperty(service, key: "ThunderboltDomainUUID") else {
             return nil
         }
 
-        // ---- Connected peer UUID (nil if nothing plugged in) ----
-        // "ThunderboltPeerDomainUUID" is present and non-empty only when a cable is connected
-        let peerUUID: String? = {
-            guard let s = stringProperty(service, key: "ThunderboltPeerDomainUUID"),
-                  !s.isEmpty else { return nil }
-            return s
-        }()
+        let peerUUID = findPeerUUIDRecursively(from: service)
 
-        // ---- BSD interface name ----
-        // Walk up the IOKit parent chain to find the NHI (host controller) service,
-        // which carries the BSD name property
         let ifaceName = interfaceName(for: service, localUUID: localUUID, ifaceMap: ifaceMap)
 
         return TBPort(
@@ -86,6 +75,31 @@ enum ThunderboltDiscovery {
             portUUID: localUUID,
             connectedToUUID: peerUUID
         )
+    }
+    
+    private static func findPeerUUIDRecursively(from service: io_service_t) -> String? {
+
+        if let peer = stringProperty(service, key: "ThunderboltPeerDomainUUID"),
+           !peer.isEmpty {
+            return peer
+        }
+
+        var childIterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(service, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(childIterator) }
+
+        var child = IOIteratorNext(childIterator)
+        while child != 0 {
+            defer { IOObjectRelease(child); child = IOIteratorNext(childIterator) }
+
+            if let found = findPeerUUIDRecursively(from: child) {
+                return found
+            }
+        }
+
+        return nil
     }
 
     /// Reads a CFString property from an IOKit service.
