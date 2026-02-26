@@ -357,6 +357,7 @@ final class ClusterLeader {
     // MARK: - Cluster Launch
 
     func launchCluster(scriptURL: URL) {
+        Thread.sleep(forTimeInterval: 2.0)
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
