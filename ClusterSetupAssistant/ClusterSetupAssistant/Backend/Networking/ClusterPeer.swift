@@ -246,14 +246,19 @@ final class ClusterPeer {
             print("Received ACK from leader")
             self.didReceiveAck = true
 
-            // leader sends this in the ACK
             let size = json["cluster_size"] as? Int ?? 0
+            let leaderID = json["leader_node_id"] as? String
 
             DispatchQueue.main.async {
-                // cluster_size includes leader and this peer (so should become 2 immediately)
                 if size > 0 {
-                    ClusterState.shared.totalPeers =
-                        max(ClusterState.shared.totalPeers, size)
+                    ClusterState.shared.totalPeers = max(ClusterState.shared.totalPeers, size)
+                }
+                if let leaderID {
+                    ClusterState.shared.leaderNodeID = leaderID
+                    // if localNodeID is set, you can also compute isLeader immediately:
+                    if let myID = ClusterState.shared.localNodeID {
+                        ClusterState.shared.isLeader = (myID == leaderID)
+                    }
                 }
             }
 

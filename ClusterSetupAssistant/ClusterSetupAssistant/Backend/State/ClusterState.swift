@@ -16,6 +16,11 @@ final class ClusterState: ObservableObject {
   @Published var totalPeers: Int = 0
     @Published var isLeader: Bool = false
     @Published var localNodeID: String? = nil
+    @Published var leaderNodeID: String? = nil
+    
+    var hasLeader: Bool {
+        leaderNodeID != nil
+    }
     
   private init() {}
     
@@ -37,6 +42,7 @@ final class ClusterState: ObservableObject {
         DispatchQueue.main.async {
             self.totalPeers = total
             self.peers = newPeers
+            self.leaderNodeID = leaderNodeID
             self.isLeader = leaderFlag
         }
     }

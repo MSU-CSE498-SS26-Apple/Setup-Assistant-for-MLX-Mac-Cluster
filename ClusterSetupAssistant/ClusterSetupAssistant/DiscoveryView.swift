@@ -57,12 +57,8 @@ struct DiscoveryView: View {
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
-    private var clusterSize: Int {
-        max(clusterState.totalPeers, clusterState.peers.count)
-    }
-
     private var canContinue: Bool {
-        (clusterSize <= 1) || clusterState.isLeader
+        clusterState.hasLeader ? clusterState.isLeader : true
     }
 
     private func calculateOffset(for idx: Int) -> CGFloat {
@@ -195,7 +191,7 @@ struct DiscoveryView: View {
                 }
 
                 // only show the warning when there are 2+ devices and we're not leader
-                if clusterSize > 1 && !clusterState.isLeader {
+                if clusterState.hasLeader && !clusterState.isLeader {
                     Text("Only the leader can click Continue. Waiting for the leader…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)

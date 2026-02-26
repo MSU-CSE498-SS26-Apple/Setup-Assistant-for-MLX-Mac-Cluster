@@ -159,7 +159,8 @@ final class ClusterLeader {
 
                 sendJSON([
                     "type": "ack",
-                    "cluster_size": self.connectedPeers.count
+                    "cluster_size": self.connectedPeers.count,
+                    "leader_node_id": self.nodeID
                 ], over: connection)
 
                 self.broadcastClusterState()
