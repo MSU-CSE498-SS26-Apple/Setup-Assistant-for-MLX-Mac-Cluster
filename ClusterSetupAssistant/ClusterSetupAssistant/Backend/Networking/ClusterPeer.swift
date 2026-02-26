@@ -15,6 +15,9 @@ final class ClusterPeer {
     var clusterData: [String: Any] = [:]
 
     private var tbMonitor: ThunderboltMonitor?
+    
+    private var didSendHello = false
+    private var didReceiveAck = false
 
     init(connection: NWConnection, nodeID: String) {
         self.connection = connection
@@ -130,14 +133,16 @@ final class ClusterPeer {
         }
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
-            
-            if self.tbMonitor != nil {
-                self.sendPeerUpdate(ports: ports)
-            } else {
-                // This fires synchronously during monitor.start() before
-                // tbMonitor is assigned, so treat it as the hello scan
+
+            if !self.didSendHello {
                 let info = self.getDeviceInfo(ports: ports)
                 sendJSON(info, over: self.connection)
+                self.didSendHello = true
+                return
+            }
+
+            if self.didReceiveAck {
+                self.sendPeerUpdate(ports: ports)
             }
         }
 
@@ -237,6 +242,7 @@ final class ClusterPeer {
         switch type {
         case "ack":
             print("Received ACK from leader")
+            self.didReceiveAck = true
             DispatchQueue.main.async {
                 ClusterState.shared.totalPeers += 1
             }
