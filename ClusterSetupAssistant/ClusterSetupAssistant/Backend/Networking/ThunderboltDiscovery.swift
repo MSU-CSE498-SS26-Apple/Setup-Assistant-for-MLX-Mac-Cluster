@@ -1,6 +1,6 @@
 //
 //  ThunderboltDiscovery.swift
-//  
+//  ClusterSetupAssistant
 //
 
 import Foundation
@@ -8,84 +8,100 @@ import IOKit
 
 enum ThunderboltDiscovery {
 
-    // MARK: - Public API
-
-    /// Returns the current Thunderbolt port state by reading directly from the IOKit registry.
-    /// Each TBPort represents one physical TB receptacle on this machine.
     static func discoverLocalPorts() throws -> [TBPort] {
-        // Build interface name map once: domain UUID -> BSD interface name (e.g. "en1")
-        let ifaceMap = buildInterfaceMap()
+        let localUUIDMap = buildLocalUUIDMap()
 
         var ports: [TBPort] = []
-        var seen = Set<String>()
+        var connectedControllerIDs = Set<UInt64>()
+        var xIterator: io_iterator_t = 0
+        if IOServiceGetMatchingServices(
+            kIOMainPortDefault,
+            IOServiceMatching("IOThunderboltXDomainLink"),
+            &xIterator
+        ) == KERN_SUCCESS {
+            defer { IOObjectRelease(xIterator) }
 
-        // Iterate all IOThunderboltPort services in the registry
-        let iterator = try matchingIterator(className: "IOThunderboltPort")
-        defer { IOObjectRelease(iterator) }
+            var service = IOIteratorNext(xIterator)
+            while service != 0 {
+                defer { IOObjectRelease(service); service = IOIteratorNext(xIterator) }
 
-        var service = IOIteratorNext(iterator)
-        while service != 0 {
-            defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
+                guard let peerUUID = stringProperty(service, key: "Domain UUID"),
+                      !peerUUID.isEmpty else { continue }
 
-            guard let port = extractPort(from: service, ifaceMap: ifaceMap) else { continue }
+                // Walk up 4 levels: XDomainLink → Port → Switch → Port → Controller
+                guard let controller = ancestor(of: service, steps: 4) else { continue }
+                defer { IOObjectRelease(controller) }
 
-            // Deduplicate by portUUID
-            guard seen.insert(port.portUUID).inserted else { continue }
-            ports.append(port)
+                let controllerID = registryEntryID(controller)
+                connectedControllerIDs.insert(controllerID)
+
+                let localUUID = localUUIDMap[controllerID] ?? "controller-\(controllerID)"
+                let ifaceName = bsdNameForController(controller) ?? "thunderbolt-\(controllerID)"
+
+                ports.append(TBPort(
+                    interface: ifaceName,
+                    portUUID: localUUID,
+                    connectedToUUID: peerUUID
+                ))
+            }
+        }
+
+        var cIterator: io_iterator_t = 0
+        if IOServiceGetMatchingServices(
+            kIOMainPortDefault,
+            IOServiceMatching("IOThunderboltControllerType5"),
+            &cIterator
+        ) == KERN_SUCCESS {
+            defer { IOObjectRelease(cIterator) }
+
+            var controller = IOIteratorNext(cIterator)
+            while controller != 0 {
+                defer { IOObjectRelease(controller); controller = IOIteratorNext(cIterator) }
+
+                let controllerID = registryEntryID(controller)
+                guard !connectedControllerIDs.contains(controllerID) else { continue }
+
+                let localUUID = localUUIDMap[controllerID] ?? "controller-\(controllerID)"
+                let ifaceName = bsdNameForController(controller) ?? "thunderbolt-\(controllerID)"
+
+                ports.append(TBPort(
+                    interface: ifaceName,
+                    portUUID: localUUID,
+                    connectedToUUID: nil
+                ))
+            }
         }
 
         return ports
     }
-
-    // MARK: - IOKit helpers
-
-    /// Creates an io_iterator_t for the given IOKit class name. Caller must release.
-    private static func matchingIterator(className: String) throws -> io_iterator_t {
-        var iterator: io_iterator_t = 0
-        let result = IOServiceGetMatchingServices(
-            kIOMainPortDefault,
-            IOServiceMatching(className),
-            &iterator
-        )
-        guard result == KERN_SUCCESS else {
-            throw NSError(
-                domain: "ThunderboltDiscovery",
-                code: Int(result),
-                userInfo: [NSLocalizedDescriptionKey: "IOServiceGetMatchingServices failed: \(result)"]
-            )
-        }
-        return iterator
-    }
-
-    private static func extractPort(
-        from service: io_service_t,
-        ifaceMap: [String: String]
-    ) -> TBPort? {
-
-        guard let localUUID = stringProperty(service, key: "ThunderboltDomainUUID") else {
-            return nil
-        }
-
-        let peerUUID = findPeerUUIDRecursively(from: service)
-
-        let ifaceName = interfaceName(for: service, localUUID: localUUID, ifaceMap: ifaceMap)
-
-        return TBPort(
-            interface: ifaceName,
-            portUUID: localUUID,
-            connectedToUUID: peerUUID
-        )
-    }
     
-    private static func findPeerUUIDRecursively(from service: io_service_t) -> String? {
+    private static func buildLocalUUIDMap() -> [UInt64: String] {
+        var map: [UInt64: String] = [:]
 
-        if let peer = stringProperty(service, key: "ThunderboltPeerDomainUUID"),
-           !peer.isEmpty {
-            return peer
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(
+            kIOMainPortDefault,
+            IOServiceMatching("IOThunderboltControllerType5"),
+            &iterator
+        ) == KERN_SUCCESS else { return map }
+        defer { IOObjectRelease(iterator) }
+
+        var controller = IOIteratorNext(iterator)
+        while controller != 0 {
+            defer { IOObjectRelease(controller); controller = IOIteratorNext(iterator) }
+
+            let controllerID = registryEntryID(controller)
+            if let uuid = localNodeUUID(ofController: controller) {
+                map[controllerID] = uuid
+            }
         }
 
+        return map
+    }
+
+    private static func localNodeUUID(ofController controller: io_service_t) -> String? {
         var childIterator: io_iterator_t = 0
-        guard IORegistryEntryGetChildIterator(service, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
+        guard IORegistryEntryGetChildIterator(controller, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
             return nil
         }
         defer { IOObjectRelease(childIterator) }
@@ -94,15 +110,69 @@ enum ThunderboltDiscovery {
         while child != 0 {
             defer { IOObjectRelease(child); child = IOIteratorNext(childIterator) }
 
-            if let found = findPeerUUIDRecursively(from: child) {
-                return found
+            var classBuf = [CChar](repeating: 0, count: 128)
+            IOObjectGetClass(child, &classBuf)
+
+            if String(cString: classBuf) == "IOThunderboltLocalNode" {
+                return stringProperty(child, key: "Domain UUID")
             }
         }
-
         return nil
     }
 
-    /// Reads a CFString property from an IOKit service.
+    private static func bsdNameForController(_ controller: io_service_t) -> String? {
+        var childIterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(controller, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(childIterator) }
+
+        var child = IOIteratorNext(childIterator)
+        while child != 0 {
+            defer { IOObjectRelease(child); child = IOIteratorNext(childIterator) }
+
+            var classBuf = [CChar](repeating: 0, count: 128)
+            IOObjectGetClass(child, &classBuf)
+
+            if String(cString: classBuf) == "IOThunderboltLocalNode" {
+                if let bsd = bsdNameInChildren(of: child) { return bsd }
+            }
+
+            if let bsd = stringProperty(child, key: "BSD Name") { return bsd }
+        }
+        return nil
+    }
+
+    private static func bsdNameInChildren(of entry: io_service_t) -> String? {
+        var childIterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(entry, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(childIterator) }
+
+        var child = IOIteratorNext(childIterator)
+        while child != 0 {
+            defer { IOObjectRelease(child); child = IOIteratorNext(childIterator) }
+            if let bsd = stringProperty(child, key: "BSD Name") { return bsd }
+        }
+        return nil
+    }
+
+    private static func ancestor(of entry: io_registry_entry_t, steps: Int) -> io_registry_entry_t? {
+        var current: io_registry_entry_t = entry
+        IOObjectRetain(current)
+
+        for _ in 0..<steps {
+            var parent: io_registry_entry_t = 0
+            let result = IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent)
+            IOObjectRelease(current)
+            guard result == KERN_SUCCESS, parent != 0 else { return nil }
+            current = parent
+        }
+
+        return current
+    }
+
     private static func stringProperty(_ service: io_service_t, key: String) -> String? {
         let value = IORegistryEntryCreateCFProperty(
             service,
@@ -113,108 +183,9 @@ enum ThunderboltDiscovery {
         return value?.takeRetainedValue() as? String
     }
 
-    /// Reads an integer property from an IOKit service.
-    private static func intProperty(_ service: io_service_t, key: String) -> Int? {
-        let value = IORegistryEntryCreateCFProperty(
-            service,
-            key as CFString,
-            kCFAllocatorDefault,
-            0
-        )
-        return value?.takeRetainedValue() as? Int
-    }
-
-    // MARK: - Interface name resolution
-
-    /// Builds a map of ThunderboltDomainUUID -> BSD interface name by walking
-    /// the IOKit registry for AppleThunderboltNHIType host controllers.
-    private static func buildInterfaceMap() -> [String: String] {
-        var map: [String: String] = [:]
-
-        guard let iterator = try? matchingIterator(className: "AppleThunderboltNHIType") else {
-            return map
-        }
-        defer { IOObjectRelease(iterator) }
-
-        var service = IOIteratorNext(iterator)
-        while service != 0 {
-            defer { IOObjectRelease(service); service = IOIteratorNext(iterator) }
-
-            guard let uuid = stringProperty(service, key: "ThunderboltDomainUUID") else { continue }
-
-            // The BSD name lives on a child IOThunderboltPort or a sibling ethernet service.
-            // Most reliable path on Apple Silicon: look for "BSD Name" on this service or
-            // its children in the IOService plane.
-            if let bsd = bsdName(for: service) {
-                map[uuid] = bsd
-            }
-        }
-
-        // Fallback: also scan IOThunderboltPort services directly for BSD name
-        if let portIterator = try? matchingIterator(className: "IOThunderboltPort") {
-            defer { IOObjectRelease(portIterator) }
-            var portService = IOIteratorNext(portIterator)
-            while portService != 0 {
-                defer { IOObjectRelease(portService); portService = IOIteratorNext(portIterator) }
-                guard let uuid = stringProperty(portService, key: "ThunderboltDomainUUID"),
-                      map[uuid] == nil,
-                      let bsd = bsdName(for: portService)
-                else { continue }
-                map[uuid] = bsd
-            }
-        }
-
-        return map
-    }
-
-    /// Attempts to find a "BSD Name" property on a service or its immediate children.
-    private static func bsdName(for service: io_service_t) -> String? {
-        // Check the service itself first
-        if let name = stringProperty(service, key: "BSD Name") {
-            return name
-        }
-
-        // Check direct children in the IOService plane
-        var childIterator: io_iterator_t = 0
-        guard IORegistryEntryGetChildIterator(service, kIOServicePlane, &childIterator) == KERN_SUCCESS else {
-            return nil
-        }
-        defer { IOObjectRelease(childIterator) }
-
-        var child = IOIteratorNext(childIterator)
-        while child != 0 {
-            defer { IOObjectRelease(child); child = IOIteratorNext(childIterator) }
-            if let name = stringProperty(child, key: "BSD Name") {
-                return name
-            }
-        }
-
-        return nil
-    }
-
-    /// Resolves a BSD interface name for a given IOThunderboltPort service.
-    /// Falls back to a numbered "thunderbolt" name if not found.
-    private static func interfaceName(
-        for service: io_service_t,
-        localUUID: String,
-        ifaceMap: [String: String]
-    ) -> String {
-        // Direct hit from the NHI map
-        if let name = ifaceMap[localUUID] {
-            return name
-        }
-
-        // Try to find it by walking the parent chain
-        var parent: io_registry_entry_t = 0
-        let result = IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent)
-        if result == KERN_SUCCESS, parent != 0 {
-            defer { IOObjectRelease(parent) }
-            if let name = bsdName(for: parent) {
-                return name
-            }
-        }
-
-        // Last resort: use a stable name derived from the UUID suffix
-        return "thunderbolt-\(localUUID.prefix(8))"
+    private static func registryEntryID(_ service: io_service_t) -> UInt64 {
+        var entryID: UInt64 = 0
+        IORegistryEntryGetRegistryEntryID(service, &entryID)
+        return entryID
     }
 }
