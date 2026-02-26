@@ -14,33 +14,52 @@ final class ClusterPeer {
 
     var clusterData: [String: Any] = [:]
 
-    private var peerUpdateTimer: DispatchSourceTimer?
+    private var tbMonitor: ThunderboltMonitor?
 
     init(connection: NWConnection, nodeID: String) {
         self.connection = connection
         self.nodeID = nodeID
     }
 
-    // Send updated TB + interface info to leader
-    private func sendPeerUpdate() {
+    // Send updated TB + interface info to leader, using the latest known ports
+    private func sendPeerUpdate(ports: [TBPort]) {
+        let tbPortsPayload: [[String: Any]] = ports.map { p in
+            [
+                "interface": p.interface,
+                "portUUID": p.portUUID,
+                "connectedToUUID": p.connectedToUUID as Any
+            ]
+        }
+
         let msg: [String: Any] = [
             "type": "peer_update",
             "node_id": self.nodeID,
-            "tbConnections": extract_tb_data(),
+            "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
             "ip_addresses": getIPAddresses()
         ]
 
+        let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
+        print("[Peer] Sending peer_update — \(ports.count) TB port(s), \(connectedCount) connected")
+
         sendJSON(msg, over: self.connection)
     }
 
-    // Gather device info
-    private func getDeviceInfo() -> [String: Any] {
+    // Gather device info for initial hello
+    private func getDeviceInfo(ports: [TBPort]) -> [String: Any] {
+        let tbPortsPayload: [[String: Any]] = ports.map { p in
+            [
+                "interface": p.interface,
+                "portUUID": p.portUUID,
+                "connectedToUUID": p.connectedToUUID as Any
+            ]
+        }
+
         var info: [String: Any] = [
             "type": "hello",
             "node_id": self.nodeID,
             "dedupe_key": SystemInfo.hostName + "_" + String(ProcessInfo.processInfo.physicalMemory),
-            "tbConnections": extract_tb_data(),
+            "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
             "device_name": SystemInfo.deviceName,
             "model_name": SystemInfo.modelName,
@@ -68,22 +87,8 @@ final class ClusterPeer {
 
         info["ip_addresses"] = getIPAddresses()
 
-        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
-        let tbPortsPayload: [[String: Any]] = ports.map { p in
-            [
-                "interface": p.interface,
-                "portUUID": p.portUUID,
-                "connectedToUUID": p.connectedToUUID as Any
-            ]
-        }
-        info["tb_ports"] = tbPortsPayload
-
-        info["tbConnections"] = extract_tb_data()
-        info["ifaceMap"] = extract_interface()
-
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
-        print("Peer hello: tb_ports =", ports.count, "connected =", connectedCount)
-        print(info)
+        print("[Peer] hello: tb_ports =", ports.count, "connected =", connectedCount)
 
         return info
     }
@@ -123,19 +128,24 @@ final class ClusterPeer {
         receiveJSON(from: connection) { json in
             self.handleMessage(json)
         }
-
-        sendJSON(self.getDeviceInfo(), over: self.connection)
-
-        peerUpdateTimer?.cancel()
-        let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now() + 1.0, repeating: 1.5)
-        t.setEventHandler { [weak self] in
-            self?.sendPeerUpdate()
+        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
+            guard let self else { return }
+            
+            if self.tbMonitor != nil {
+                self.sendPeerUpdate(ports: ports)
+            } else {
+                // This fires synchronously during monitor.start() before
+                // tbMonitor is assigned, so treat it as the hello scan
+                let info = self.getDeviceInfo(ports: ports)
+                sendJSON(info, over: self.connection)
+            }
         }
-        t.resume()
-        peerUpdateTimer = t
 
-        connection.stateUpdateHandler = { state in
+        monitor.start()
+        self.tbMonitor = monitor
+
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
             print("Peer state:", state)
 
             switch state {
@@ -144,8 +154,8 @@ final class ClusterPeer {
 
             case .failed(let error):
                 print("Peer failed:", error)
-                self.peerUpdateTimer?.cancel()
-                self.peerUpdateTimer = nil
+                self.tbMonitor?.stop()
+                self.tbMonitor = nil
 
             case .ready:
                 print("Peer connected and ready")
