@@ -129,6 +129,10 @@ final class ClusterPeer {
         print("ClusterPeer starting")
         
         ClusterState.shared.setLocalNodeID(self.nodeID)
+        
+        DispatchQueue.main.async {
+            ClusterState.shared.isConnectedAsPeer = true
+        }
 
         receiveJSON(from: connection) { json in
             self.handleMessage(json)

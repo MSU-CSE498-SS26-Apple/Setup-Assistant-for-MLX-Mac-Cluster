@@ -58,6 +58,9 @@ struct DiscoveryView: View {
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
+        // if we're connected as a peer, we're never allowed to continue
+        if clusterState.isConnectedAsPeer { return clusterState.isLeader }
+        
         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
         if nodeCount > 1 { return clusterState.isLeader }
         return clusterState.leaderNodeID == nil || clusterState.isLeader

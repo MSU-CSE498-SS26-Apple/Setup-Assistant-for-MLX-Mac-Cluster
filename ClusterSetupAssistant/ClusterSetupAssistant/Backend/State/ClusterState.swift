@@ -17,6 +17,7 @@ final class ClusterState: ObservableObject {
     @Published var isLeader: Bool = false
     @Published var localNodeID: String? = nil
     @Published var leaderNodeID: String? = nil
+    @Published var isConnectedAsPeer: Bool = false
     
     var hasLeader: Bool {
         leaderNodeID != nil
