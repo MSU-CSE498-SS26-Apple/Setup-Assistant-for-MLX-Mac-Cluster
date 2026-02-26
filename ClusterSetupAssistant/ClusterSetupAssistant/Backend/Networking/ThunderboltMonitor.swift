@@ -133,6 +133,7 @@ final class ThunderboltMonitor {
         print("[ThunderboltMonitor] portStateChanged() called")
         queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self else { return }
+            ThunderboltPreflight.runIfNeeded()
             let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
             print("[ThunderboltMonitor] Port state changed — \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
             DispatchQueue.main.async {

@@ -43,6 +43,7 @@ final class DiscoveryService {
 
     private(set) var isLeader: Bool = false
     private(set) var listener: NWListener?
+    private var discoveryMonitor: ThunderboltMonitor?
 
     let deviceID = UUID().uuidString
     var leaderID: String { deviceID }
@@ -58,18 +59,24 @@ final class DiscoveryService {
 
     init() {
         DiscoveryService.shared = self
+        Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
 
-           Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
+        startListener(asLeader: false, onConnection: nil, onReady: nil)
+        startBrowser()
 
-           startListener(asLeader: false, onConnection: nil, onReady: nil)
-           startBrowser()
+        let monitor = ThunderboltMonitor { _ in
+            DispatchQueue.global(qos: .userInitiated).async {
+                ThunderboltPreflight.runIfNeeded()
+            }
+        }
+        monitor.start()
+        self.discoveryMonitor = monitor
 
-           // Run preflight in background
-           DispatchQueue.global(qos: .userInitiated).async {
-               ThunderboltPreflight.run()
-           }
+        DispatchQueue.global(qos: .userInitiated).async {
+            ThunderboltPreflight.run()
+        }
     }
-
+    
     func start() {
         Logger.discovery.info("[DiscoveryService] start() called — no-op, already running from init()")
     }
