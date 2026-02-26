@@ -44,6 +44,8 @@ final class ClusterLeader {
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
 
+        ClusterState.shared.setLocalNodeID(self.nodeID)
+        
         registerSelf()
 
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
