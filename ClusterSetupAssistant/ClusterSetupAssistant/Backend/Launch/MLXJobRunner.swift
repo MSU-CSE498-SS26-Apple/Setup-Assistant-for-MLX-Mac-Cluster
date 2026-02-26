@@ -138,20 +138,13 @@ final class MLXJobRunner {
     }
 
     private func writeHostfile(peers: [PeerInfo], basePort: Int) throws -> String {
-
-        var hostEntries: [[String]] = Array(repeating: [], count: peers.count)
+        var hostEntries: [String] = Array(repeating: "", count: peers.count)
 
         for peer in peers {
             guard let ip = selectBestIP(from: peer.ipAddresses) else {
                 throw jobError("Peer \(peer.nodeID) missing usable IP")
             }
-            let port = basePort + peer.rank
-
-            if ip.contains(":") {
-                hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
-            } else {
-                hostEntries[peer.rank] = ["\(ip):\(port)"]
-            }
+            hostEntries[peer.rank] = "\(ip):\(basePort)"
         }
 
         let tempURL = FileManager.default.temporaryDirectory
