@@ -43,7 +43,6 @@ struct StageItem<Content: View>: View {
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
-    @Environment(LeaderHolder.self) private var leaderholder
 
     @StateObject private var clusterState = ClusterState.shared
     @StateObject private var graphState = GraphState.shared
@@ -185,6 +184,14 @@ struct DiscoveryView: View {
                         scheduleGraphRebuild()
                     }
                 }
+                
+                // only leader can click continue
+                if !clusterState.isLeader {
+                    Text("Only the leader can click Continue. Waiting for the leader…")
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 6)
+                }
 
                 HStack {
                     Button {
@@ -226,6 +233,8 @@ struct DiscoveryView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .disabled(!clusterState.isLeader)
+                    .opacity(clusterState.isLeader ? 1.0 : 0.5)
                 }
                 .frame(height: 80)
             }
