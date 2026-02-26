@@ -99,7 +99,6 @@ final class ClusterPeer {
     // Get IP addresses
     private func getIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-
         guard getifaddrs(&ifaddr) == 0 else { return [] }
         defer { freeifaddrs(ifaddr) }
 
@@ -108,20 +107,19 @@ final class ClusterPeer {
 
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
-
             let name = String(cString: interface.ifa_name)
-
             guard name != "lo0",
                   interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-
             getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
                         &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
 
-            addresses.append(String(cString: hostname))
+            let ip = String(cString: hostname)
+            if ip.hasPrefix("169.254.") {
+                addresses.append(ip)
+            }
         }
-
         return addresses
     }
 
