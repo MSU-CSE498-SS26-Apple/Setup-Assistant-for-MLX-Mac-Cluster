@@ -247,37 +247,7 @@ struct DiscoveryView: View {
         do {
             let peers = ClusterState.shared.peers
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-
-            var tbHosts: [TBHost] = []
-            let decoder = JSONDecoder()
-
-            for device in devices.devices {
-                let ifaceMap = parse_hardware_ports(ports_string: device.ifaceMap)
-
-                guard !device.tbConnections.isEmpty,
-                      let data = device.tbConnections.data(using: .utf8),
-                      let root = try? decoder.decode(ThunderboltRoot.self, from: data)
-                else {
-                    tbHosts.append(TBHost(hostUUID: device.hostname, ports: []))
-                    continue
-                }
-
-                var ports: [TBPort] = []
-
-                for t in root.SPThunderboltDataType {
-                    guard let uuid = t.domain_uuid_key else { continue }
-                    let tag = t.receptacle_1_tag.receptacle_id_key
-
-                    let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
-                    let connectedTo = connectedItems.first?.domain_uuid_key
-
-                    guard let iface = ifaceMap["Thunderbolt \(tag)"] else { continue }
-
-                    ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
-                }
-
-                tbHosts.append(TBHost(hostUUID: device.hostname, ports: ports))
-            }
+            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
 
             let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
             GraphState.shared.update(graph: graph)
