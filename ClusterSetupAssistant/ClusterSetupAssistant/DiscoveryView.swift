@@ -57,10 +57,16 @@ struct DiscoveryView: View {
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
+//    private var canContinue: Bool {
+//        // treat as multi-device as soon as we know there are 2+ nodes even if leaderNodeID hasn't arrived yet
+//        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
+//        if nodeCount <= 1 { return true }
+//        return clusterState.isLeader
+//    }
+    
     private var canContinue: Bool {
-        // treat as multi-device as soon as we know there are 2+ nodes even if leaderNodeID hasn't arrived yet
         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-        if nodeCount <= 1 { return true }
+        if nodeCount <= 1 && clusterState.leaderNodeID == nil { return true }
         return clusterState.isLeader
     }
 
