@@ -162,12 +162,6 @@ struct DashboardView: View {
             startIfNeeded()
             throughput.startMonitor()
         }
-        .onChange(of: areNodesFound.b) {
-            print("hi")
-            if let temp = leader {
-                temp.createIP()
-            }
-        }
     }
     
     

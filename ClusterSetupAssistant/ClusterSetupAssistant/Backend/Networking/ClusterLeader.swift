@@ -286,14 +286,27 @@ final class ClusterLeader {
 
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
+
             let name = String(cString: interface.ifa_name)
-            guard name != "lo0",
-                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+
+            guard name.starts(with: "en"),
+                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET)
+            else { continue }
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-                        &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-            addresses.append(String(cString: hostname))
+            getnameinfo(interface.ifa_addr,
+                        socklen_t(interface.ifa_addr.pointee.sa_len),
+                        &hostname,
+                        socklen_t(hostname.count),
+                        nil,
+                        0,
+                        NI_NUMERICHOST)
+
+            let ip = String(cString: hostname)
+
+            if ip.hasPrefix("169.254.") {
+                addresses.append(ip)
+            }
         }
 
         return addresses
@@ -479,52 +492,4 @@ final class ClusterLeader {
         return assets
     }
 
-    // MARK: - IP Configuration
-
-    func createIP() {
-        var thunderbolt_connections: [ThunderboltRoot] = []
-        var interface_maps: [[String: String]] = []
-        var hosts: [Host_] = []
-
-        let decoder = JSONDecoder()
-
-        for (idx, device) in devices.devices.enumerated() {
-            do {
-                let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
-                thunderbolt_connections.append(root)
-            } catch {
-                print("[ClusterLeader] Failed to decode TB data:", error)
-                break
-            }
-            interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
-            hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
-        }
-
-        let (tb_hosts, uuid_reverse_index) = extract_connectivity(
-            thunderbolt_connections: thunderbolt_connections,
-            interface_maps: interface_maps
-        )
-
-        var ips: [String: [InterfaceIP]] = [:]
-
-        do {
-            ips = try computeIPAssignments(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
-        } catch IPConfigError.ranOutOfIPs {
-            print("Ran out of IP addresses.")
-        } catch {
-            print("Unexpected error: \(error.localizedDescription)")
-        }
-
-        print("[ClusterLeader] TB hosts:", tb_hosts)
-
-        let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
-        print("[ClusterLeader] Connectivity:", connectivity)
-
-        let rings = extract_rings(connectivity: connectivity)
-        print("[ClusterLeader] Rings:", rings)
-
-        if let firstRing = rings.first {
-            configure_ring(hosts: hosts, ips: ips, ring: firstRing)
-        }
-    }
 }

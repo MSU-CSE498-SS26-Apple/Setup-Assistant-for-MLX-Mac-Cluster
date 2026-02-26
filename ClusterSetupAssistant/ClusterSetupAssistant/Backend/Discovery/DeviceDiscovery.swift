@@ -38,6 +38,8 @@ final class DiscoveryService {
     var devices: [Device] {
         deviceSet.sorted { $0.name < $1.name }
     }
+    
+    static weak var shared: DiscoveryService?
 
     private(set) var isLeader: Bool = false
     private(set) var listener: NWListener?
@@ -55,16 +57,23 @@ final class DiscoveryService {
     )
 
     init() {
-        Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
-        startListener(asLeader: false, onConnection: nil, onReady: nil)
-        startBrowser()
+        DiscoveryService.shared = self
+
+           Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
+
+           startListener(asLeader: false, onConnection: nil, onReady: nil)
+           startBrowser()
+
+           // Run preflight in background
+           DispatchQueue.global(qos: .userInitiated).async {
+               ThunderboltPreflight.run()
+           }
     }
 
     func start() {
         Logger.discovery.info("[DiscoveryService] start() called — no-op, already running from init()")
     }
 
-    /// Promotes this device to leader and restarts the listener.
     func becomeLeader(
         onConnection: ((NWConnection) -> Void)? = nil,
         onReady: (() -> Void)? = nil
@@ -108,7 +117,11 @@ final class DiscoveryService {
             let deviceName  = Host.current().localizedName ?? "Mac"
             let serviceName = "\(kAppName) - \(deviceName)"
 
-            let listener = try NWListener(using: .tcp)
+            let params = NWParameters.tcp
+            params.requiredInterfaceType = .wiredEthernet
+            params.includePeerToPeer = true
+
+            let listener = try NWListener(using: params)
 
             let txtRecord = NWTXTRecord(["did": deviceID, "ldr": asLeader ? "1" : "0"])
 
