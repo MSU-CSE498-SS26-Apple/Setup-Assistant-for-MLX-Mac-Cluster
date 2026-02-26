@@ -36,9 +36,6 @@ enum ThunderboltPreflight {
                     print("[TBPreflight] Repairing \(port.interface)")
                     bounce(interface: port.interface)
                     Thread.sleep(forTimeInterval: 2.0)
-                    DispatchQueue.main.async {
-                        DiscoveryService.shared?.discoveryMonitor?.portStateChanged()
-                    }
                 }
             }
         } catch {
@@ -82,17 +79,15 @@ enum ThunderboltPreflight {
 
         let appleScript = "do shell script \"\(escaped)\" with administrator privileges"
 
-        let semaphore = DispatchSemaphore(value: 0)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", appleScript]
 
-        DispatchQueue.main.async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", appleScript]
-            try? process.run()
+        do {
+            try process.run()
             process.waitUntilExit()
-            semaphore.signal()
+        } catch {
+            print("[TBPreflight] osascript failed:", error)
         }
-
-        semaphore.wait()
     }
 }

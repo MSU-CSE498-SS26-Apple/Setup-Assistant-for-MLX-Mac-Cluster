@@ -16,8 +16,6 @@ final class ClusterLeader {
     var devices: Devices
 
     private var readyPeers = Set<String>()
-    private var tbMonitor: ThunderboltMonitor?
-    private var latestTBPorts: [TBPort] = []
 
     init(nodeID: String, devices: Devices) {
         self.nodeID = nodeID
@@ -26,17 +24,6 @@ final class ClusterLeader {
 
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
-
-        // Start IOKit monitor for leader's own TB ports
-        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
-            guard let self else { return }
-            self.latestTBPorts = ports
-            self.refreshSelfInfo()
-            self.broadcastClusterState()
-        }
-        monitor.start()
-        self.tbMonitor = monitor
-
         registerSelf()
         broadcastClusterState()
     }
@@ -225,7 +212,8 @@ final class ClusterLeader {
         updated["ifaceMap"] = extract_interface()
 
         // Use latest TB ports from IOKit monitor
-        let tbPortsPayload: [[String: Any]] = latestTBPorts.map { p in
+        let tbPortsPayload: [[String: Any]] =
+            ClusterState.shared.thunderboltPorts.map { p in
             [
                 "interface": p.interface,
                 "portUUID": p.portUUID,
@@ -238,7 +226,8 @@ final class ClusterLeader {
     }
 
     private func registerSelf() {
-        let tbPortsPayload: [[String: Any]] = latestTBPorts.map { p in
+        let tbPortsPayload: [[String: Any]] =
+            ClusterState.shared.thunderboltPorts.map { p in
             [
                 "interface": p.interface,
                 "portUUID": p.portUUID,

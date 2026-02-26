@@ -60,18 +60,18 @@ final class DiscoveryService {
     init() {
         DiscoveryService.shared = self
         Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
-
+        
         startListener(asLeader: false, onConnection: nil, onReady: nil)
         startBrowser()
-
-        let monitor = ThunderboltMonitor { _ in
+        
+        self.discoveryMonitor = ThunderboltMonitor { ports in
             DispatchQueue.global(qos: .userInitiated).async {
                 ThunderboltPreflight.runIfNeeded()
             }
-        }
-        monitor.start()
-        self.discoveryMonitor = monitor
 
+            ClusterState.shared.updateThunderboltPorts(ports)
+        }
+        self.discoveryMonitor?.start()
         DispatchQueue.global(qos: .userInitiated).async {
             ThunderboltPreflight.run()
         }

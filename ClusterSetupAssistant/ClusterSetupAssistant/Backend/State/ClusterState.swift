@@ -14,6 +14,8 @@ final class ClusterState: ObservableObject {
 
   @Published var peers: [[String: Any]] = []
   @Published var totalPeers: Int = 0
+@Published var thunderboltPorts: [TBPort] = []
+
   private init() {}
 
     func update(from json: [String: Any]) {
@@ -22,4 +24,10 @@ final class ClusterState: ObservableObject {
         self.peers = json["peers"] as? [[String: Any]] ?? []
         }
     }
+    
+    func updateThunderboltPorts(_ ports: [TBPort]) {
+            DispatchQueue.main.async {
+                self.thunderboltPorts = ports
+            }
+        }
 }
