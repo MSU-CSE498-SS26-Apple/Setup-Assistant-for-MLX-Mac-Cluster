@@ -40,6 +40,7 @@ final class DiscoveryService {
     }
     
     static weak var shared: DiscoveryService?
+    var leader: ClusterLeader?
 
     private(set) var isLeader: Bool = false
     private(set) var listener: NWListener?
@@ -64,19 +65,13 @@ final class DiscoveryService {
         startListener(asLeader: false, onConnection: nil, onReady: nil)
         startBrowser()
         
-        self.discoveryMonitor = ThunderboltMonitor { ports in
+        self.discoveryMonitor = ThunderboltMonitor { [weak self] ports in
             ClusterState.shared.updateThunderboltPorts(ports)
-            let hasConnected = ports.contains { $0.connectedToUUID != nil }
-
-            if hasConnected {
-                DispatchQueue.global(qos: .userInitiated).async {
-                    ThunderboltPreflight.runIfNeeded()
-                }
-            }
+            self?.leader?.refreshSelfInfo()
         }
         self.discoveryMonitor?.start()
-        DispatchQueue.global(qos: .userInitiated).async {
-            ThunderboltPreflight.run()
+        Task {
+            await ThunderboltPreflight.shared.run()
         }
     }
     

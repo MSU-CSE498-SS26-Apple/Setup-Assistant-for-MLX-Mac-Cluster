@@ -198,6 +198,7 @@ struct DashboardView: View {
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
         leader = newLeader
         leaderHolder.leader = newLeader
+        discoveryService.leader = newLeader
 
         discoveryService.becomeLeader(
             onConnection: { connection in

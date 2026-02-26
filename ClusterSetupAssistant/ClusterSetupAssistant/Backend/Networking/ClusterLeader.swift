@@ -16,6 +16,7 @@ final class ClusterLeader {
     var devices: Devices
 
     private var readyPeers = Set<String>()
+    private let peerQueue = DispatchQueue(label: "com.clustersetup.leader.peers", qos: .userInitiated)
 
     init(nodeID: String, devices: Devices) {
         self.nodeID = nodeID
@@ -38,11 +39,11 @@ final class ClusterLeader {
             switch state {
             case .failed(let err):
                 print("[ClusterLeader] peer connection failed:", err)
-                DispatchQueue.main.async { self.removePeer(for: connection) }
+                self.peerQueue.async { self.removePeer(for: connection) }
 
             case .cancelled:
                 print("[ClusterLeader] peer connection cancelled")
-                DispatchQueue.main.async { self.removePeer(for: connection) }
+                self.peerQueue.async { self.removePeer(for: connection) }
 
             default:
                 break
@@ -54,7 +55,8 @@ final class ClusterLeader {
     }
 
     private func handleConnection(_ connection: NWConnection) {
-        receiveJSON(from: connection) { json in
+        receiveJSON(from: connection) { [weak self] json in
+            guard let self else { return }
             guard let type = json["type"] as? String else { return }
 
             // MLX protocol messages (status/errors from peers)
@@ -102,68 +104,71 @@ final class ClusterLeader {
                 return
             }
 
-            switch type {
-            case "hello":
-                guard let id = json["node_id"] as? String else { return }
+            self.peerQueue.async { [weak self] in
+                guard let self else { return }
 
-                if let tbPorts = json["tb_ports"] as? [[String: Any]] {
-                    print("[ClusterLeader] hello from \(id) — tb_ports: \(tbPorts.count)")
-                } else {
-                    print("[ClusterLeader] hello from \(id) — no tb_ports")
-                }
-
-                guard !self.connectedPeers.contains(where: {
-                    $0.info["node_id"] as? String == id
-                }) else {
-                    print("[ClusterLeader] Duplicate peer ignored: \(id)")
-                    return
-                }
-
-                var deviceInfo = json
-                deviceInfo.removeValue(forKey: "type")
-
-                self.connectedPeers.append((connection: connection, info: deviceInfo))
-
-                sendJSON([
-                    "type": "ack",
-                    "cluster_size": self.connectedPeers.count
-                ], over: connection)
-
-                self.broadcastClusterState()
-
-            case "peer_ready":
-                if let id = json["node_id"] as? String {
-                    print("[ClusterLeader] Peer ready: \(id)")
-                    self.readyPeers.insert(id)
-                }
-
-            case "peer_update":
-                guard let id = json["node_id"] as? String else { return }
-
-                let tbPortCount = (json["tb_ports"] as? [[String: Any]])?.count ?? -1
-                print("[Leader] peer_update from \(id) tb_ports=\(tbPortCount)")
-
-                if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
-                    var updated = self.connectedPeers[idx].info
+                switch type {
+                case "hello":
+                    guard let id = json["node_id"] as? String else { return }
 
                     if let tbPorts = json["tb_ports"] as? [[String: Any]] {
-                        updated["tb_ports"] = tbPorts
-                    }
-                    if let ifaceMap = json["ifaceMap"] as? String {
-                        updated["ifaceMap"] = ifaceMap
-                    }
-                    if let ips = json["ip_addresses"] as? [String] {
-                        updated["ip_addresses"] = ips
+                        print("[ClusterLeader] hello from \(id) — tb_ports: \(tbPorts.count)")
+                    } else {
+                        print("[ClusterLeader] hello from \(id) — no tb_ports")
                     }
 
-                    self.connectedPeers[idx].info = updated
+                    guard !self.connectedPeers.contains(where: {
+                        $0.info["node_id"] as? String == id
+                    }) else {
+                        print("[ClusterLeader] Duplicate peer ignored: \(id)")
+                        return
+                    }
+
+                    var deviceInfo = json
+                    deviceInfo.removeValue(forKey: "type")
+                    self.connectedPeers.append((connection: connection, info: deviceInfo))
+
+                    sendJSON([
+                        "type": "ack",
+                        "cluster_size": self.connectedPeers.count
+                    ], over: connection)
+
                     self.broadcastClusterState()
-                } else {
-                    print("[Leader] peer_update for unknown id \(id) (maybe already removed)")
-                }
 
-            default:
-                print("[ClusterLeader] Unknown message type: \(json)")
+                case "peer_ready":
+                    if let id = json["node_id"] as? String {
+                        print("[ClusterLeader] Peer ready: \(id)")
+                        self.readyPeers.insert(id)
+                    }
+
+                case "peer_update":
+                    guard let id = json["node_id"] as? String else { return }
+
+                    let tbPortCount = (json["tb_ports"] as? [[String: Any]])?.count ?? -1
+                    print("[Leader] peer_update from \(id) tb_ports=\(tbPortCount)")
+
+                    if let idx = self.connectedPeers.firstIndex(where: { $0.info["node_id"] as? String == id }) {
+                        var updated = self.connectedPeers[idx].info
+
+                        if let tbPorts = json["tb_ports"] as? [[String: Any]] {
+                            updated["tb_ports"] = tbPorts
+                        }
+                        if let ifaceMap = json["ifaceMap"] as? String {
+                            updated["ifaceMap"] = ifaceMap
+                        }
+                        if let ips = json["ip_addresses"] as? [String] {
+                            updated["ip_addresses"] = ips
+                        }
+
+                        self.connectedPeers[idx].info = updated
+                        self.broadcastClusterState()
+                    } else {
+                        print("[Leader] peer_update for unknown id \(id) (maybe already removed)")
+                    }
+
+                default:
+                    print("[ClusterLeader] Unknown message type: \(json)")
+                }
             }
         }
     }
@@ -203,27 +208,6 @@ final class ClusterLeader {
         }
     }
 
-    /// Updates the leader's own self-entry in connectedPeers with latest IOKit TB port data.
-    private func refreshSelfInfo() {
-        guard let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
-
-        var updated = connectedPeers[idx].info
-        updated["ip_addresses"] = getLocalIPAddresses()
-        updated["ifaceMap"] = extract_interface()
-
-        // Use latest TB ports from IOKit monitor
-        let tbPortsPayload: [[String: Any]] =
-            ClusterState.shared.thunderboltPorts.map { p in
-            [
-                "interface": p.interface,
-                "portUUID": p.portUUID,
-                "connectedToUUID": p.connectedToUUID as Any
-            ]
-        }
-        updated["tb_ports"] = tbPortsPayload
-
-        connectedPeers[idx].info = updated
-    }
 
     private func registerSelf() {
         let tbPortsPayload: [[String: Any]] =
@@ -264,7 +248,7 @@ final class ClusterLeader {
         if connectedPeers.count == 1 { return "127.0.0.1" }
         return discoverActualIP() ?? "127.0.0.1"
     }
-
+    
     private func getLocalIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return [] }
@@ -275,30 +259,42 @@ final class ClusterLeader {
 
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
-
             let name = String(cString: interface.ifa_name)
-
-            guard name.starts(with: "en"),
+            guard name != "lo0",
                   interface.ifa_addr.pointee.sa_family == UInt8(AF_INET)
             else { continue }
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             getnameinfo(interface.ifa_addr,
                         socklen_t(interface.ifa_addr.pointee.sa_len),
-                        &hostname,
-                        socklen_t(hostname.count),
-                        nil,
-                        0,
-                        NI_NUMERICHOST)
-
-            let ip = String(cString: hostname)
-
-            if ip.hasPrefix("169.254.") {
-                addresses.append(ip)
-            }
+                        &hostname, socklen_t(hostname.count),
+                        nil, 0, NI_NUMERICHOST)
+            addresses.append(String(cString: hostname))
         }
-
         return addresses
+    }
+
+    func refreshSelfInfo() {
+        peerQueue.async { [weak self] in
+            guard let self else { return }
+            guard let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
+
+            var updated = self.connectedPeers[idx].info
+            updated["ip_addresses"] = self.getLocalIPAddresses()
+            updated["ifaceMap"] = extract_interface()
+
+            let tbPortsPayload: [[String: Any]] =
+                ClusterState.shared.thunderboltPorts.map { p in
+                    [
+                        "interface": p.interface,
+                        "portUUID": p.portUUID,
+                        "connectedToUUID": p.connectedToUUID as Any
+                    ]
+                }
+            updated["tb_ports"] = tbPortsPayload
+            self.connectedPeers[idx].info = updated
+            self.broadcastClusterState()
+        }
     }
 
     private func discoverActualIP() -> String? {

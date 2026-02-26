@@ -7,21 +7,23 @@
 
 import Foundation
 
-enum ThunderboltPreflight {
+actor ThunderboltPreflight {
 
-    private static var hasRunAtLaunch = false
-    private static var lastRunTime: Date = .distantPast
-    private static var isRepairing = false
+    static let shared = ThunderboltPreflight()
+    private init() {}
 
-    static func run() {
+    private var hasRunAtLaunch = false
+    private var lastRunTime: Date = .distantPast
+    private var isRepairing = false
+
+    func run() async {
         guard !hasRunAtLaunch else { return }
         hasRunAtLaunch = true
-        Thread.sleep(forTimeInterval: 1.0)
-        runIfNeeded()
+        try? await Task.sleep(for: .seconds(1))
+        await runIfNeeded()
     }
 
-    static func runIfNeeded() {
-
+    func runIfNeeded() async {
         guard !isRepairing else {
             print("[TBPreflight] Repair already in progress — skipping")
             return
@@ -32,26 +34,53 @@ enum ThunderboltPreflight {
 
         do {
             let ports = try ThunderboltDiscovery.discoverLocalPorts()
-
-            for port in ports {
-                guard port.connectedToUUID != nil else { continue }
-
-                let hasIP = hasLinkLocalIP(interface: port.interface)
-
-                if !hasIP {
-                    isRepairing = true
-                    print("[TBPreflight] Repairing \(port.interface)")
-                    bounce(interface: port.interface)
-                    Thread.sleep(forTimeInterval: 3.0)
-                    isRepairing = false
-                }
+            guard let connectedPort = ports.first(where: { $0.connectedToUUID != nil }) else {
+                return
             }
+
+            let hasIP = hasLinkLocalIP(interface: connectedPort.interface)
+
+            if hasIP {
+                print("[TBPreflight] Connected port has IP — no repair needed")
+                return
+            }
+
+            print("[TBPreflight] Missing IP on \(connectedPort.interface). Waiting before repair...")
+            try? await Task.sleep(for: .seconds(2))
+
+            // Re-check after wait
+            let refreshedPorts = try ThunderboltDiscovery.discoverLocalPorts()
+            guard let refreshedPort = refreshedPorts.first(where: {
+                $0.interface == connectedPort.interface &&
+                $0.connectedToUUID != nil
+            }) else {
+                print("[TBPreflight] Port disappeared after wait — skipping repair")
+                return
+            }
+
+            guard !hasLinkLocalIP(interface: refreshedPort.interface) else {
+                print("[TBPreflight] IP auto-assigned — repair not needed")
+                return
+            }
+
+            isRepairing = true
+            print("[TBPreflight] Repairing \(refreshedPort.interface)")
+
+            // Detach so osascript's admin prompt doesn't block the actor
+            let iface = refreshedPort.interface
+            await Task.detached {
+                Self.bounce(interface: iface)
+            }.value
+
+            try? await Task.sleep(for: .seconds(3))
+            isRepairing = false
+
         } catch {
             print("[TBPreflight] Discovery failed:", error)
         }
     }
 
-    private static func hasLinkLocalIP(interface: String) -> Bool {
+    private nonisolated func hasLinkLocalIP(interface: String) -> Bool {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return false }
         defer { freeifaddrs(ifaddr) }

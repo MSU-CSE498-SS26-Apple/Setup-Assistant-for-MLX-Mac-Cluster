@@ -45,8 +45,8 @@ struct DiscoveryView: View {
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
 
-    @StateObject private var clusterState = ClusterState.shared
-    @StateObject private var graphState = GraphState.shared
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
 
     @State private var graphRebuildWorkItem: DispatchWorkItem?
 
@@ -211,15 +211,7 @@ struct DiscoveryView: View {
 
                         buildGraphAndContinue()
 
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                            let edgesEmpty = (graphState.graph?.edges.isEmpty ?? true)
-
-                            if edgesEmpty {
-                                navigateToLaunch = false
-                            } else {
-                                navigateToLaunch = true
-                            }
-                        }
+                        navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
                     } label: {
                         Text("Continue")
                             .frame(width: 100, height: 25)

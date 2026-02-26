@@ -13,7 +13,6 @@ final class ThunderboltMonitor {
     private var notificationPort: IONotificationPortRef?
     private var registeredObjects: [io_object_t] = []
     private var selfPtr: UnsafeMutableRawPointer?
-    private let queue = DispatchQueue(label: "com.clustersetup.tbmonitor", qos: .userInitiated)
 
     init(onChange: @escaping ([TBPort]) -> Void) {
         self.onChange = onChange
@@ -130,17 +129,18 @@ final class ThunderboltMonitor {
     }
 
     func portStateChanged() {
-        print("[ThunderboltMonitor] portStateChanged() called")
-        queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self else { return }
-            ThunderboltPreflight.runIfNeeded()
-            let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
-            print("[ThunderboltMonitor] Port state changed — \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
-            DispatchQueue.main.async {
-                self.onChange?(ports)
+            print("[ThunderboltMonitor] portStateChanged() called")
+            Task { [weak self] in
+                guard let self else { return }
+                try? await Task.sleep(for: .milliseconds(250))
+                await ThunderboltPreflight.shared.runIfNeeded()
+                let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+                print("[ThunderboltMonitor] Port state changed — \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
+                await MainActor.run {
+                    self.onChange?(ports)
+                }
             }
         }
-    }
 
     deinit {
         stop()
