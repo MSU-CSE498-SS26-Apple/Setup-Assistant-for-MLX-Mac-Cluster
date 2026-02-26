@@ -73,11 +73,19 @@ import SwiftUI
         var totalBytesOut: UInt64 = 0
 
         while let interface = ptr?.pointee {
-            let name = String(cString: interface.ifa_name)
+            // Moves the pointer forward at the start to avoid an infinite loop
+            ptr = interface.ifa_next
+
+            guard let ifaName = interface.ifa_name,
+                let ifaAddr = interface.ifa_addr else {
+                    continue
+                }
+            
+            let name = String(cString: ifaName)
 
             // This is to try to ignore internal processes
             if name != "lo0" {
-                let addrFamily = interface.ifa_addr.pointee.sa_family
+                let addrFamily = ifaAddr.pointee.sa_family
 
                 if addrFamily == UInt8(AF_LINK) {
                     if let data = interface.ifa_data {
@@ -88,8 +96,6 @@ import SwiftUI
                     }
                 }
             }
-
-            ptr = interface.ifa_next
         }
 
         return (totalBytesIn, totalBytesOut)
