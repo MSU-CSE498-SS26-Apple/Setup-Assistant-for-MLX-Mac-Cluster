@@ -129,7 +129,7 @@ final class ThunderboltMonitor {
         print("[ThunderboltMonitor] Stopped")
     }
 
-    private func portStateChanged() {
+    func portStateChanged() {
         print("[ThunderboltMonitor] portStateChanged() called")
         queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self else { return }

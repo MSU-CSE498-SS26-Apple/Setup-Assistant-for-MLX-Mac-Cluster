@@ -20,6 +20,7 @@ enum ThunderboltPreflight {
     }
 
     static func runIfNeeded() {
+
         guard Date().timeIntervalSince(lastRunTime) > 3.0 else { return }
         lastRunTime = Date()
 
@@ -34,6 +35,10 @@ enum ThunderboltPreflight {
                 if !hasIP {
                     print("[TBPreflight] Repairing \(port.interface)")
                     bounce(interface: port.interface)
+                    Thread.sleep(forTimeInterval: 2.0)
+                    DispatchQueue.main.async {
+                        DiscoveryService.shared?.discoveryMonitor?.portStateChanged()
+                    }
                 }
             }
         } catch {

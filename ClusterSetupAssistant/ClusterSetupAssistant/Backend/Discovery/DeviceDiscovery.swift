@@ -43,7 +43,7 @@ final class DiscoveryService {
 
     private(set) var isLeader: Bool = false
     private(set) var listener: NWListener?
-    private var discoveryMonitor: ThunderboltMonitor?
+    var discoveryMonitor: ThunderboltMonitor?
 
     let deviceID = UUID().uuidString
     var leaderID: String { deviceID }
