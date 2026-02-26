@@ -115,6 +115,7 @@ final class ThunderboltMonitor {
 
     private func portStateChanged() {
         // Small delay to let the OS settle after plug/unplug before we scan
+        print("[ThunderboltMonitor] portStateChanged() called") 
         queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self else { return }
             let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []

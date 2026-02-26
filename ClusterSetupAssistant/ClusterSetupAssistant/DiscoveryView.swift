@@ -259,6 +259,7 @@ struct DiscoveryView: View {
 
     // Rebuild graph when peers update (debounced)
     private func scheduleGraphRebuild() {
+        print("[DiscoveryView] scheduleGraphRebuild() called")
         graphRebuildWorkItem?.cancel()
 
         let item = DispatchWorkItem {
