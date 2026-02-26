@@ -94,6 +94,12 @@ struct DiscoveryView: View {
 
     var body: some View {
         NavigationStack {
+            
+            // continue button stuff
+            let clusterSize = max(clusterState.totalPeers, clusterState.peers.count)
+            let canContinue = (clusterSize <= 1) || clusterState.isLeader
+            // continue button stuff
+            
             VStack(spacing: 0) {
                 VStack {
                     if !areNodesFound.b {
@@ -185,8 +191,8 @@ struct DiscoveryView: View {
                     }
                 }
                 
-                // only leader can click continue
-                if !clusterState.isLeader {
+                // only show warning when there are 2+ devices and we're not the leader
+                if clusterSize > 1 && !clusterState.isLeader {
                     Text("Only the leader can click Continue. Waiting for the leader…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -233,8 +239,8 @@ struct DiscoveryView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!clusterState.isLeader)
-                    .opacity(clusterState.isLeader ? 1.0 : 0.5)
+                    .disabled(!canContinue)
+                    .opacity(canContinue ? 1.0 : 0.5)
                 }
                 .frame(height: 80)
             }

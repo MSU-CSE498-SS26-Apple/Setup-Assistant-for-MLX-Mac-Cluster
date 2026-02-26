@@ -119,6 +119,8 @@ final class ClusterPeer {
 
     func start() {
         print("ClusterPeer starting")
+        
+        ClusterState.shared.setLocalNodeID(self.nodeID) // continue button
 
         receiveJSON(from: connection) { json in
             self.handleMessage(json)

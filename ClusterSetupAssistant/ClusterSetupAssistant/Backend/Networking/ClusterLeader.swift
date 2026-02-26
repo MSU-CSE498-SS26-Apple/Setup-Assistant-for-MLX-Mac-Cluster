@@ -27,6 +27,7 @@ final class ClusterLeader {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
         registerSelf()
         broadcastClusterState()
+        ClusterState.shared.setLocalNodeID(self.nodeID) // continue button
     }
 
     /// The connection handler passed to DiscoveryService.becomeLeader(onConnection:).
@@ -191,6 +192,7 @@ final class ClusterLeader {
 
         let clusterData: [String: Any] = [
             "type": "cluster_update",
+            "leader_node_id": self.nodeID,  // CONTINUE BUTTON STUFF
             "total_peers": connectedPeers.count,
             "peers": connectedPeers.map { $0.info }
         ]
