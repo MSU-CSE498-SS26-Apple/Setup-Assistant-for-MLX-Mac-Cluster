@@ -10,8 +10,8 @@ import Foundation
 enum ThunderboltPreflight {
 
     private static var hasRunAtLaunch = false
+    private static var lastRunTime: Date = .distantPast
 
-    // Called once at launch — waits 1s for IOKit to settle
     static func run() {
         guard !hasRunAtLaunch else { return }
         hasRunAtLaunch = true
@@ -19,14 +19,19 @@ enum ThunderboltPreflight {
         runIfNeeded()
     }
 
-    // Called on every cable event — no guard
     static func runIfNeeded() {
+        guard Date().timeIntervalSince(lastRunTime) > 3.0 else { return }
+        lastRunTime = Date()
+
         print("[TBPreflight] Checking Thunderbolt health")
         do {
             let ports = try ThunderboltDiscovery.discoverLocalPorts()
+            print("[TBPreflight] Found \(ports.count) port(s)")
             for port in ports {
+                let hasIP = hasLinkLocalIP(interface: port.interface)
+                print("[TBPreflight] \(port.interface) connected=\(port.connectedToUUID != nil) hasLinkLocal=\(hasIP)")
                 guard port.connectedToUUID != nil else { continue }
-                if !hasLinkLocalIP(interface: port.interface) {
+                if !hasIP {
                     print("[TBPreflight] Repairing \(port.interface)")
                     bounce(interface: port.interface)
                 }
