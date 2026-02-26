@@ -24,7 +24,7 @@ struct NodeView: View {
                     .glassEffectWithFallback()
                 
                 // Node image
-                Image(nsImage: NSImage(named: node.modelName) ?? NSImage(named: "Mac Studio")!)
+                Image(nsImage: NSImage(named: MacIdentifier.identifier[node.modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
                     .resizable()
                     .scaledToFit()
                     .frame(width: imageSize * size, height: imageSize * size)
