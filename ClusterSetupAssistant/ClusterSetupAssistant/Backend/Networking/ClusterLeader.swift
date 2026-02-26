@@ -24,20 +24,38 @@ final class ClusterLeader {
         self.devices = devices
     }
 
+//    func start() {
+//        print("[ClusterLeader] start() — registering self and broadcasting initial state")
+//
+//        // Start IOKit monitor for leader's own TB ports
+//        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
+//            guard let self else { return }
+//            self.latestTBPorts = ports
+//            self.refreshSelfInfo()
+//            self.broadcastClusterState()
+//        }
+//        monitor.start()
+//        self.tbMonitor = monitor
+//
+//        registerSelf()
+//        broadcastClusterState()
+//    }
+    
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
 
-        // Start IOKit monitor for leader's own TB ports
+        registerSelf()
+
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
             self.latestTBPorts = ports
             self.refreshSelfInfo()
             self.broadcastClusterState()
         }
+
         monitor.start()
         self.tbMonitor = monitor
 
-        registerSelf()
         broadcastClusterState()
     }
 
@@ -184,6 +202,7 @@ final class ClusterLeader {
     private func broadcastClusterState() {
         let clusterData: [String: Any] = [
             "type": "cluster_update",
+            "leader_node_id": self.nodeID,
             "total_peers": connectedPeers.count,
             "peers": connectedPeers.map { $0.info }
         ]

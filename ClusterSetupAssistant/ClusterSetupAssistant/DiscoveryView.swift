@@ -56,6 +56,14 @@ struct DiscoveryView: View {
 
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
+    
+    private var clusterSize: Int {
+        max(clusterState.totalPeers, clusterState.peers.count)
+    }
+
+    private var canContinue: Bool {
+        (clusterSize <= 1) || clusterState.isLeader
+    }
 
     private func calculateOffset(for idx: Int) -> CGFloat {
         guard let selected = selectedIndex else { return 0 }
@@ -186,6 +194,14 @@ struct DiscoveryView: View {
                     }
                 }
 
+                // only show the warning when there are 2+ devices and we're not leader
+                if clusterSize > 1 && !clusterState.isLeader {
+                    Text("Only the leader can click Continue. Waiting for the leader…")
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 6)
+                }
+
                 HStack {
                     Button {
                         dismissWindow(id: "setup")
@@ -226,6 +242,8 @@ struct DiscoveryView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .disabled(!canContinue)
+                    .opacity(canContinue ? 1.0 : 0.5)
                 }
                 .frame(height: 80)
             }

@@ -127,6 +127,8 @@ final class ClusterPeer {
 
     func start() {
         print("ClusterPeer starting")
+        
+        ClusterState.shared.setLocalNodeID(self.nodeID)
 
         receiveJSON(from: connection) { json in
             self.handleMessage(json)
@@ -243,10 +245,28 @@ final class ClusterPeer {
         case "ack":
             print("Received ACK from leader")
             self.didReceiveAck = true
+
+            // leader sends this in the ACK
+            let size = json["cluster_size"] as? Int ?? 0
+
             DispatchQueue.main.async {
-                ClusterState.shared.totalPeers += 1
+                // cluster_size includes leader and this peer (so should become 2 immediately)
+                if size > 0 {
+                    ClusterState.shared.totalPeers =
+                        max(ClusterState.shared.totalPeers, size)
+                }
             }
+
             sendPeerReady()
+//        case "ack":
+//            print("Received ACK from leader")
+//            self.didReceiveAck = true
+//            DispatchQueue.main.async {
+////                ClusterState.shared.totalPeers += 1
+//                // cluster_size includes leader and this peer, so it should become 2 immediately
+//                ClusterState.shared.totalPeers = max(ClusterState.shared.totalPeers, size)
+//            }
+//            sendPeerReady()
 
         case "cluster_update":
             print("Received cluster update")
