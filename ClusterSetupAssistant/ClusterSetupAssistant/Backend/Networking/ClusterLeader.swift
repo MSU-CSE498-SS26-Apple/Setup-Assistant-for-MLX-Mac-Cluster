@@ -195,8 +195,6 @@ final class ClusterLeader {
             "peers": connectedPeers.map { $0.info }
         ]
 
-        print("[ClusterLeader] Broadcasting cluster state to \(connectedPeers.count) peer(s)")
-
         for (connection, _) in connectedPeers {
             guard let connection else { continue }
             sendJSON(clusterData, over: connection)
@@ -540,13 +538,9 @@ final class ClusterLeader {
             print("Unexpected error: \(error.localizedDescription)")
         }
 
-        print("[ClusterLeader] TB hosts:", tb_hosts)
-
         let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
-        print("[ClusterLeader] Connectivity:", connectivity)
 
         let rings = extract_rings(connectivity: connectivity)
-        print("[ClusterLeader] Rings:", rings)
 
         if let firstRing = rings.first {
             configure_ring(hosts: hosts, ips: ips, ring: firstRing)

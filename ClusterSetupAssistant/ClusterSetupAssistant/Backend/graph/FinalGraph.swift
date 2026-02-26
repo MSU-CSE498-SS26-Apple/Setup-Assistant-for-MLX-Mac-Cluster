@@ -10,18 +10,11 @@ import Foundation
 enum FinalGraph {
     static func buildGraph(nodes: [HostInfo], tbHosts: [TBHost]) throws -> GraphModel {
 
-        print("tbhosts:", tbHosts)
-
         let reverse = buildReverseIndex(tbHosts: tbHosts)
 
         var matrix = makeConnectivityMatrix(tbHosts: tbHosts, uuidReverseIndex: reverse)
 
         let tbEdges = hostLevelThunderboltEdges(nodes: nodes, tbHosts: tbHosts)
-
-        print("FinalGraph: adding TB edges =", tbEdges.count)
-        for e in tbEdges {
-            print("  TB edge \(e.from) -> \(e.to)")
-        }
 
         for e in tbEdges {
             matrix[e.from][e.to] += e.weight
@@ -34,10 +27,6 @@ enum FinalGraph {
             tbHosts: tbHosts,
             uuidReverseIndex: reverse
         )
-
-        print("graph model nodes:", nodes)
-        print("graph model edges:", edges)
-        print("graph model matrix:", matrix)
 
         return GraphModel(
             nodes: nodes,
