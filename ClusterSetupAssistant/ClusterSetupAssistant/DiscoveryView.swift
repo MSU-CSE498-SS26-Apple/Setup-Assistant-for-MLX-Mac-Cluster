@@ -43,6 +43,7 @@ struct StageItem<Content: View>: View {
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
+    @Environment(LeaderHolder.self) private var leaderholder
 
     @StateObject private var clusterState = ClusterState.shared
     @StateObject private var graphState = GraphState.shared
@@ -94,12 +95,6 @@ struct DiscoveryView: View {
 
     var body: some View {
         NavigationStack {
-            
-            // continue button stuff
-            let clusterSize = max(clusterState.totalPeers, clusterState.peers.count)
-            let canContinue = (clusterSize <= 1) || clusterState.isLeader
-            // continue button stuff
-            
             VStack(spacing: 0) {
                 VStack {
                     if !areNodesFound.b {
@@ -190,14 +185,6 @@ struct DiscoveryView: View {
                         scheduleGraphRebuild()
                     }
                 }
-                
-                // only show warning when there are 2+ devices and we're not the leader
-                if clusterSize > 1 && !clusterState.isLeader {
-                    Text("Only the leader can click Continue. Waiting for the leader…")
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.bottom, 6)
-                }
 
                 HStack {
                     Button {
@@ -239,8 +226,6 @@ struct DiscoveryView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(!canContinue)
-                    .opacity(canContinue ? 1.0 : 0.5)
                 }
                 .frame(height: 80)
             }
@@ -262,37 +247,7 @@ struct DiscoveryView: View {
         do {
             let peers = ClusterState.shared.peers
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-
-            var tbHosts: [TBHost] = []
-            let decoder = JSONDecoder()
-
-            for device in devices.devices {
-                let ifaceMap = parse_hardware_ports(ports_string: device.ifaceMap)
-
-                guard !device.tbConnections.isEmpty,
-                      let data = device.tbConnections.data(using: .utf8),
-                      let root = try? decoder.decode(ThunderboltRoot.self, from: data)
-                else {
-                    tbHosts.append(TBHost(hostUUID: device.hostname, ports: []))
-                    continue
-                }
-
-                var ports: [TBPort] = []
-
-                for t in root.SPThunderboltDataType {
-                    guard let uuid = t.domain_uuid_key else { continue }
-                    let tag = t.receptacle_1_tag.receptacle_id_key
-
-                    let connectedItems = t._items?.filter { !$0.domain_uuid_key.isEmpty } ?? []
-                    let connectedTo = connectedItems.first?.domain_uuid_key
-
-                    guard let iface = ifaceMap["Thunderbolt \(tag)"] else { continue }
-
-                    ports.append(TBPort(interface: iface, portUUID: uuid, connectedToUUID: connectedTo))
-                }
-
-                tbHosts.append(TBHost(hostUUID: device.hostname, ports: ports))
-            }
+            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
 
             let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
             GraphState.shared.update(graph: graph)
@@ -304,6 +259,7 @@ struct DiscoveryView: View {
 
     // Rebuild graph when peers update (debounced)
     private func scheduleGraphRebuild() {
+        print("[DiscoveryView] scheduleGraphRebuild() called")
         graphRebuildWorkItem?.cancel()
 
         let item = DispatchWorkItem {

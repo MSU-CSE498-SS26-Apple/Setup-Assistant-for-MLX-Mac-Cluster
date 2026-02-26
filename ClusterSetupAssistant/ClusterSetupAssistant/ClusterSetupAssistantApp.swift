@@ -18,7 +18,6 @@ struct DeviceInfo : Identifiable {
     let unifiedMemory: String
 }
 
-
 @Observable class Devices {
     var devices: [DeviceInfo] = []
     
