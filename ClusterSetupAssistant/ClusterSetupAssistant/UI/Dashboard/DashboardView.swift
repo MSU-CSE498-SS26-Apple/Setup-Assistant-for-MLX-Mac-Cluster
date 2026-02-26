@@ -168,6 +168,12 @@ struct DashboardView: View {
                 temp.createIP()
             }
         }
+        .onChange(of: discoveryService.devices) { _, newDevices in
+            guard peer == nil, leader == nil else { return }
+            if let leaderDevice = newDevices.first(where: { $0.isLeader }) {
+                startPeer(leaderDevice)
+            }
+        }
     }
     
     
@@ -229,6 +235,11 @@ struct DashboardView: View {
                print("Skipping self-connection (same hostname)")
                return
            }
+        
+        // set immediately so we know we're a peer as soon as we try to connect
+        DispatchQueue.main.async {
+            ClusterState.shared.isConnectedAsPeer = true
+        }
 
         statusText = "Joining cluster..."
 
