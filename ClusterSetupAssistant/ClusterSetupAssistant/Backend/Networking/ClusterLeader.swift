@@ -210,6 +210,7 @@ final class ClusterLeader {
 
 
     private func registerSelf() {
+        print("[ClusterLeader] getLocalIPAddresses() =", getLocalIPAddresses())
         let tbPortsPayload: [[String: Any]] =
             ClusterState.shared.thunderboltPorts.map { p in
             [
@@ -280,6 +281,7 @@ final class ClusterLeader {
     }
 
     func refreshSelfInfo() {
+        print("[ClusterLeader] refreshSelfInfo() called, IPs =", getLocalIPAddresses())
         peerQueue.async { [weak self] in
             guard let self else { return }
             guard let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }

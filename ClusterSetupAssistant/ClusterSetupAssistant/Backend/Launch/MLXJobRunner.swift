@@ -170,6 +170,9 @@ final class MLXJobRunner {
     }
 
     private func selectBestIP(from ips: [String]) -> String? {
+        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") && !$0.hasPrefix("169.254.10.") }) {
+            return tbIPv4
+        }
         if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
             return tbIPv4
         }
