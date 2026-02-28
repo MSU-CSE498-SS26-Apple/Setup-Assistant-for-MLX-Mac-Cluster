@@ -120,8 +120,8 @@ final class DiscoveryService {
             let serviceName = "\(kAppName) - \(deviceName)"
 
             let params = NWParameters.tcp
-            params.requiredInterfaceType = .wiredEthernet
-            params.includePeerToPeer = true
+            // params.requiredInterfaceType = .wiredEthernet
+            params.includePeerToPeer = false
 
             let listener = try NWListener(using: params)
 
@@ -189,8 +189,8 @@ final class DiscoveryService {
 
     private func startBrowser() {
         let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
-        params.includePeerToPeer     = true
+        //params.requiredInterfaceType = .wiredEthernet
+        //params.includePeerToPeer     = true
 
         let browser = NWBrowser(
             for: .bonjourWithTXTRecord(type: kServiceType, domain: nil),
@@ -233,24 +233,30 @@ final class DiscoveryService {
     }
 
     private func updateDevices(from results: Set<NWBrowser.Result>) {
-        let discovered = Set(results.compactMap { result -> Device? in
+
+        var updatedSet = self.deviceSet
+
+        for result in results {
+
             guard case let .bonjour(txtRecord) = result.metadata,
                   let id = txtRecord["did"],
                   id != deviceID
-            else { return nil }
+            else { continue }
 
             var txt = txtRecord.dictionary
             if let ldr = txt["ldr"] {
                 txt["leader"] = ldr == "1" ? "true" : "false"
             }
 
-            return Device(id: id, endpoint: result.endpoint, txt: txt)
-        })
+            let device = Device(id: id, endpoint: result.endpoint, txt: txt)
 
-        Logger.discovery.info("[DiscoveryService] updateDevices — \(discovered.count) peer(s) after filtering self")
+            updatedSet.update(with: device)
+        }
+
+        Logger.discovery.info("[DiscoveryService] updateDevices — \(updatedSet.count) peer(s) after filtering self")
 
         DispatchQueue.main.async {
-            self.deviceSet = discovered
+            self.deviceSet = updatedSet
         }
     }
 
