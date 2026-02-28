@@ -247,6 +247,14 @@ final class ClusterPeer {
             sendPeerReady()
 
         case "cluster_update":
+            if let peers = json["peers"] as? [[String: Any]],
+               let index = peers.firstIndex(where: { $0["node_id"] as? String == self.nodeID }),
+               peers.count > 1 {
+
+                Task {
+                    await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: index)
+                }
+            }
             print("Received cluster update")
             ClusterState.shared.update(from: json)
 

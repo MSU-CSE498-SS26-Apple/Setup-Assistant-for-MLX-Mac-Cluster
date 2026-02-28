@@ -129,18 +129,22 @@ final class ThunderboltMonitor {
     }
 
     func portStateChanged() {
-            print("[ThunderboltMonitor] portStateChanged() called")
-            Task { [weak self] in
-                guard let self else { return }
-                try? await Task.sleep(for: .milliseconds(250))
-                await ThunderboltPreflight.shared.runIfNeeded()
-                let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
-                print("[ThunderboltMonitor] Port state changed — \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
-                await MainActor.run {
-                    self.onChange?(ports)
-                }
+        print("[ThunderboltMonitor] portStateChanged() called")
+
+        Task { [weak self] in
+            guard let self else { return }
+
+            try? await Task.sleep(for: .milliseconds(250))
+
+            let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+
+            print("[ThunderboltMonitor] Port state changed – \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
+
+            await MainActor.run {
+                self.onChange?(ports)
             }
         }
+    }
 
     deinit {
         stop()

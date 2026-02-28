@@ -12,101 +12,56 @@ actor ThunderboltPreflight {
     static let shared = ThunderboltPreflight()
     private init() {}
 
-    private var hasRunAtLaunch = false
-    private var lastRunTime: Date = .distantPast
-    private var isRepairing = false
+    private let subnetBase = "10.200.0."
+    private let netmask = "255.255.255.0"
 
-    func run() async {
-        guard !hasRunAtLaunch else { return }
-        hasRunAtLaunch = true
-        try? await Task.sleep(for: .seconds(1))
-        await runIfNeeded()
+    func prepareDeterministicThunderbolt(rank: Int) async {
+        do {
+            try await disableBridge()
+            try await configureInterface(rank: rank)
+        } catch {
+            print("[TBPreflight] Failed:", error)
+        }
     }
 
-    func runIfNeeded() async {
-        guard !isRepairing else {
-            print("[TBPreflight] Repair already in progress — skipping")
+    // MARK: - Disable Bridge
+
+    private func disableBridge() async throws {
+        print("[TBPreflight] Removing Thunderbolt Bridge")
+
+        let script = """
+        networksetup -removenetworkservice "Thunderbolt Bridge" 2>/dev/null || true
+        ifconfig bridge0 destroy 2>/dev/null || true
+        """
+
+        try await runAdminScript(script)
+    }
+
+    // MARK: - Configure Interface
+
+    private func configureInterface(rank: Int) async throws {
+        let ports = try ThunderboltDiscovery.discoverLocalPorts()
+
+        guard let connected = ports.first(where: { $0.connectedToUUID != nil }) else {
+            print("[TBPreflight] No connected TB port")
             return
         }
 
-        guard Date().timeIntervalSince(lastRunTime) > 5.0 else { return }
-        lastRunTime = Date()
+        let iface = connected.interface
+        let ip = subnetBase + String(rank + 1)
 
-        do {
-            let ports = try ThunderboltDiscovery.discoverLocalPorts()
-            guard let connectedPort = ports.first(where: { $0.connectedToUUID != nil }) else {
-                return
-            }
+        print("[TBPreflight] Assigning \(ip) to \(iface)")
 
-            let hasIP =  hasAnyLinkLocalIP()
+        let script = """
+        /sbin/ifconfig \(iface) inet \(ip) netmask \(netmask) up
+        """
 
-            if hasIP {
-                print("[TBPreflight] Connected port has IP — no repair needed")
-                return
-            }
-
-            print("[TBPreflight] Missing IP on \(connectedPort.interface). Waiting before repair...")
-            try? await Task.sleep(for: .seconds(2))
-
-            // Re-check after wait
-            let refreshedPorts = try ThunderboltDiscovery.discoverLocalPorts()
-            guard let refreshedPort = refreshedPorts.first(where: {
-                $0.interface == connectedPort.interface &&
-                $0.connectedToUUID != nil
-            }) else {
-                print("[TBPreflight] Port disappeared after wait — skipping repair")
-                return
-            }
-
-            guard !hasAnyLinkLocalIP() else {
-                print("[TBPreflight] IP auto-assigned — repair not needed")
-                return
-            }
-
-            isRepairing = true
-            print("[TBPreflight] Repairing \(refreshedPort.interface)")
-
-            // Detach so osascript's admin prompt doesn't block the actor
-            let iface = refreshedPort.interface
-            await Task.detached {
-                Self.bounce(interface: iface)
-            }.value
-
-            try? await Task.sleep(for: .seconds(3))
-            isRepairing = false
-
-        } catch {
-            print("[TBPreflight] Discovery failed:", error)
-        }
+        try await runAdminScript(script)
     }
 
-    private nonisolated func hasAnyLinkLocalIP() -> Bool {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0 else { return false }
-        defer { freeifaddrs(ifaddr) }
+    // MARK: - Admin Runner
 
-        var ptr = ifaddr
-        while let interfaceData = ptr?.pointee {
-            defer { ptr = interfaceData.ifa_next }
-            guard interfaceData.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-
-            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(interfaceData.ifa_addr,
-                        socklen_t(interfaceData.ifa_addr.pointee.sa_len),
-                        &hostname, socklen_t(hostname.count),
-                        nil, 0, NI_NUMERICHOST)
-
-            if String(cString: hostname).hasPrefix("169.254.") { return true }
-        }
-        return false
-    }
-
-    private static func bounce(interface: String) {
-        let script = "/sbin/ifconfig \(interface) down && /sbin/ifconfig \(interface) up"
-        runAdminScript(script)
-    }
-
-    private static func runAdminScript(_ shell: String) {
+    private func runAdminScript(_ shell: String) async throws {
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -117,11 +72,7 @@ actor ThunderboltPreflight {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", appleScript]
 
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            print("[TBPreflight] osascript failed:", error)
-        }
+        try process.run()
+        process.waitUntilExit()
     }
 }

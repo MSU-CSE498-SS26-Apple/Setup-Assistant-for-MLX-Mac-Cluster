@@ -246,8 +246,13 @@ final class ClusterLeader {
     }
 
     private func getLeaderIP() -> String {
-        if connectedPeers.count == 1 { return "127.0.0.1" }
-        return discoverActualIP() ?? "127.0.0.1"
+        let worldSize = connectedPeers.count
+
+        if worldSize <= 1 {
+            return "127.0.0.1"
+        }
+
+        return "10.200.0.1"
     }
     
     private func getLocalIPAddresses() -> [String] {
@@ -273,7 +278,7 @@ final class ClusterLeader {
                         nil, 0, NI_NUMERICHOST)
 
             let ip = String(cString: hostname)
-            if ip.hasPrefix("169.254.") {
+            if ip.hasPrefix("10.200.0.") {
                 addresses.append(ip)
             }
         }
@@ -371,8 +376,8 @@ final class ClusterLeader {
                 )
             }
             return
+        
         }
-
         print("[ClusterLeader] Launching distributed MLX job...")
 
         let jobID = UUID().uuidString
@@ -449,6 +454,15 @@ final class ClusterLeader {
             peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index + 1))
         }
 
+        // Configure deterministic Thunderbolt if distributed
+        if peersList.count > 1 {
+            Task.detached {
+                await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: 0)
+            }
+
+            Thread.sleep(forTimeInterval: 1.0)
+        }
+        
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
             masterAddr: getLeaderIP(),
