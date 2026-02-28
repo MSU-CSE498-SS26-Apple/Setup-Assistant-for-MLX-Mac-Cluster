@@ -70,9 +70,6 @@ final class DiscoveryService {
             self?.leader?.refreshSelfInfo()
         }
         self.discoveryMonitor?.start()
-        Task.detached {
-            await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: 0)
-        }
     }
     
     func start() {
