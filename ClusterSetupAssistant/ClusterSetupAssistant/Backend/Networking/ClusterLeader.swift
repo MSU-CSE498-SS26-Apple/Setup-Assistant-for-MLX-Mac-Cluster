@@ -361,8 +361,8 @@ final class ClusterLeader {
 
     // MARK: - Cluster Launch
 
-    func launchCluster(scriptURL: URL) {
-        Thread.sleep(forTimeInterval: 2.0)
+    func launchCluster(scriptURL: URL) async{
+        try? await Task.sleep(for: .seconds(2))
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
@@ -456,11 +456,11 @@ final class ClusterLeader {
 
         // Configure deterministic Thunderbolt if distributed
         if peersList.count > 1 {
-            Task.detached {
-                await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: 0)
-            }
+            print("[ClusterLeader] Preparing deterministic Thunderbolt networking...")
 
-            Thread.sleep(forTimeInterval: 1.0)
+            await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: 0)
+
+            print("[ClusterLeader] Thunderbolt configured.")
         }
         
         let clusterConfig = ClusterConfig(
