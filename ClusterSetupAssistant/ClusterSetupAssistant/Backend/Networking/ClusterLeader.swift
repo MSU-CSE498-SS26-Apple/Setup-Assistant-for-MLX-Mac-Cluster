@@ -15,6 +15,7 @@ final class ClusterLeader {
     var name: String = ""
     var devices: Devices
 
+    private var configuredPeers = Set<String>()
     private var readyPeers = Set<String>()
     private let peerQueue = DispatchQueue(label: "com.clustersetup.leader.peers", qos: .userInitiated)
 
@@ -177,6 +178,8 @@ final class ClusterLeader {
                     }) {
                         self.connectedPeers[idx].info["ip_addresses"] = [ip]
                     }
+
+                    configuredPeers.insert(uuid)
 
                     self.broadcastClusterState()
 
@@ -519,6 +522,20 @@ final class ClusterLeader {
             }
 
             print("[ClusterLeader] Thunderbolt configuration sent to peer.")
+
+            let expectedPeerIDs = Set(
+                peersList
+                    .filter { $0.nodeID != self.nodeID }
+                    .map { $0.nodeID }
+            )
+
+            print("[ClusterLeader] Waiting for peer Thunderbolt confirmation...")
+
+            while configuredPeers != expectedPeerIDs {
+                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2 sec
+            }
+
+            print("[ClusterLeader] All peers configured.")
         }
         
         let clusterConfig = ClusterConfig(
