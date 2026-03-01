@@ -33,6 +33,17 @@ final class RuntimeManager {
     }
 
     func pythonExecutableURL() throws -> URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let venvPath = "\(home)/csa-env/bin/python"
+
+        if FileManager.default.fileExists(atPath: venvPath),
+           pythonHasMLX(path: venvPath) {
+            print("Using CSA virtual environment python:", venvPath)
+            return URL(fileURLWithPath: venvPath)
+        }
+
+        print("CSA venv not usable, falling back to login shell resolution")
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["bash", "-lc", "which python3"]
@@ -52,14 +63,14 @@ final class RuntimeManager {
                 .trimmingCharacters(in: .whitespacesAndNewlines),
             !path.isEmpty
         else {
-            throw runtimeError("Could not resolve python3 from login shell")
+            throw runtimeError("Could not resolve python3")
         }
 
         print("Resolved python3 via login shell:", path)
 
         return URL(fileURLWithPath: path)
     }
-
+    
     func ensureEnvironment() throws {
         let pythonExec = try pythonExecutableURL()
 
