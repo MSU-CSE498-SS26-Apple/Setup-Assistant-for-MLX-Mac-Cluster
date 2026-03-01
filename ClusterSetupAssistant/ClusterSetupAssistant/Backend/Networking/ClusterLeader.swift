@@ -165,6 +165,20 @@ final class ClusterLeader {
                     } else {
                         print("[Leader] peer_update for unknown id \(id) (maybe already removed)")
                     }
+                    
+                case "thunderboltConfigured":
+                    guard let uuid = json["uuid"] as? String,
+                          let ip = json["ip"] as? String else { return }
+
+                    print("[ClusterLeader] Peer TB configured:", ip)
+
+                    if let idx = self.connectedPeers.firstIndex(where: {
+                        $0.info["node_id"] as? String == uuid
+                    }) {
+                        self.connectedPeers[idx].info["ip_addresses"] = [ip]
+                    }
+
+                    self.broadcastClusterState()
 
                 default:
                     print("[ClusterLeader] Unknown message type: \(json)")
@@ -232,8 +246,8 @@ final class ClusterLeader {
             "ifaceMap": extract_interface(),
             "tb_ports": tbPortsPayload,
             "role": "leader",
-            "is_self": true
-        ]
+            "is_self": true ]
+        
 
         connectedPeers.append((connection: nil, info: selfInfo))
     }
@@ -278,7 +292,7 @@ final class ClusterLeader {
                         nil, 0, NI_NUMERICHOST)
 
             let ip = String(cString: hostname)
-            if ip.hasPrefix("10.200.0.") {
+            if ip.hasPrefix("192.168.") {
                 addresses.append(ip)
             }
         }
@@ -454,38 +468,57 @@ final class ClusterLeader {
             peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index + 1))
         }
         
-        let cablePairs = buildCablePairs(from: connectedPeers)
+        if peersList.count == 2 {
 
-        for (subnetIndex, pair) in cablePairs.enumerated() {
-
-            do {
-                if pair.rankA == 0 {
-                    try await ThunderboltPreflight.shared.configureInterface(
-                        interface: pair.ifaceA,
-                        subnetIndex: subnetIndex,
-                        isFirstInPair: true
-                    )
-                }
-
-                if pair.rankB == 0 {
-                    try await ThunderboltPreflight.shared.configureInterface(
-                        interface: pair.ifaceB,
-                        subnetIndex: subnetIndex,
-                        isFirstInPair: false
-                    )
-                }
-            } catch {
-                print("[ClusterLeader] Thunderbolt config failed:", error)
-            }
-        }
-
-        // Configure deterministic Thunderbolt if distributed
-        if peersList.count > 1 {
             print("[ClusterLeader] Preparing deterministic Thunderbolt networking...")
 
-            await ThunderboltPreflight.shared.prepareDeterministicThunderbolt()
+            let cablePairs = buildCablePairs(from: connectedPeers)
 
-            print("[ClusterLeader] Thunderbolt configured.")
+            guard let pair = cablePairs.first else {
+                print("[ClusterLeader] No cable pairs found")
+                return
+            }
+
+            let subnetIndex = 0
+            do {
+                try await ThunderboltPreflight.shared.configureInterface(
+                    interface: pair.ifaceA,
+                    subnetIndex: subnetIndex,
+                    isFirstInPair: true
+                )
+
+                let leaderIP = "192.168.\(subnetIndex).1"
+
+                if let idx = connectedPeers.firstIndex(where: {
+                    $0.info["node_id"] as? String == self.nodeID
+                }) {
+                    connectedPeers[idx].info["ip_addresses"] = [leaderIP]
+                }
+
+            } catch {
+                print("[ClusterLeader] Leader TB config failed:", error)
+                return
+            }
+
+            // Send peer its assignment
+            let peerNode = peersList.first { $0.rank == 1 }
+
+            if let peerNode,
+               let connection = connectedPeers.first(where: {
+                   $0.info["node_id"] as? String == peerNode.nodeID
+               })?.connection {
+
+                let payload: [String: Any] = [
+                    "type": "configureThunderbolt",
+                    "interface": pair.ifaceB,
+                    "subnetIndex": subnetIndex,
+                    "isFirstInPair": false
+                ]
+
+                sendJSON(payload, over: connection)
+            }
+
+            print("[ClusterLeader] Thunderbolt configuration sent to peer.")
         }
         
         let clusterConfig = ClusterConfig(

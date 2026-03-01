@@ -253,6 +253,37 @@ final class ClusterPeer {
         case "graph_update":
             print("Received graph update")
             GraphDecoder.decodeAndApply(json)
+            
+        case "configureThunderbolt":
+            if let iface = json["interface"] as? String,
+               let subnetIndex = json["subnetIndex"] as? Int,
+               let isFirst = json["isFirstInPair"] as? Bool {
+
+                Task {
+                    do {
+                        try await ThunderboltPreflight.shared.configureInterface(
+                            interface: iface,
+                            subnetIndex: subnetIndex,
+                            isFirstInPair: isFirst
+                        )
+
+                        let ip = isFirst
+                            ? "192.168.\(subnetIndex).1"
+                            : "192.168.\(subnetIndex).2"
+
+                        let reply: [String: Any] = [
+                            "type": "thunderboltConfigured",
+                            "uuid": self.nodeID,
+                            "ip": ip
+                        ]
+
+                        sendJSON(reply, over: self.connection)
+
+                    } catch {
+                        print("[ClusterPeer] TB config failed:", error)
+                    }
+                }
+            }
 
         default:
             print("Unknown message type:", type)
@@ -265,4 +296,5 @@ final class ClusterPeer {
             "node_id": nodeID
         ], over: self.connection)
     }
+    
 }
