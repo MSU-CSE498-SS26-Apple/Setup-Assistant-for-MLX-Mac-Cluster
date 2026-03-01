@@ -378,8 +378,10 @@ final class ClusterLeader {
 
     // MARK: - Cluster Launch
 
-    func launchCluster(scriptURL: URL) async{
+    func launchCluster(scriptURL: URL) async {
+
         try? await Task.sleep(for: .seconds(2))
+
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
@@ -393,41 +395,27 @@ final class ClusterLeader {
                 )
             }
             return
-        
         }
+
         print("[ClusterLeader] Launching distributed MLX job...")
 
         let jobID = UUID().uuidString
 
+        // Read script
         let originalScript: String
         do {
             originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
         } catch {
-            let msg = "Failed to read script: \((error as NSError).localizedDescription)"
-            print("[ClusterLeader] \(msg)")
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
+            print("[ClusterLeader] Failed to read script:", error)
             return
         }
 
         guard let scriptData = originalScript.data(using: .utf8) else {
-            let msg = "Failed to encode script as UTF-8"
-            print("[ClusterLeader] \(msg)")
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
+            print("[ClusterLeader] Failed to encode script")
             return
         }
 
+        // Collect assets
         let scriptFolder = scriptURL.deletingLastPathComponent()
         let assets: [AssetFile]
         do {
@@ -447,31 +435,7 @@ final class ClusterLeader {
             assets: assets
         )
 
-        let sorted = connectedPeers.sorted {
-            ($0.info["node_id"] as? String ?? "") <
-            ($1.info["node_id"] as? String ?? "")
-        }
-
-        var peersList: [PeerInfo] = []
-
-        if let leader = sorted.first(where: { ($0.info["node_id"] as? String) == self.nodeID }),
-           let nodeID = leader.info["node_id"] as? String,
-           let hostname = leader.info["hostname"] as? String,
-           let ips = leader.info["ip_addresses"] as? [String] {
-            peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: 0))
-        }
-
-        let others = sorted.filter { ($0.info["node_id"] as? String) != self.nodeID }
-
-        for (index, peer) in others.enumerated() {
-            guard let nodeID = peer.info["node_id"] as? String,
-                  let hostname = peer.info["hostname"] as? String,
-                  let ips = peer.info["ip_addresses"] as? [String]
-            else { continue }
-            peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index + 1))
-        }
-        
-        if peersList.count == 2 {
+        if connectedPeers.count == 2 {
 
             print("[ClusterLeader] Preparing deterministic Thunderbolt networking...")
 
@@ -483,6 +447,8 @@ final class ClusterLeader {
             }
 
             let subnetIndex = 0
+
+            // Configure leader interface
             do {
                 try await ThunderboltPreflight.shared.configureInterface(
                     interface: pair.ifaceA,
@@ -504,12 +470,10 @@ final class ClusterLeader {
             }
 
             // Send peer its assignment
-            let peerNode = peersList.first { $0.rank == 1 }
-
-            if let peerNode,
-               let connection = connectedPeers.first(where: {
-                   $0.info["node_id"] as? String == peerNode.nodeID
-               })?.connection {
+            if let peerTuple = connectedPeers.first(where: {
+                ($0.info["node_id"] as? String) != self.nodeID
+            }),
+               let connection = peerTuple.connection {
 
                 let payload: [String: Any] = [
                     "type": "configureThunderbolt",
@@ -522,22 +486,62 @@ final class ClusterLeader {
             }
 
             print("[ClusterLeader] Thunderbolt configuration sent to peer.")
-
+            
             let expectedPeerIDs = Set(
-                peersList
-                    .filter { $0.nodeID != self.nodeID }
-                    .map { $0.nodeID }
+                connectedPeers
+                    .compactMap { $0.info["node_id"] as? String }
+                    .filter { $0 != self.nodeID }
             )
 
             print("[ClusterLeader] Waiting for peer Thunderbolt confirmation...")
 
             while configuredPeers != expectedPeerIDs {
-                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2 sec
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
 
             print("[ClusterLeader] All peers configured.")
         }
         
+        let sorted = connectedPeers.sorted {
+            ($0.info["node_id"] as? String ?? "") <
+            ($1.info["node_id"] as? String ?? "")
+        }
+
+        var peersList: [PeerInfo] = []
+
+        if let leader = sorted.first(where: { ($0.info["node_id"] as? String) == self.nodeID }),
+           let nodeID = leader.info["node_id"] as? String,
+           let hostname = leader.info["hostname"] as? String,
+           let ips = leader.info["ip_addresses"] as? [String] {
+
+            peersList.append(
+                PeerInfo(
+                    nodeID: nodeID,
+                    hostname: hostname,
+                    ipAddresses: ips,
+                    rank: 0
+                )
+            )
+        }
+
+        let others = sorted.filter { ($0.info["node_id"] as? String) != self.nodeID }
+
+        for (index, peer) in others.enumerated() {
+            guard let nodeID = peer.info["node_id"] as? String,
+                  let hostname = peer.info["hostname"] as? String,
+                  let ips = peer.info["ip_addresses"] as? [String]
+            else { continue }
+
+            peersList.append(
+                PeerInfo(
+                    nodeID: nodeID,
+                    hostname: hostname,
+                    ipAddresses: ips,
+                    rank: index + 1
+                )
+            )
+        }
+
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
             masterAddr: getLeaderIP(),
@@ -545,23 +549,30 @@ final class ClusterLeader {
         )
 
         for peer in peersList {
+
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
                 job: jobConfig,
                 cluster: clusterConfig,
-                node: NodeConfig(rank: peer.rank, nodeID: peer.nodeID, hostname: peer.hostname),
+                node: NodeConfig(
+                    rank: peer.rank,
+                    nodeID: peer.nodeID,
+                    hostname: peer.hostname
+                ),
                 peers: peersList
             )
 
-            if let tuple = connectedPeers.first(where: { $0.info["node_id"] as? String == peer.nodeID }) {
+            if let tuple = connectedPeers.first(where: {
+                $0.info["node_id"] as? String == peer.nodeID
+            }) {
                 sendLaunchMessage(launchMessage, over: tuple.connection)
             }
         }
 
         scriptURL.stopAccessingSecurityScopedResource()
     }
-
+    
     private func collectAssets(from folder: URL) throws -> [AssetFile] {
         var assets: [AssetFile] = []
         let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)!
