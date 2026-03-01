@@ -453,12 +453,37 @@ final class ClusterLeader {
             else { continue }
             peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index + 1))
         }
+        
+        let cablePairs = buildCablePairs(from: connectedPeers)
+
+        for (subnetIndex, pair) in cablePairs.enumerated() {
+
+            do {
+                if pair.rankA == 0 {
+                    try await ThunderboltPreflight.shared.configureInterface(
+                        interface: pair.ifaceA,
+                        subnetIndex: subnetIndex,
+                        isFirstInPair: true
+                    )
+                }
+
+                if pair.rankB == 0 {
+                    try await ThunderboltPreflight.shared.configureInterface(
+                        interface: pair.ifaceB,
+                        subnetIndex: subnetIndex,
+                        isFirstInPair: false
+                    )
+                }
+            } catch {
+                print("[ClusterLeader] Thunderbolt config failed:", error)
+            }
+        }
 
         // Configure deterministic Thunderbolt if distributed
         if peersList.count > 1 {
             print("[ClusterLeader] Preparing deterministic Thunderbolt networking...")
 
-            await ThunderboltPreflight.shared.prepareDeterministicThunderbolt(rank: 0)
+            await ThunderboltPreflight.shared.prepareDeterministicThunderbolt()
 
             print("[ClusterLeader] Thunderbolt configured.")
         }
@@ -497,6 +522,44 @@ final class ClusterLeader {
             assets.append(AssetFile(relativePath: relative, base64Data: data.base64EncodedString()))
         }
         return assets
+    }
+    
+    private func buildCablePairs(from peers: [(connection: NWConnection?, info: [String: Any])]) -> [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] {
+
+        var pairs: [(Int, String, Int, String)] = []
+
+        let sorted = peers.sorted {
+            ($0.info["node_id"] as? String ?? "") <
+            ($1.info["node_id"] as? String ?? "")
+        }
+
+        for (rank, peer) in sorted.enumerated() {
+
+            guard let ports = peer.info["tb_ports"] as? [[String: Any]] else { continue }
+
+            for port in ports {
+                guard
+                    let iface = port["interface"] as? String,
+                    let localUUID = port["portUUID"] as? String,
+                    let remoteUUID = port["connectedToUUID"] as? String
+                else { continue }
+
+                for (otherRank, otherPeer) in sorted.enumerated() {
+                    if otherRank == rank { continue }
+
+                    guard let otherPorts = otherPeer.info["tb_ports"] as? [[String: Any]] else { continue }
+
+                    if otherPorts.contains(where: {
+                        ($0["portUUID"] as? String) == remoteUUID &&
+                        ($0["connectedToUUID"] as? String) == localUUID
+                    }) {
+                        pairs.append((rank, iface, otherRank, iface))
+                    }
+                }
+            }
+        }
+
+        return pairs
     }
 
 }

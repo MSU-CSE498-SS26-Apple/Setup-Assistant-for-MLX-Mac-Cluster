@@ -137,29 +137,39 @@ final class MLXJobRunner {
         }
     }
 
-    private func writeHostfile(peers: [PeerInfo], basePort: Int) throws -> String {
-        var hostEntries: [[String]] = Array(repeating: [], count: peers.count)
+    private func writeHostfile(
+        peers: [PeerInfo],
+        basePort: Int
+    ) throws -> String {
 
-        for peer in peers {
-            guard let ip = selectBestIP(from: peer.ipAddresses) else {
-                throw jobError("Peer \(peer.nodeID) missing usable IP")
+        let sorted = peers.sorted { $0.rank < $1.rank }
+
+        var hostEntries: [[String]] = []
+
+        for peer in sorted {
+            guard let tbIP = peer.ipAddresses.first(where: {
+                $0.hasPrefix("192.168.")
+            }) else {
+                throw jobError("Peer \(peer.nodeID) missing deterministic Thunderbolt IP")
             }
+
             let port = basePort + peer.rank
+            let endpoint = "\(tbIP):\(port)"
 
-            if ip.contains(":") {
-                hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
-            } else {
-                hostEntries[peer.rank] = ["\(ip):\(port)"]
-            }
+            hostEntries.append([endpoint])
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_hostfile.json")
+            .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 
-        let data = try JSONSerialization.data(withJSONObject: hostEntries, options: [.prettyPrinted])
+        let data = try JSONSerialization.data(
+            withJSONObject: hostEntries,
+            options: [.prettyPrinted]
+        )
+
         try data.write(to: tempURL)
 
-        print("Wrote hostfile:")
+        print("Wrote deterministic ring hostfile:")
         print(String(data: data, encoding: .utf8)!)
 
         return tempURL.path
@@ -167,18 +177,5 @@ final class MLXJobRunner {
 
     private func jobError(_ message: String) -> NSError {
         NSError(domain: "MLXJobRunner", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
-    }
-
-    private func selectBestIP(from ips: [String]) -> String? {
-        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") && !$0.hasPrefix("169.254.10.") }) {
-            return tbIPv4
-        }
-        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
-            return tbIPv4
-        }
-        if let ipv4 = ips.first(where: { !$0.contains(":") }) {
-            return ipv4
-        }
-        return ips.first
     }
 }

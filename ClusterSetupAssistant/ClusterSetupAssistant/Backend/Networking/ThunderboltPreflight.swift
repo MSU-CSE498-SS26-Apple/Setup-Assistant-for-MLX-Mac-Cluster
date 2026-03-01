@@ -15,10 +15,9 @@ actor ThunderboltPreflight {
     private let subnetBase = "10.200.0."
     private let netmask = "255.255.255.0"
 
-    func prepareDeterministicThunderbolt(rank: Int) async {
+    func prepareDeterministicThunderbolt() async {
         do {
             try await disableBridge()
-            try await configureInterface(rank: rank)
         } catch {
             print("[TBPreflight] Failed:", error)
         }
@@ -27,33 +26,25 @@ actor ThunderboltPreflight {
     // MARK: - Disable Bridge
 
     private func disableBridge() async throws {
-        print("[TBPreflight] Removing Thunderbolt Bridge")
-
         let script = """
-        networksetup -removenetworkservice "Thunderbolt Bridge" 2>/dev/null || true
-        ifconfig bridge0 destroy 2>/dev/null || true
+        networksetup -setnetworkserviceenabled "Thunderbolt Bridge" off
         """
-
         try await runAdminScript(script)
     }
-
+    
     // MARK: - Configure Interface
+    
+    func configureInterface(
+        interface: String,
+        subnetIndex: Int,
+        isFirstInPair: Bool
+    ) async throws {
 
-    private func configureInterface(rank: Int) async throws {
-        let ports = try ThunderboltDiscovery.discoverLocalPorts()
-
-        guard let connected = ports.first(where: { $0.connectedToUUID != nil }) else {
-            print("[TBPreflight] No connected TB port")
-            return
-        }
-
-        let iface = connected.interface
-        let ip = subnetBase + String(rank + 1)
-
-        print("[TBPreflight] Assigning \(ip) to \(iface)")
+        let base = "192.168.\(subnetIndex)"
+        let ip = isFirstInPair ? "\(base).1" : "\(base).2"
 
         let script = """
-        /sbin/ifconfig \(iface) inet \(ip) netmask \(netmask) up
+        /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252 up
         """
 
         try await runAdminScript(script)
