@@ -375,9 +375,7 @@ final class ClusterLeader {
             print("[ClusterLeader] Failed to launch:", error)
         }
     }
-
-    // MARK: - Cluster Launch
-
+    
     func launchCluster(scriptURL: URL) async {
 
         try? await Task.sleep(for: .seconds(2))
@@ -387,13 +385,6 @@ final class ClusterLeader {
         } catch {
             let msg = (error as NSError).localizedDescription
             print("[ClusterLeader] Runtime setup failed:", msg)
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
             return
         }
 
@@ -401,30 +392,14 @@ final class ClusterLeader {
 
         let jobID = UUID().uuidString
 
-        // Read script
-        let originalScript: String
-        do {
-            originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
-        } catch {
-            print("[ClusterLeader] Failed to read script:", error)
+        guard let originalScript = try? String(contentsOf: scriptURL),
+              let scriptData = originalScript.data(using: .utf8)
+        else {
+            print("[ClusterLeader] Failed to read script")
             return
         }
 
-        guard let scriptData = originalScript.data(using: .utf8) else {
-            print("[ClusterLeader] Failed to encode script")
-            return
-        }
-
-        // Collect assets
-        let scriptFolder = scriptURL.deletingLastPathComponent()
-        let assets: [AssetFile]
-        do {
-            assets = try collectAssets(from: scriptFolder)
-            print("[ClusterLeader] Collected \(assets.count) asset(s)")
-        } catch {
-            print("[ClusterLeader] Failed collecting assets:", error)
-            return
-        }
+        let assets = (try? collectAssets(from: scriptURL.deletingLastPathComponent())) ?? []
 
         let jobConfig = JobConfig(
             jobID: jobID,
@@ -435,101 +410,100 @@ final class ClusterLeader {
             assets: assets
         )
 
-        if connectedPeers.count == 2 {
-
-            print("[ClusterLeader] Preparing deterministic Thunderbolt networking...")
-
-            let cablePairs = buildCablePairs(from: connectedPeers)
-
-            guard let pair = cablePairs.first else {
-                print("[ClusterLeader] No cable pairs found")
-                return
-            }
-
-            let subnetIndex = 0
-
-            // Configure leader interface
-            do {
-                try await ThunderboltPreflight.shared.configureInterface(
-                    interface: pair.ifaceA,
-                    subnetIndex: subnetIndex,
-                    isFirstInPair: true
-                )
-
-                let leaderIP = "192.168.\(subnetIndex).1"
-
-                if let idx = connectedPeers.firstIndex(where: {
-                    $0.info["node_id"] as? String == self.nodeID
-                }) {
-                    connectedPeers[idx].info["ip_addresses"] = [leaderIP]
-                }
-
-            } catch {
-                print("[ClusterLeader] Leader TB config failed:", error)
-                return
-            }
-
-            // Send peer its assignment
-            if let peerTuple = connectedPeers.first(where: {
-                ($0.info["node_id"] as? String) != self.nodeID
-            }),
-               let connection = peerTuple.connection {
-
-                let payload: [String: Any] = [
-                    "type": "configureThunderbolt",
-                    "interface": pair.ifaceB,
-                    "subnetIndex": subnetIndex,
-                    "isFirstInPair": false
-                ]
-
-                sendJSON(payload, over: connection)
-            }
-
-            print("[ClusterLeader] Thunderbolt configuration sent to peer.")
-            
-            let expectedPeerIDs = Set(
-                connectedPeers
-                    .compactMap { $0.info["node_id"] as? String }
-                    .filter { $0 != self.nodeID }
-            )
-
-            print("[ClusterLeader] Waiting for peer Thunderbolt confirmation...")
-
-            while configuredPeers != expectedPeerIDs {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-            }
-
-            print("[ClusterLeader] All peers configured.")
-        }
-        
-        let sorted = connectedPeers.sorted {
+        let sortedByID = connectedPeers.sorted {
             ($0.info["node_id"] as? String ?? "") <
             ($1.info["node_id"] as? String ?? "")
         }
 
-        var peersList: [PeerInfo] = []
+        let cablePairs = buildCablePairs(from: sortedByID)
 
-        if let leader = sorted.first(where: { ($0.info["node_id"] as? String) == self.nodeID }),
-           let nodeID = leader.info["node_id"] as? String,
-           let hostname = leader.info["hostname"] as? String,
-           let ips = leader.info["ip_addresses"] as? [String] {
+        if sortedByID.count == 1 {
 
-            peersList.append(
+            print("[ClusterLeader] Single-node launch — local execution")
+
+            guard
+                let nodeID = sortedByID[0].info["node_id"] as? String,
+                let hostname = sortedByID[0].info["hostname"] as? String,
+                let ips = sortedByID[0].info["ip_addresses"] as? [String]
+            else { return }
+
+            let peersList = [
                 PeerInfo(
                     nodeID: nodeID,
                     hostname: hostname,
                     ipAddresses: ips,
                     rank: 0
                 )
+            ]
+
+            let clusterConfig = ClusterConfig(
+                worldSize: 1,
+                masterAddr: ips.first ?? "127.0.0.1",
+                masterPort: 32323
             )
+
+            let launchMessage = MLXLaunchMessage(
+                type: .launch,
+                protocolVersion: 1,
+                job: jobConfig,
+                cluster: clusterConfig,
+                node: NodeConfig(rank: 0, nodeID: nodeID, hostname: hostname),
+                peers: peersList
+            )
+
+            do {
+                let runner = MLXJobRunner()
+                try runner.start(launch: launchMessage)
+            } catch {
+                print("[ClusterLeader] Local launch failed:", error)
+            }
+
+            scriptURL.stopAccessingSecurityScopedResource()
+            return
         }
 
-        let others = sorted.filter { ($0.info["node_id"] as? String) != self.nodeID }
+        // Build adjacency
+        var adjacency: [Int: [Int]] = [:]
 
-        for (index, peer) in others.enumerated() {
-            guard let nodeID = peer.info["node_id"] as? String,
-                  let hostname = peer.info["hostname"] as? String,
-                  let ips = peer.info["ip_addresses"] as? [String]
+        for pair in cablePairs {
+            adjacency[pair.rankA, default: []].append(pair.rankB)
+            adjacency[pair.rankB, default: []].append(pair.rankA)
+        }
+
+        var traversal: [Int] = []
+        var visited = Set<Int>()
+        var current = 0
+        var previous: Int? = nil
+
+        while !visited.contains(current) {
+            traversal.append(current)
+            visited.insert(current)
+
+            let neighbors = adjacency[current] ?? []
+            let next = neighbors.first { $0 != previous }
+
+            previous = current
+            guard let next else { break }
+            current = next
+        }
+
+        if traversal.count != sortedByID.count {
+            print("[ClusterLeader] Topology does not form closed ring")
+            return
+        }
+
+        print("[ClusterLeader] Physical ring order:", traversal)
+
+        var peersList: [PeerInfo] = []
+
+        for (rank, originalIndex) in traversal.enumerated() {
+
+            let peer = sortedByID[originalIndex]
+
+            guard
+                let nodeID = peer.info["node_id"] as? String,
+                let hostname = peer.info["hostname"] as? String,
+                let ips = peer.info["ip_addresses"] as? [String]
             else { continue }
 
             peersList.append(
@@ -537,10 +511,89 @@ final class ClusterLeader {
                     nodeID: nodeID,
                     hostname: hostname,
                     ipAddresses: ips,
-                    rank: index + 1
+                    rank: rank
                 )
             )
         }
+
+        guard let myRank = peersList.first(where: { $0.nodeID == self.nodeID })?.rank else {
+            print("[ClusterLeader] Could not determine my rank")
+            return
+        }
+
+        print("[ClusterLeader] Configuring Thunderbolt ring...")
+
+        for subnetIndex in 0..<traversal.count {
+
+            let a = traversal[subnetIndex]
+            let b = traversal[(subnetIndex + 1) % traversal.count]
+
+            guard let pair = cablePairs.first(where: {
+                ($0.rankA == a && $0.rankB == b) ||
+                ($0.rankA == b && $0.rankB == a)
+            }) else {
+                print("[ClusterLeader] Missing cable between \(a) and \(b)")
+                return
+            }
+
+            do {
+
+                if pair.rankA == myRank {
+                    try await ThunderboltPreflight.shared.configureInterface(
+                        interface: pair.ifaceA,
+                        subnetIndex: subnetIndex,
+                        isFirstInPair: true
+                    )
+                }
+
+                if pair.rankB == myRank {
+                    try await ThunderboltPreflight.shared.configureInterface(
+                        interface: pair.ifaceB,
+                        subnetIndex: subnetIndex,
+                        isFirstInPair: false
+                    )
+                }
+
+                // Leader instructs peers
+                if myRank == 0 {
+
+                    let peerRank = (pair.rankA == myRank) ? pair.rankB : pair.rankA
+
+                    if let peerNodeID = peersList.first(where: { $0.rank == peerRank })?.nodeID,
+                       let connection = connectedPeers.first(where: {
+                           $0.info["node_id"] as? String == peerNodeID
+                       })?.connection {
+
+                        let payload: [String: Any] = [
+                            "type": "configureThunderbolt",
+                            "interface": (pair.rankA == peerRank) ? pair.ifaceA : pair.ifaceB,
+                            "subnetIndex": subnetIndex,
+                            "isFirstInPair": false
+                        ]
+
+                        sendJSON(payload, over: connection)
+                    }
+                }
+
+            } catch {
+                print("[ClusterLeader] Thunderbolt configuration failed:", error)
+                return
+            }
+        }
+
+        let expectedPeerIDs = Set(
+            peersList
+                .filter { $0.nodeID != self.nodeID }
+                .map { $0.nodeID }
+        )
+
+        print("[ClusterLeader] Waiting for peers to confirm...")
+
+        while configuredPeers != expectedPeerIDs {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+
+        print("[ClusterLeader] All peers configured.")
 
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
@@ -571,8 +624,11 @@ final class ClusterLeader {
         }
 
         scriptURL.stopAccessingSecurityScopedResource()
+
+        print("[ClusterLeader] N-node ring launch complete.")
     }
-    
+
+  
     private func collectAssets(from folder: URL) throws -> [AssetFile] {
         var assets: [AssetFile] = []
         let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)!
@@ -585,7 +641,9 @@ final class ClusterLeader {
         return assets
     }
     
-    private func buildCablePairs(from peers: [(connection: NWConnection?, info: [String: Any])]) -> [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] {
+    private func buildCablePairs(
+        from peers: [(connection: NWConnection?, info: [String: Any])]
+    ) -> [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] {
 
         var pairs: [(Int, String, Int, String)] = []
 
@@ -594,27 +652,41 @@ final class ClusterLeader {
             ($1.info["node_id"] as? String ?? "")
         }
 
-        for (rank, peer) in sorted.enumerated() {
+        for (rankA, peerA) in sorted.enumerated() {
 
-            guard let ports = peer.info["tb_ports"] as? [[String: Any]] else { continue }
+            guard let portsA = peerA.info["tb_ports"] as? [[String: Any]] else {
+                continue
+            }
 
-            for port in ports {
+            for portA in portsA {
+
                 guard
-                    let iface = port["interface"] as? String,
-                    let localUUID = port["portUUID"] as? String,
-                    let remoteUUID = port["connectedToUUID"] as? String
+                    let ifaceA = portA["interface"] as? String,
+                    let uuidA = portA["portUUID"] as? String,
+                    let connectedToUUID = portA["connectedToUUID"] as? String
                 else { continue }
 
-                for (otherRank, otherPeer) in sorted.enumerated() {
-                    if otherRank == rank { continue }
+                for (rankB, peerB) in sorted.enumerated() {
 
-                    guard let otherPorts = otherPeer.info["tb_ports"] as? [[String: Any]] else { continue }
+                    if rankB <= rankA { continue }
 
-                    if otherPorts.contains(where: {
-                        ($0["portUUID"] as? String) == remoteUUID &&
-                        ($0["connectedToUUID"] as? String) == localUUID
-                    }) {
-                        pairs.append((rank, iface, otherRank, iface))
+                    guard let portsB = peerB.info["tb_ports"] as? [[String: Any]] else {
+                        continue
+                    }
+
+                    for portB in portsB {
+
+                        guard
+                            let ifaceB = portB["interface"] as? String,
+                            let uuidB = portB["portUUID"] as? String,
+                            let connectedBackUUID = portB["connectedToUUID"] as? String
+                        else { continue }
+
+                        if uuidB == connectedToUUID &&
+                           connectedBackUUID == uuidA {
+
+                            pairs.append((rankA, ifaceA, rankB, ifaceB))
+                        }
                     }
                 }
             }

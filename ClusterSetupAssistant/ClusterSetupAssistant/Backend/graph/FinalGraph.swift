@@ -26,12 +26,51 @@ enum FinalGraph {
         print("graph model edges:", edges)
         print("graph model matrix:", matrix)
         
+        let ringOrder = computeRingOrder(tbHosts: tbHosts)
+
+        let reorderedNodes = ringOrder.compactMap { uuid in
+            nodes.first { $0.hostUUID == uuid }
+        }
+
         return GraphModel(
-            nodes: nodes,
+            nodes: reorderedNodes,
             matrix: matrix,
             edges: edges,
             ipAssignments: ipAssignments
         )
+    }
+    
+    static func computeRingOrder(tbHosts: [TBHost]) -> [String] {
+        var adjacency: [String: [String]] = [:]
+
+        for host in tbHosts {
+            for port in host.ports {
+                if let remote = port.connectedToUUID {
+                    adjacency[host.hostUUID, default: []].append(remote)
+                }
+            }
+        }
+
+        guard let start = tbHosts.first?.hostUUID else { return [] }
+
+        var order: [String] = []
+        var visited = Set<String>()
+        var current = start
+        var previous: String? = nil
+
+        while !visited.contains(current) {
+            order.append(current)
+            visited.insert(current)
+
+            let neighbors = adjacency[current] ?? []
+            let next = neighbors.first { $0 != previous }
+
+            previous = current
+            guard let next else { break }
+            current = next
+        }
+
+        return order
     }
     
 }
