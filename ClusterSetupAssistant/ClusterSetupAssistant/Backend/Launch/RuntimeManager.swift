@@ -113,7 +113,7 @@ final class RuntimeManager {
     func launch(_ launch: MLXLaunchMessage) throws {
         try ensureEnvironment()
         try jobRunner.start(launch: launch)
-    }
+    }   
 
     func stop(jobID: String) {
         jobRunner.stop()

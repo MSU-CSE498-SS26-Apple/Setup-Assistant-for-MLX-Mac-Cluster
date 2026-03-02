@@ -41,12 +41,22 @@ enum FinalGraph {
     }
     
     static func computeRingOrder(tbHosts: [TBHost]) -> [String] {
-        var adjacency: [String: [String]] = [:]
-
+        // Build a map from portUUID → hostUUID so we can resolve
+        // connectedToUUID (which is a remote *port* UUID) to a host.
+        var portToHost: [String: String] = [:]
         for host in tbHosts {
             for port in host.ports {
-                if let remote = port.connectedToUUID {
-                    adjacency[host.hostUUID, default: []].append(remote)
+                portToHost[port.portUUID] = host.hostUUID
+            }
+        }
+
+        // adjacency: hostUUID → [neighbour hostUUID]
+        var adjacency: [String: [String]] = [:]
+        for host in tbHosts {
+            for port in host.ports {
+                if let remotePortUUID = port.connectedToUUID,
+                   let remoteHostUUID = portToHost[remotePortUUID] {
+                    adjacency[host.hostUUID, default: []].append(remoteHostUUID)
                 }
             }
         }

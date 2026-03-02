@@ -50,7 +50,7 @@ struct GraphModel: Codable {
     let matrix: [[Int]]
     let edges: [GraphEdge]
     
-    let ipAssignments: [String: [InterfaceIP]]? // hostUUID -> [InterfaceIP]
+    let ipAssignments: [String: [String: InterfaceIP]]? // hostUUID -> [edgeIndex (as String) -> InterfaceIP]
 }
 
 // for reverse indexing ports to their host and port indices :P
