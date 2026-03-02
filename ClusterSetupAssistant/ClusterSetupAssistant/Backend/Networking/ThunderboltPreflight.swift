@@ -12,9 +12,6 @@ actor ThunderboltPreflight {
     static let shared = ThunderboltPreflight()
     private init() {}
 
-    private let subnetBase = "10.200.0."
-    private let netmask = "255.255.255.0"
-
     func prepareDeterministicThunderbolt() async {
         do {
             try await disableBridge()
@@ -31,9 +28,9 @@ actor ThunderboltPreflight {
         """
         try await runAdminScript(script)
     }
-    
+
     // MARK: - Configure Interface
-    
+
     func configureInterface(
         interface: String,
         subnetIndex: Int,
@@ -42,12 +39,16 @@ actor ThunderboltPreflight {
 
         let base = "192.168.\(subnetIndex)"
         let ip = isFirstInPair ? "\(base).1" : "\(base).2"
-
+        let peer = isFirstInPair ? "\(base).2" : "\(base).1"
+        let network = "\(base).0"
         let script = """
         /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252 up
+        /sbin/route delete -host \(peer) 2>/dev/null || true
+        /sbin/route add -host \(peer) -interface \(interface)
         """
-
+        
         try await runAdminScript(script)
+        print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peer) via \(interface)")
     }
 
     // MARK: - Admin Runner
