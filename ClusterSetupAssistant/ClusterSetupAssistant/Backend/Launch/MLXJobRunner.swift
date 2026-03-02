@@ -174,13 +174,11 @@ final class MLXJobRunner {
             }) else {
                 throw jobError("Peer \(peer.nodeID) missing deterministic Thunderbolt IP")
             }
+            
+            let port0 = "\(tbIP):\(basePort)"
+            let port1 = "\(tbIP):\(basePort + 1)"
 
-            // Each rank listens on the same base port — the ring backend
-            // uses the rank index to determine who connects to whom,
-            // not different ports per rank.
-            let endpoint = "\(tbIP):\(basePort)"
-
-            hostEntries.append([endpoint])
+            hostEntries.append([port0, port1])
         }
 
         let tempURL = FileManager.default.temporaryDirectory

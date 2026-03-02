@@ -467,7 +467,8 @@ final class ClusterLeader {
                         )
                         let assignedIP = "192.168.\(subnetIndex).1"
                         print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignedIP)
-                        peerQueue.async {
+                        // Use sync so we stay on peerQueue and avoid data race after await
+                        peerQueue.sync {
                             if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
                                 self.connectedPeers[idx].info["ip_addresses"] = [assignedIP]
                             }
@@ -484,7 +485,7 @@ final class ClusterLeader {
                         )
                         let assignedIP = "192.168.\(subnetIndex).2"
                         print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignedIP)
-                        peerQueue.async {
+                        peerQueue.sync {
                             if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
                                 self.connectedPeers[idx].info["ip_addresses"] = [assignedIP]
                             }
@@ -535,7 +536,7 @@ final class ClusterLeader {
                 for peerID in peersNeedingConfig {
                     group.addTask {
                         let ip = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-                            self.peerQueue.async {
+                            self.peerQueue.sync {
                                 self.pendingTBConfirmations[peerID] = continuation
                             }
                         }
@@ -545,18 +546,19 @@ final class ClusterLeader {
             }
             print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
 
-            // Refresh peersList IPs now that all peers have configured
-            for i in peersList.indices {
-                let nodeID = peersList[i].nodeID
-                if let ips = connectedPeers.first(where: {
-                    $0.info["node_id"] as? String == nodeID
-                })?.info["ip_addresses"] as? [String] {
-                    peersList[i] = PeerInfo(
-                        nodeID: peersList[i].nodeID,
-                        hostname: peersList[i].hostname,
-                        ipAddresses: ips,
-                        rank: peersList[i].rank
-                    )
+            peerQueue.sync {
+                for i in peersList.indices {
+                    let nodeID = peersList[i].nodeID
+                    if let ips = self.connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == nodeID
+                    })?.info["ip_addresses"] as? [String] {
+                        peersList[i] = PeerInfo(
+                            nodeID: peersList[i].nodeID,
+                            hostname: peersList[i].hostname,
+                            ipAddresses: ips,
+                            rank: peersList[i].rank
+                        )
+                    }
                 }
             }
         }
