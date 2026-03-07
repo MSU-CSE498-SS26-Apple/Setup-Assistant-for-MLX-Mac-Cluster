@@ -10,14 +10,17 @@ import Combine
 
 final class ClusterState: ObservableObject {
 
-   static let shared = ClusterState()
+    static let shared = ClusterState()
 
-  @Published var peers: [[String: Any]] = []
-  @Published var totalPeers: Int = 0
+    @Published var peers: [[String: Any]] = []
+    @Published var totalPeers: Int = 0
     @Published var isLeader: Bool = false
     @Published var localNodeID: String? = nil
     @Published var leaderNodeID: String? = nil
     @Published var isConnectedAsPeer: Bool = false
+    
+    @Published var totalStorage: Int = 0
+    
     
     var hasLeader: Bool {
         leaderNodeID != nil
@@ -63,4 +66,9 @@ final class ClusterState: ObservableObject {
     //        }
     //
     //    }
+    
+    func updateStorage(dif: Int)
+    {
+        self.totalStorage += dif
+    }
 }
