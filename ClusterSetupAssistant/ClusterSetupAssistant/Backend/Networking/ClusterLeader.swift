@@ -286,7 +286,7 @@ final class ClusterLeader {
         let memString = SystemInfo.unifiedMemory
         let memNumber = memString.components(separatedBy: " ").first ?? "0"
         let memoryInt = Int(memNumber) ?? 0
-        ClusterState.shared.updateStorage(dif: memoryInt)
+        ClusterState.shared.setLeaderStorage(storage: memoryInt)
 
         connectedPeers.append((connection: nil, info: selfInfo))
     }

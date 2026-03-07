@@ -19,7 +19,8 @@ final class ClusterState: ObservableObject {
     @Published var leaderNodeID: String? = nil
     @Published var isConnectedAsPeer: Bool = false
     
-    @Published var totalStorage: Int = 0
+    @Published var leaderMemory: Int = 0
+    @Published var totalMemory: Int = 0
     
     
     var hasLeader: Bool {
@@ -67,8 +68,13 @@ final class ClusterState: ObservableObject {
     //
     //    }
     
-    func updateStorage(dif: Int)
+    func setLeaderStorage(storage: Int)
     {
-        self.totalStorage += dif
+        DispatchQueue.main.async {
+            self.leaderMemory = storage
+            
+            // display only the leader's memory for now
+            self.totalMemory = storage
+        }
     }
 }

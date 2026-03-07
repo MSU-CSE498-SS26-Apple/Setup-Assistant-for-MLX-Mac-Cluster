@@ -70,7 +70,7 @@ struct DashboardView: View {
     
     @State var nodeState: NodeState = .running
     
-    @ObservedObject var clusterState = ClusterState.shared
+    @ObservedObject private var clusterState = ClusterState.shared
 
     var isSetup: Bool {
         nodeState != .notSetup && nodeState != .setupInProgress
@@ -101,7 +101,7 @@ struct DashboardView: View {
                             .frame(width: 6, height: 6)
                     }
 
-                    Text("Total Storage: \(clusterState.totalStorage)")
+                    Text("Total Memory: \(clusterState.totalMemory)")
                         .font(.callout)
                         .foregroundColor(.secondary)
 
