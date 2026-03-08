@@ -276,28 +276,18 @@ final class ClusterPeer {
             GraphDecoder.decodeAndApply(json)
             
         case "configureThunderbolt":
-            if let iface = json["interface"] as? String,
-               let ip = json["ip"] as? String,
-               let peerIP = json["peerIP"] as? String {
+            guard let script = json["script"] as? String else { return }
 
-                Task.detached(priority: .userInitiated) {
-                    do {
-                        try await ThunderboltPreflight.shared.configureInterface(
-                            interface: iface,
-                            ip: ip,
-                            peerIP: peerIP
-                        )
-                        let reply: [String: Any] = [
-                            "type": "thunderboltConfigured",
-                            "uuid": self.nodeID,
-                            "ip": ip
-                        ]
-                        DispatchQueue.main.async {
-                            sendJSON(reply, over: self.connection)
-                        }
-                    } catch {
-                        print("[ClusterPeer] TB config failed:", error)
-                    }
+            Task.detached(priority: .userInitiated) {
+                do {
+                    try await ThunderboltPreflight.shared.runAdminScript(script)
+                    sendJSON([
+                        "type": "thunderboltConfigured",
+                        "uuid": self.nodeID,
+                        "ip": ""
+                    ], over: self.connection)
+                } catch {
+                    print("[ClusterPeer] TB config failed:", error)
                 }
             }
 

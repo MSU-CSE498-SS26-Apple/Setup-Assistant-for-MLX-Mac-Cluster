@@ -462,7 +462,8 @@ final class ClusterLeader {
         }
 
         if !isSingleNode {
-            var peersNeedingConfig = Set<String>()
+            var leaderConfigs: [(interface: String, ip: String, peerIP: String)] = []
+            var peerConfigs: [String: [(interface: String, ip: String, peerIP: String)]] = [:]
             var configuredLeaderInterfaces = Set<String>()
 
             for edge in graph.edges {
@@ -470,79 +471,73 @@ final class ClusterLeader {
                 let nodeB = ringNodes[edge.to]
                 let edgeKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
 
-                // Leader is nodeA on this edge
                 if nodeA.hostUUID == self.nodeID,
                    let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey],
                    configuredLeaderInterfaces.insert(assignment.interface).inserted {
-
                     let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
-                    try? await ThunderboltPreflight.shared.configureInterface(
-                        interface: assignment.interface,
-                        ip: assignment.ip,
-                        peerIP: peerIP
-                    )
-                    print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignment.ip)
-                    peerQueue.sync {
-                        if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
-                            self.connectedPeers[idx].info["ip_addresses"] = [assignment.ip]
-                        }
-                    }
+                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
                 }
 
-                // Leader is nodeB on this edge
                 if nodeB.hostUUID == self.nodeID,
                    let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey],
                    configuredLeaderInterfaces.insert(assignment.interface).inserted {
-
                     let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
-                    try? await ThunderboltPreflight.shared.configureInterface(
-                        interface: assignment.interface,
-                        ip: assignment.ip,
-                        peerIP: peerIP
-                    )
-                    print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignment.ip)
-                    peerQueue.sync {
-                        if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
-                            self.connectedPeers[idx].info["ip_addresses"] = [assignment.ip]
-                        }
+                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                }
+
+                if nodeA.hostUUID != self.nodeID,
+                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey] {
+                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
+                    peerConfigs[nodeA.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                }
+
+                if nodeB.hostUUID != self.nodeID,
+                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey] {
+                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
+                    peerConfigs[nodeB.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                }
+            }
+
+            // Configure leader's own interfaces — one batched osascript call
+            let leaderScript = leaderConfigs.map { c in
+                """
+                /sbin/ifconfig bridge0 down 2>/dev/null || true
+                /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                """
+            }.joined(separator: "\n")
+
+            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+
+            for config in leaderConfigs {
+                print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
+                peerQueue.sync {
+                    if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                        self.connectedPeers[idx].info["ip_addresses"] = [config.ip]
                     }
                 }
+            }
 
-                // Send configureThunderbolt to peer nodeA
-                if nodeA.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey],
-                   let connection = connectedPeers.first(where: {
-                       $0.info["node_id"] as? String == nodeA.hostUUID
-                   })?.connection,
-                   peersNeedingConfig.insert(nodeA.hostUUID).inserted {
+            // Send one script per peer — one popup per machine
+            let peersNeedingConfig = Set(peerConfigs.keys)
+            for (peerID, configs) in peerConfigs {
+                guard let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peerID
+                })?.connection else { continue }
 
-                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
-                    print("[ClusterLeader] Sending configureThunderbolt to", nodeA.hostUUID, "interface:", assignment.interface)
-                    sendJSON([
-                        "type": "configureThunderbolt",
-                        "interface": assignment.interface,
-                        "ip": assignment.ip,
-                        "peerIP": peerIP
-                    ], over: connection)
-                }
+                let script = configs.map { c in
+                    """
+                    /sbin/ifconfig bridge0 down 2>/dev/null || true
+                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+                    /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                    """
+                }.joined(separator: "\n")
 
-                // Send configureThunderbolt to peer nodeB
-                if nodeB.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey],
-                   let connection = connectedPeers.first(where: {
-                       $0.info["node_id"] as? String == nodeB.hostUUID
-                   })?.connection,
-                   peersNeedingConfig.insert(nodeB.hostUUID).inserted {
-
-                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
-                    print("[ClusterLeader] Sending configureThunderbolt to", nodeB.hostUUID, "interface:", assignment.interface)
-                    sendJSON([
-                        "type": "configureThunderbolt",
-                        "interface": assignment.interface,
-                        "ip": assignment.ip,
-                        "peerIP": peerIP
-                    ], over: connection)
-                }
+                print("[ClusterLeader] Sending configureThunderbolt to", peerID, "(\(configs.count) interface(s))")
+                sendJSON([
+                    "type": "configureThunderbolt",
+                    "script": script
+                ], over: connection)
             }
 
             print("[ClusterLeader] Waiting for TB confirmation from \(peersNeedingConfig.count) peer(s)...")

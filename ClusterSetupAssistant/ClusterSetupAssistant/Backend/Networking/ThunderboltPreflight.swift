@@ -29,7 +29,7 @@ actor ThunderboltPreflight {
     }
     
     // admin runner
-    private func runAdminScript(_ shell: String) async throws {
+    func runAdminScript(_ shell: String) async throws {
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
