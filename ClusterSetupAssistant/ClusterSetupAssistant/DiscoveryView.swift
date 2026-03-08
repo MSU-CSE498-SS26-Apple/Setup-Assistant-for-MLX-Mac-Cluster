@@ -286,9 +286,26 @@ struct DiscoveryView: View {
         case 1:
             points = [CGPoint(x: centerX, y: centerY)]
             
-        case 2, 3:
-            let xs = rowXs(items: nodeCount)
+//        case 2, 3:
+//            let xs = rowXs(items: nodeCount)
+//            points = xs.map { CGPoint(x: $0, y: centerY) }
+            
+        case 2:
+            let xs = rowXs(items: 2)
             points = xs.map { CGPoint(x: $0, y: centerY) }
+
+        case 3:
+            let topY = centerY - verticalSpacing / 2
+            let bottomY = centerY + verticalSpacing / 2
+            let leftX = centerX - horizontalSpacing / 2
+            let rightX = centerX + horizontalSpacing / 2
+
+            // Triangle: top center, bottom-left, bottom-right
+            points = [
+                CGPoint(x: centerX, y: topY),
+                CGPoint(x: leftX, y: bottomY),
+                CGPoint(x: rightX, y: bottomY)
+            ]
             
         case let n where n % 2 == 0:
             let columns = n / 2
