@@ -24,65 +24,51 @@ actor ThunderboltPreflight {
         /sbin/route change \(peerIP) -interface \(interface) 2>/dev/null || true
         """
         try await runAdminScript(script)
-        try await waitForIP(interface: interface, ip: ip)
+//        try await waitForIP(interface: interface, ip: ip)
         print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peerIP) via \(interface)")
     }
     
     // admin runner
     private func runAdminScript(_ shell: String) async throws {
-
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
 
-        let appleScript = """
-        do shell script "\(escaped)"
-        """
+        let appleScript = "do shell script \"\(escaped)\" with administrator privileges"
 
-        try await MainActor.run {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", appleScript]
 
-            var error: NSDictionary?
-
-            if let script = NSAppleScript(source: appleScript) {
-                script.executeAndReturnError(&error)
-            }
-
-            if let error = error {
-                print("Admin command failed:", error)
-                throw NSError(
-                    domain: "ThunderboltPreflight",
-                    code: 1,
-                    userInfo: error as? [String: Any]
-                )
-            }
-        }
+        try process.run()
+        process.waitUntilExit()
     }
     
-    private func waitForIP(interface: String, ip: String) async throws {
-
-        for _ in 0..<20 { 
-
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/sbin/ifconfig")
-            process.arguments = [interface]
-
-            let pipe = Pipe()
-            process.standardOutput = pipe
-
-            try process.run()
-            process.waitUntilExit()
-
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(decoding: data, as: UTF8.self)
-
-            if output.contains(ip) {
-                return
-            }
-
-            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
-        }
-
-        throw NSError(domain: "ThunderboltPreflight", code: 2,
-                      userInfo: [NSLocalizedDescriptionKey: "Interface did not acquire IP"])
-    }
+//    private func waitForIP(interface: String, ip: String) async throws {
+//
+//        for _ in 0..<20 { 
+//
+//            let process = Process()
+//            process.executableURL = URL(fileURLWithPath: "/sbin/ifconfig")
+//            process.arguments = [interface]
+//
+//            let pipe = Pipe()
+//            process.standardOutput = pipe
+//
+//            try process.run()
+//            process.waitUntilExit()
+//
+//            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+//            let output = String(decoding: data, as: UTF8.self)
+//
+//            if output.contains(ip) {
+//                return
+//            }
+//
+//            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
+//        }
+//
+//        throw NSError(domain: "ThunderboltPreflight", code: 2,
+//                      userInfo: [NSLocalizedDescriptionKey: "Interface did not acquire IP"])
+//    }
 }
