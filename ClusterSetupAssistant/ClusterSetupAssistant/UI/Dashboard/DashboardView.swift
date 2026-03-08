@@ -164,12 +164,6 @@ struct DashboardView: View {
             startIfNeeded()
             throughput.startMonitor()
         }
-        .onChange(of: areNodesFound.b) {
-            print("hi")
-            if let temp = leader {
-                temp.createIP()
-            }
-        }
         .onChange(of: discoveryService.devices) { _, newDevices in
             guard peer == nil, leader == nil else { return }
             if let leaderDevice = newDevices.first(where: { $0.isLeader }) {
@@ -219,6 +213,7 @@ struct DashboardView: View {
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
         leader = newLeader
         leaderHolder.leader = newLeader
+        discoveryService.leader = newLeader
 
         discoveryService.becomeLeader(
             onConnection: { connection in

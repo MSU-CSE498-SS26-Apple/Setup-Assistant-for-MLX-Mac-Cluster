@@ -131,8 +131,12 @@ struct LaunchView: View {
                     print("No script selected")
                     return
                 }
+                
+                Task {
+                      await leader.launchCluster(scriptURL: scriptURL)
+                  }
 
-                leader.launchCluster(scriptURL: scriptURL)
+
 
             } label: {
                 Text("Launch Job")

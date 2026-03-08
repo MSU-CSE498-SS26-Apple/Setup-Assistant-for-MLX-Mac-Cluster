@@ -99,7 +99,6 @@ final class ClusterPeer {
     // Get IP addresses
     private func getIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-
         guard getifaddrs(&ifaddr) == 0 else { return [] }
         defer { freeifaddrs(ifaddr) }
 
@@ -108,20 +107,19 @@ final class ClusterPeer {
 
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
-
             let name = String(cString: interface.ifa_name)
-
             guard name != "lo0",
                   interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-
             getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
                         &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
 
-            addresses.append(String(cString: hostname))
+            let ip = String(cString: hostname)
+            if !ip.hasPrefix("127.") {
+                addresses.append(ip)
+            }
         }
-
         return addresses
     }
 
@@ -267,15 +265,6 @@ final class ClusterPeer {
             }
 
             sendPeerReady()
-//        case "ack":
-//            print("Received ACK from leader")
-//            self.didReceiveAck = true
-//            DispatchQueue.main.async {
-////                ClusterState.shared.totalPeers += 1
-//                // cluster_size includes leader and this peer, so it should become 2 immediately
-//                ClusterState.shared.totalPeers = max(ClusterState.shared.totalPeers, size)
-//            }
-//            sendPeerReady()
 
         case "cluster_update":
             print("Received cluster update")
@@ -284,6 +273,37 @@ final class ClusterPeer {
         case "graph_update":
             print("Received graph update")
             GraphDecoder.decodeAndApply(json)
+            
+        case "configureThunderbolt":
+            if let iface = json["interface"] as? String,
+               let subnetIndex = json["subnetIndex"] as? Int,
+               let isFirst = json["isFirstInPair"] as? Bool {
+
+                Task {
+                    do {
+                        try await ThunderboltPreflight.shared.configureInterface(
+                            interface: iface,
+                            subnetIndex: subnetIndex,
+                            isFirstInPair: isFirst
+                        )
+
+                        let ip = isFirst
+                            ? "192.168.\(subnetIndex).1"
+                            : "192.168.\(subnetIndex).2"
+
+                        let reply: [String: Any] = [
+                            "type": "thunderboltConfigured",
+                            "uuid": self.nodeID,
+                            "ip": ip
+                        ]
+
+                        sendJSON(reply, over: self.connection)
+
+                    } catch {
+                        print("[ClusterPeer] TB config failed:", error)
+                    }
+                }
+            }
 
         default:
             print("Unknown message type:", type)
@@ -296,4 +316,5 @@ final class ClusterPeer {
             "node_id": nodeID
         ], over: self.connection)
     }
+    
 }

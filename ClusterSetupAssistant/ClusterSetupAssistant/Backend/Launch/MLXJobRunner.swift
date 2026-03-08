@@ -95,6 +95,28 @@ final class MLXJobRunner {
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
 
+        # Wait for Thunderbolt interface IP to be available before binding
+        if [ -n "$MLX_HOSTFILE" ]; then
+            MY_IP=$(python3 -c "
+        import json, os
+        with open('$MLX_HOSTFILE') as f:
+            h = json.load(f)
+        rank = int(os.environ.get('MLX_RANK', '0'))
+        print(h[rank][0].split(':')[0]) if rank < len(h) else print('')
+        " 2>/dev/null || echo "")
+            if [ -n "$MY_IP" ]; then
+                echo "Waiting for interface with IP $MY_IP to be ready..."
+                for i in $(seq 1 20); do
+                    if ifconfig | grep -q "$MY_IP"; then
+                        echo "Interface ready with $MY_IP"
+                        break
+                    fi
+                    echo "  attempt $i/20 — not ready yet, waiting 1s..."
+                    sleep 1
+                done
+            fi
+        fi
+
         "\(pythonExec.path)" -u "\(scriptURL.path)" \(scriptArgs)
 
         echo
@@ -137,30 +159,39 @@ final class MLXJobRunner {
         }
     }
 
-    private func writeHostfile(peers: [PeerInfo], basePort: Int) throws -> String {
+    private func writeHostfile(
+        peers: [PeerInfo],
+        basePort: Int
+    ) throws -> String {
 
-        var hostEntries: [[String]] = Array(repeating: [], count: peers.count)
+        let sorted = peers.sorted { $0.rank < $1.rank }
 
-        for peer in peers {
-            guard let ip = selectBestIP(from: peer.ipAddresses) else {
-                throw jobError("Peer \(peer.nodeID) missing usable IP")
+        var hostEntries: [[String]] = []
+
+        for peer in sorted {
+            guard let tbIP = peer.ipAddresses.first(where: {
+                $0.hasPrefix("192.168.")
+            }) else {
+                throw jobError("Peer \(peer.nodeID) missing deterministic Thunderbolt IP")
             }
-            let port = basePort + peer.rank
+            
+            let port0 = "\(tbIP):\(basePort)"
+            let port1 = "\(tbIP):\(basePort + 1)"
 
-            if ip.contains(":") {
-                hostEntries[peer.rank] = ["[\(ip)]:\(port)"]
-            } else {
-                hostEntries[peer.rank] = ["\(ip):\(port)"]
-            }
+            hostEntries.append([port0, port1])
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_hostfile.json")
+            .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 
-        let data = try JSONSerialization.data(withJSONObject: hostEntries, options: [.prettyPrinted])
+        let data = try JSONSerialization.data(
+            withJSONObject: hostEntries,
+            options: [.prettyPrinted]
+        )
+
         try data.write(to: tempURL)
 
-        print("Wrote hostfile:")
+        print("Wrote deterministic ring hostfile:")
         print(String(data: data, encoding: .utf8)!)
 
         return tempURL.path
@@ -168,15 +199,5 @@ final class MLXJobRunner {
 
     private func jobError(_ message: String) -> NSError {
         NSError(domain: "MLXJobRunner", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
-    }
-
-    private func selectBestIP(from ips: [String]) -> String? {
-        if let tbIPv4 = ips.first(where: { $0.hasPrefix("169.254.") }) {
-            return tbIPv4
-        }
-        if let ipv4 = ips.first(where: { !$0.contains(":") }) {
-            return ipv4
-        }
-        return ips.first
     }
 }

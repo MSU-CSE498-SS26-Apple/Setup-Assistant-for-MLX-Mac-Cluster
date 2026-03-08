@@ -1,6 +1,6 @@
 //
 //  GraphDecoder.swift
-//  
+//
 //
 //  Created by Amelia Marine on 2/7/26.
 //
@@ -53,10 +53,10 @@ enum GraphDecoder {
 
         if let ips = graph.ipAssignments {
             print("\nIP info:")
-            for (k, v) in ips {
-                print("  \(k):")
-                for ip in v {
-                    print("    \(ip.interface) -> \(ip.ip)")
+            for (hostUUID, edgeDict) in ips {
+                print("  \(hostUUID):")
+                for (edgeIndex, ip) in edgeDict {
+                    print("    [\(edgeIndex)] \(ip.interface) -> \(ip.ip)")
                 }
             }
         } else {

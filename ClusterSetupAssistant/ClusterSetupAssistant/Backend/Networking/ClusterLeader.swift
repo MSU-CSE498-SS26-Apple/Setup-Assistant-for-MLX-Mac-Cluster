@@ -8,44 +8,32 @@ import Network
 import Foundation
 
 final class ClusterLeader {
-
+    
     private let nodeID: String
     private var connectedPeers: [(connection: NWConnection?, info: [String: Any])] = []
-
+    
     var name: String = ""
     var devices: Devices
-
+    
+    private var configuredPeers = Set<String>()
     private var readyPeers = Set<String>()
+    private let peerQueue = DispatchQueue(label: "com.clustersetup.leader.peers", qos: .userInitiated)
     private var tbMonitor: ThunderboltMonitor?
     private var latestTBPorts: [TBPort] = []
 
+    // Continuations resumed when a peer replies with thunderboltConfigured
+    private var pendingTBConfirmations: [String: CheckedContinuation<String, Never>] = [:]
+    
     init(nodeID: String, devices: Devices) {
         self.nodeID = nodeID
         self.devices = devices
     }
 
-//    func start() {
-//        print("[ClusterLeader] start() — registering self and broadcasting initial state")
-//
-//        // Start IOKit monitor for leader's own TB ports
-//        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
-//            guard let self else { return }
-//            self.latestTBPorts = ports
-//            self.refreshSelfInfo()
-//            self.broadcastClusterState()
-//        }
-//        monitor.start()
-//        self.tbMonitor = monitor
-//
-//        registerSelf()
-//        broadcastClusterState()
-//    }
-    
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
 
         ClusterState.shared.setLocalNodeID(self.nodeID)
-        
+
         registerSelf()
 
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
@@ -60,36 +48,37 @@ final class ClusterLeader {
 
         broadcastClusterState()
     }
-
+    
     /// The connection handler passed to DiscoveryService.becomeLeader(onConnection:).
     func handleIncomingConnection(_ connection: NWConnection) {
         print("[ClusterLeader] Incoming peer connection — starting and handling")
-
+        
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
-
+            
             switch state {
             case .failed(let err):
                 print("[ClusterLeader] peer connection failed:", err)
-                DispatchQueue.main.async { self.removePeer(for: connection) }
-
+                self.peerQueue.async { self.removePeer(for: connection) }
+                
             case .cancelled:
                 print("[ClusterLeader] peer connection cancelled")
-                DispatchQueue.main.async { self.removePeer(for: connection) }
-
+                self.peerQueue.async { self.removePeer(for: connection) }
+                
             default:
                 break
             }
         }
-
+        
         connection.start(queue: .main)
         handleConnection(connection)
     }
-
+    
     private func handleConnection(_ connection: NWConnection) {
-        receiveJSON(from: connection) { json in
+        receiveJSON(from: connection) { [weak self] json in
+            guard let self else { return }
             guard let type = json["type"] as? String else { return }
-
+            
             // MLX protocol messages (status/errors from peers)
             if type.hasPrefix("mlx_") {
                 do {
@@ -98,7 +87,7 @@ final class ClusterLeader {
                     case .status(let statusMessage):
                         let detail = statusMessage.message ?? ""
                         print("[ClusterLeader] MLX status from \(statusMessage.nodeID): \(statusMessage.status.rawValue) \(detail)")
-
+                        
                         DispatchQueue.main.async {
                             NotificationCenter.default.post(
                                 name: .mlxStatusUpdate,
@@ -111,7 +100,7 @@ final class ClusterLeader {
                                 ]
                             )
                         }
-
+                        
                         if statusMessage.status == .failed {
                             DispatchQueue.main.async {
                                 NotificationCenter.default.post(
@@ -125,7 +114,7 @@ final class ClusterLeader {
                                 )
                             }
                         }
-
+                        
                     default:
                         break
                     }
@@ -154,7 +143,6 @@ final class ClusterLeader {
 
                 var deviceInfo = json
                 deviceInfo.removeValue(forKey: "type")
-
                 self.connectedPeers.append((connection: connection, info: deviceInfo))
 
                 sendJSON([
@@ -196,12 +184,31 @@ final class ClusterLeader {
                     print("[Leader] peer_update for unknown id \(id) (maybe already removed)")
                 }
 
+            case "thunderboltConfigured":
+                guard let uuid = json["uuid"] as? String,
+                      let ip = json["ip"] as? String else { return }
+
+                print("[ClusterLeader] Peer TB configured:", uuid, "->", ip)
+
+                if let idx = self.connectedPeers.firstIndex(where: {
+                    $0.info["node_id"] as? String == uuid
+                }) {
+                    self.connectedPeers[idx].info["ip_addresses"] = [ip]
+                }
+
+                configuredPeers.insert(uuid)
+                self.broadcastClusterState()
+
+                if let continuation = self.pendingTBConfirmations.removeValue(forKey: uuid) {
+                    continuation.resume(returning: ip)
+                }
+
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
             }
         }
     }
-
+    
     private func broadcastClusterState() {
         let clusterData: [String: Any] = [
             "type": "cluster_update",
@@ -209,20 +216,20 @@ final class ClusterLeader {
             "total_peers": connectedPeers.count,
             "peers": connectedPeers.map { $0.info }
         ]
-
+        
         print("[ClusterLeader] Broadcasting cluster state to \(connectedPeers.count) peer(s)")
-
+        
         for (connection, _) in connectedPeers {
             guard let connection else { continue }
             sendJSON(clusterData, over: connection)
         }
-
+        
         ClusterState.shared.update(from: clusterData)
     }
-
+    
     private func removePeer(for connection: NWConnection) {
         let targetID = ObjectIdentifier(connection)
-
+        
         if let idx = connectedPeers.firstIndex(where: { tuple in
             guard let c = tuple.connection else { return false }
             return ObjectIdentifier(c) == targetID
@@ -230,44 +237,25 @@ final class ClusterLeader {
             let removedNode = connectedPeers[idx].info["node_id"] as? String ?? "unknown"
             let removedHost = connectedPeers[idx].info["hostname"] as? String ?? "unknown"
             print("[ClusterLeader] Removing peer node_id=\(removedNode) host=\(removedHost)")
-
+            
             connectedPeers.remove(at: idx)
             broadcastClusterState()
         } else {
             print("[ClusterLeader] removePeer: connection not found in connectedPeers")
         }
     }
-
-    /// Updates the leader's own self-entry in connectedPeers with latest IOKit TB port data.
-    private func refreshSelfInfo() {
-        guard let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
-
-        var updated = connectedPeers[idx].info
-        updated["ip_addresses"] = getLocalIPAddresses()
-        updated["ifaceMap"] = extract_interface()
-
-        // Use latest TB ports from IOKit monitor
-        let tbPortsPayload: [[String: Any]] = latestTBPorts.map { p in
-            [
-                "interface": p.interface,
-                "portUUID": p.portUUID,
-                "connectedToUUID": p.connectedToUUID as Any
-            ]
-        }
-        updated["tb_ports"] = tbPortsPayload
-
-        connectedPeers[idx].info = updated
-    }
-
+    
     private func registerSelf() {
-        let tbPortsPayload: [[String: Any]] = latestTBPorts.map { p in
+        print("[ClusterLeader] getLocalIPAddresses() =", getLocalIPAddresses())
+        let tbPortsPayload: [[String: Any]] =
+        ClusterState.shared.thunderboltPorts.map { p in
             [
                 "interface": p.interface,
                 "portUUID": p.portUUID,
                 "connectedToUUID": p.connectedToUUID as Any
             ]
         }
-
+        
         let selfInfo: [String: Any] = [
             "node_id": nodeID,
             "device_name": SystemInfo.deviceName,
@@ -282,7 +270,7 @@ final class ClusterLeader {
             "role": "leader",
             "is_self": true
         ]
-        
+
         let memString = SystemInfo.unifiedMemory
         let memNumber = memString.components(separatedBy: " ").first ?? "0"
         let memoryInt = Int(memNumber) ?? 0
@@ -290,70 +278,102 @@ final class ClusterLeader {
 
         connectedPeers.append((connection: nil, info: selfInfo))
     }
-
+    
     func getClusterStatus() -> [String: Any] {
         return [
             "total_peers": connectedPeers.count,
             "peers": connectedPeers
         ]
     }
-
+    
     private func getLeaderIP() -> String {
-        if connectedPeers.count == 1 { return "127.0.0.1" }
-        return discoverActualIP() ?? "127.0.0.1"
+        let worldSize = connectedPeers.count
+        if worldSize <= 1 { return "127.0.0.1" }
+        return "10.200.0.1"
     }
-
+    
     private func getLocalIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return [] }
         defer { freeifaddrs(ifaddr) }
-
+        
         var addresses: [String] = []
         var ptr = ifaddr
-
+        
         while let interface = ptr?.pointee {
             ptr = interface.ifa_next
             let name = String(cString: interface.ifa_name)
             guard name != "lo0",
-                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-
+                  name != "bridge0",
+                  interface.ifa_addr.pointee.sa_family == UInt8(AF_INET)
+            else { continue }
+            
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-                        &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-            addresses.append(String(cString: hostname))
+            getnameinfo(interface.ifa_addr,
+                        socklen_t(interface.ifa_addr.pointee.sa_len),
+                        &hostname, socklen_t(hostname.count),
+                        nil, 0, NI_NUMERICHOST)
+            
+            let ip = String(cString: hostname)
+            if ip.hasPrefix("192.168.") {
+                addresses.append(ip)
+            }
         }
-
         return addresses
     }
-
+    
+    func refreshSelfInfo() {
+        print("[ClusterLeader] refreshSelfInfo() called, IPs =", getLocalIPAddresses())
+        peerQueue.async { [weak self] in
+            guard let self else { return }
+            guard let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
+            
+            var updated = self.connectedPeers[idx].info
+            updated["ip_addresses"] = self.getLocalIPAddresses()
+            updated["ifaceMap"] = extract_interface()
+            
+            let tbPortsPayload: [[String: Any]] =
+            ClusterState.shared.thunderboltPorts.map { p in
+                [
+                    "interface": p.interface,
+                    "portUUID": p.portUUID,
+                    "connectedToUUID": p.connectedToUUID as Any
+                ]
+            }
+            updated["tb_ports"] = tbPortsPayload
+            self.connectedPeers[idx].info = updated
+            self.broadcastClusterState()
+        }
+    }
+    
     private func discoverActualIP() -> String? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return nil }
         defer { freeifaddrs(ifaddr) }
-
+        
         var fallback: String?
         var ptr = ifaddr
-
+        
         while ptr != nil {
             defer { ptr = ptr?.pointee.ifa_next }
             guard let interface = ptr?.pointee else { continue }
             guard interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-
+            
             let name = String(cString: interface.ifa_name)
             guard name != "lo0" else { continue }
-
+            
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
                         &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-
+            
             let ip = String(cString: hostname)
             if ip.hasPrefix("169.254.") { return ip }
             if fallback == nil { fallback = ip }
         }
-
+        
         return fallback
     }
-
+    
     private func sendRawData(_ data: Data, over connection: NWConnection) {
         var length = UInt32(data.count).bigEndian
         let header = Data(bytes: &length, count: 4)
@@ -361,7 +381,7 @@ final class ClusterLeader {
             if let error { print("[ClusterLeader] Send error:", error) }
         })
     }
-
+    
     private func sendLaunchMessage(_ message: MLXLaunchMessage, over connection: NWConnection?) {
         do {
             let data = try JSONEncoder().encode(message)
@@ -375,67 +395,42 @@ final class ClusterLeader {
             print("[ClusterLeader] Failed to launch:", error)
         }
     }
+    
+    func launchCluster(scriptURL: URL) async {
 
-    // MARK: - Cluster Launch
+        try? await Task.sleep(for: .seconds(1))
 
-    func launchCluster(scriptURL: URL) {
+        guard let graph = GraphState.shared.graph else {
+            print("[ClusterLeader] Graph unavailable")
+            return
+        }
+
+        guard graph.nodes.count >= 1 else {
+            print("[ClusterLeader] No nodes in graph — cannot launch")
+            return
+        }
+
+        let isSingleNode = graph.nodes.count == 1
+        if isSingleNode {
+            print("[ClusterLeader] Single-node mode — launching locally")
+        }
+
         do {
             try RuntimeManager.shared.ensureEnvironment()
         } catch {
-            let msg = (error as NSError).localizedDescription
-            print("[ClusterLeader] Runtime setup failed:", msg)
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
+            print("[ClusterLeader] Runtime setup failed:", error.localizedDescription)
             return
         }
 
-        print("[ClusterLeader] Launching distributed MLX job...")
+        guard
+            let scriptString = try? String(contentsOf: scriptURL),
+            let scriptData = scriptString.data(using: .utf8)
+        else {
+            print("[ClusterLeader] Failed to read script")
+            return
+        }
 
         let jobID = UUID().uuidString
-
-        let originalScript: String
-        do {
-            originalScript = try String(contentsOf: scriptURL, encoding: .utf8)
-        } catch {
-            let msg = "Failed to read script: \((error as NSError).localizedDescription)"
-            print("[ClusterLeader] \(msg)")
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
-            return
-        }
-
-        guard let scriptData = originalScript.data(using: .utf8) else {
-            let msg = "Failed to encode script as UTF-8"
-            print("[ClusterLeader] \(msg)")
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: .mlxLaunchError,
-                    object: nil,
-                    userInfo: ["jobID": "local", "nodeID": "leader", "message": msg]
-                )
-            }
-            return
-        }
-
-        let scriptFolder = scriptURL.deletingLastPathComponent()
-        let assets: [AssetFile]
-        do {
-            assets = try collectAssets(from: scriptFolder)
-            print("[ClusterLeader] Collected \(assets.count) asset(s)")
-        } catch {
-            print("[ClusterLeader] Failed collecting assets:", error)
-            return
-        }
 
         let jobConfig = JobConfig(
             jobID: jobID,
@@ -443,36 +438,140 @@ final class ClusterLeader {
             scriptName: scriptURL.lastPathComponent,
             arguments: [],
             environment: [:],
-            assets: assets
+            assets: (try? collectAssets(from: scriptURL.deletingLastPathComponent())) ?? []
         )
 
-        let sorted = connectedPeers.sorted {
-            ($0.info["node_id"] as? String ?? "") <
-            ($1.info["node_id"] as? String ?? "")
-        }
+        let ringNodes = graph.nodes
 
         var peersList: [PeerInfo] = []
 
-        if let leader = sorted.first(where: { ($0.info["node_id"] as? String) == self.nodeID }),
-           let nodeID = leader.info["node_id"] as? String,
-           let hostname = leader.info["hostname"] as? String,
-           let ips = leader.info["ip_addresses"] as? [String] {
-            peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: 0))
+        for (rank, node) in ringNodes.enumerated() {
+            peersList.append(
+                PeerInfo(
+                    nodeID: node.hostUUID,
+                    hostname: node.name,
+                    ipAddresses: node.ip.isEmpty ? [] : [node.ip],
+                    rank: rank
+                )
+            )
         }
 
-        let others = sorted.filter { ($0.info["node_id"] as? String) != self.nodeID }
-
-        for (index, peer) in others.enumerated() {
-            guard let nodeID = peer.info["node_id"] as? String,
-                  let hostname = peer.info["hostname"] as? String,
-                  let ips = peer.info["ip_addresses"] as? [String]
-            else { continue }
-            peersList.append(PeerInfo(nodeID: nodeID, hostname: hostname, ipAddresses: ips, rank: index + 1))
+        guard let myRank = peersList.first(where: { $0.nodeID == self.nodeID })?.rank else {
+            print("[ClusterLeader] Could not determine my rank")
+            return
         }
 
+        if !isSingleNode {
+            var peersNeedingConfig: [String] = []
+
+            for (subnetIndex, edge) in graph.edges.enumerated() {
+                let nodeA = ringNodes[edge.from]
+                let nodeB = ringNodes[edge.to]
+
+                if nodeA.hostUUID == self.nodeID {
+                    if let assignment = graph.ipAssignments?[nodeA.hostUUID]?["\(subnetIndex)"] {
+                        try? await ThunderboltPreflight.shared.configureInterface(
+                            interface: assignment.interface,
+                            subnetIndex: subnetIndex,
+                            isFirstInPair: true
+                        )
+                        let assignedIP = "192.168.\(subnetIndex).1"
+                        print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignedIP)
+                        peerQueue.sync {
+                            if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                                self.connectedPeers[idx].info["ip_addresses"] = [assignedIP]
+                            }
+                        }
+                    }
+                }
+
+                if nodeB.hostUUID == self.nodeID {
+                    if let assignment = graph.ipAssignments?[nodeB.hostUUID]?["\(subnetIndex)"] {
+                        try? await ThunderboltPreflight.shared.configureInterface(
+                            interface: assignment.interface,
+                            subnetIndex: subnetIndex,
+                            isFirstInPair: false
+                        )
+                        let assignedIP = "192.168.\(subnetIndex).2"
+                        print("[ClusterLeader] Own interface configured:", assignment.interface, "->", assignedIP)
+                        peerQueue.sync {
+                            if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                                self.connectedPeers[idx].info["ip_addresses"] = [assignedIP]
+                            }
+                        }
+                    }
+                }
+
+                if nodeA.hostUUID != self.nodeID,
+                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?["\(subnetIndex)"],
+                   let connection = connectedPeers.first(where: {
+                       $0.info["node_id"] as? String == nodeA.hostUUID
+                   })?.connection {
+                    print("[ClusterLeader] Sending configureThunderbolt to", nodeA.hostUUID, "interface:", assignment.interface)
+                    sendJSON([
+                        "type": "configureThunderbolt",
+                        "interface": assignment.interface,
+                        "subnetIndex": subnetIndex,
+                        "isFirstInPair": true
+                    ], over: connection)
+                    if !peersNeedingConfig.contains(nodeA.hostUUID) {
+                        peersNeedingConfig.append(nodeA.hostUUID)
+                    }
+                }
+
+                if nodeB.hostUUID != self.nodeID,
+                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?["\(subnetIndex)"],
+                   let connection = connectedPeers.first(where: {
+                       $0.info["node_id"] as? String == nodeB.hostUUID
+                   })?.connection {
+                    print("[ClusterLeader] Sending configureThunderbolt to", nodeB.hostUUID, "interface:", assignment.interface)
+                    sendJSON([
+                        "type": "configureThunderbolt",
+                        "interface": assignment.interface,
+                        "subnetIndex": subnetIndex,
+                        "isFirstInPair": false
+                    ], over: connection)
+                    if !peersNeedingConfig.contains(nodeB.hostUUID) {
+                        peersNeedingConfig.append(nodeB.hostUUID)
+                    }
+                }
+            }
+
+            print("[ClusterLeader] Waiting for TB confirmation from \(peersNeedingConfig.count) peer(s)...")
+            await withTaskGroup(of: Void.self) { group in
+                for peerID in peersNeedingConfig {
+                    group.addTask {
+                        let ip = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
+                            self.peerQueue.sync {
+                                self.pendingTBConfirmations[peerID] = continuation
+                            }
+                        }
+                        print("[ClusterLeader] TB confirmed for", peerID, "ip:", ip)
+                    }
+                }
+            }
+            print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+
+            peerQueue.sync {
+                for i in peersList.indices {
+                    let nodeID = peersList[i].nodeID
+                    if let ips = self.connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == nodeID
+                    })?.info["ip_addresses"] as? [String] {
+                        peersList[i] = PeerInfo(
+                            nodeID: peersList[i].nodeID,
+                            hostname: peersList[i].hostname,
+                            ipAddresses: ips,
+                            rank: peersList[i].rank
+                        )
+                    }
+                }
+            }
+        }
+        
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
-            masterAddr: getLeaderIP(),
+            masterAddr: peersList.first?.ipAddresses.first ?? "127.0.0.1",
             masterPort: 32323
         )
 
@@ -482,18 +581,30 @@ final class ClusterLeader {
                 protocolVersion: 1,
                 job: jobConfig,
                 cluster: clusterConfig,
-                node: NodeConfig(rank: peer.rank, nodeID: peer.nodeID, hostname: peer.hostname),
+                node: NodeConfig(
+                    rank: peer.rank,
+                    nodeID: peer.nodeID,
+                    hostname: peer.hostname
+                ),
                 peers: peersList
             )
 
-            if let tuple = connectedPeers.first(where: { $0.info["node_id"] as? String == peer.nodeID }) {
-                sendLaunchMessage(launchMessage, over: tuple.connection)
+            if peer.nodeID == self.nodeID {
+                let runner = MLXJobRunner()
+                try? runner.start(launch: launchMessage)
+            } else {
+                if let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                })?.connection {
+                    sendLaunchMessage(launchMessage, over: connection)
+                }
             }
         }
 
         scriptURL.stopAccessingSecurityScopedResource()
+        print("[ClusterLeader] Distributed launch complete.")
     }
-
+    
     private func collectAssets(from folder: URL) throws -> [AssetFile] {
         var assets: [AssetFile] = []
         let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)!
@@ -505,53 +616,29 @@ final class ClusterLeader {
         }
         return assets
     }
-
-    // MARK: - IP Configuration
-
-    func createIP() {
-        var thunderbolt_connections: [ThunderboltRoot] = []
-        var interface_maps: [[String: String]] = []
-        var hosts: [Host_] = []
-
-        let decoder = JSONDecoder()
-
-        for (idx, device) in devices.devices.enumerated() {
-            do {
-                let root = try decoder.decode(ThunderboltRoot.self, from: Data(device.tbConnections.utf8))
-                thunderbolt_connections.append(root)
-            } catch {
-                print("[ClusterLeader] Failed to decode TB data:", error)
-                break
+    
+    private func buildCablePairs(
+        from tbHosts: [TBHost]
+    ) -> [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] {
+        
+        let sorted = tbHosts.sorted { $0.hostUUID < $1.hostUUID }
+        var pairs: [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] = []
+        
+        for (rankA, hostA) in sorted.enumerated() {
+            for portA in hostA.ports {
+                guard let connectedToUUID = portA.connectedToUUID else { continue }
+                for (rankB, hostB) in sorted.enumerated() {
+                    if rankB <= rankA { continue }
+                    for portB in hostB.ports {
+                        guard let back = portB.connectedToUUID else { continue }
+                        if portB.portUUID == connectedToUUID && back == portA.portUUID {
+                            pairs.append((rankA, portA.interface, rankB, portB.interface))
+                        }
+                    }
+                }
             }
-            interface_maps.append(parse_hardware_ports(ports_string: device.ifaceMap))
-            hosts.append(Host_(rank: idx, ssh_hostname: "\(idx)", ports: ["35.9.22.8\(idx)"]))
         }
-
-        let (tb_hosts, uuid_reverse_index) = extract_connectivity(
-            thunderbolt_connections: thunderbolt_connections,
-            interface_maps: interface_maps
-        )
-
-        var ips: [String: [InterfaceIP]] = [:]
-
-        do {
-            ips = try computeIPAssignments(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
-        } catch IPConfigError.ranOutOfIPs {
-            print("Ran out of IP addresses.")
-        } catch {
-            print("Unexpected error: \(error.localizedDescription)")
-        }
-
-        print("[ClusterLeader] TB hosts:", tb_hosts)
-
-        let connectivity = makeConnectivityMatrix(tbHosts: tb_hosts, uuidReverseIndex: uuid_reverse_index)
-        print("[ClusterLeader] Connectivity:", connectivity)
-
-        let rings = extract_rings(connectivity: connectivity)
-        print("[ClusterLeader] Rings:", rings)
-
-        if let firstRing = rings.first {
-            configure_ring(hosts: hosts, ips: ips, ring: firstRing)
-        }
+        
+        return pairs
     }
 }

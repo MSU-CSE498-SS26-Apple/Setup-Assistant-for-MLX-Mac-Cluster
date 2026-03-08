@@ -38,9 +38,13 @@ final class DiscoveryService {
     var devices: [Device] {
         deviceSet.sorted { $0.name < $1.name }
     }
+    
+    static weak var shared: DiscoveryService?
+    var leader: ClusterLeader?
 
     private(set) var isLeader: Bool = false
     private(set) var listener: NWListener?
+    var discoveryMonitor: ThunderboltMonitor?
 
     let deviceID = UUID().uuidString
     var leaderID: String { deviceID }
@@ -55,16 +59,23 @@ final class DiscoveryService {
     )
 
     init() {
+        DiscoveryService.shared = self
         Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
+        
         startListener(asLeader: false, onConnection: nil, onReady: nil)
         startBrowser()
+        
+        self.discoveryMonitor = ThunderboltMonitor { [weak self] ports in
+            ClusterState.shared.updateThunderboltPorts(ports)
+            self?.leader?.refreshSelfInfo()
+        }
+        self.discoveryMonitor?.start()
     }
-
+    
     func start() {
         Logger.discovery.info("[DiscoveryService] start() called — no-op, already running from init()")
     }
 
-    /// Promotes this device to leader and restarts the listener.
     func becomeLeader(
         onConnection: ((NWConnection) -> Void)? = nil,
         onReady: (() -> Void)? = nil
@@ -108,7 +119,11 @@ final class DiscoveryService {
             let deviceName  = Host.current().localizedName ?? "Mac"
             let serviceName = "\(kAppName) - \(deviceName)"
 
-            let listener = try NWListener(using: .tcp)
+            let params = NWParameters.tcp
+            // params.requiredInterfaceType = .wiredEthernet
+            params.includePeerToPeer = true
+
+            let listener = try NWListener(using: params)
 
             let txtRecord = NWTXTRecord(["did": deviceID, "ldr": asLeader ? "1" : "0"])
 
@@ -174,7 +189,7 @@ final class DiscoveryService {
 
     private func startBrowser() {
         let params = NWParameters.tcp
-        params.requiredInterfaceType = .wiredEthernet
+        //params.requiredInterfaceType = .wiredEthernet
         params.includePeerToPeer     = true
 
         let browser = NWBrowser(
@@ -218,24 +233,30 @@ final class DiscoveryService {
     }
 
     private func updateDevices(from results: Set<NWBrowser.Result>) {
-        let discovered = Set(results.compactMap { result -> Device? in
+
+        var updatedSet = self.deviceSet
+
+        for result in results {
+
             guard case let .bonjour(txtRecord) = result.metadata,
                   let id = txtRecord["did"],
                   id != deviceID
-            else { return nil }
+            else { continue }
 
             var txt = txtRecord.dictionary
             if let ldr = txt["ldr"] {
                 txt["leader"] = ldr == "1" ? "true" : "false"
             }
 
-            return Device(id: id, endpoint: result.endpoint, txt: txt)
-        })
+            let device = Device(id: id, endpoint: result.endpoint, txt: txt)
 
-        Logger.discovery.info("[DiscoveryService] updateDevices — \(discovered.count) peer(s) after filtering self")
+            updatedSet.update(with: device)
+        }
+
+        Logger.discovery.info("[DiscoveryService] updateDevices — \(updatedSet.count) peer(s) after filtering self")
 
         DispatchQueue.main.async {
-            self.deviceSet = discovered
+            self.deviceSet = updatedSet
         }
     }
 

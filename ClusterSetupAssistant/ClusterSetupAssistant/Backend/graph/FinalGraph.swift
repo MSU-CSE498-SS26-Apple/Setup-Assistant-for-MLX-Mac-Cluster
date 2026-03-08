@@ -26,12 +26,61 @@ enum FinalGraph {
         print("graph model edges:", edges)
         print("graph model matrix:", matrix)
         
+        let ringOrder = computeRingOrder(tbHosts: tbHosts)
+
+        let reorderedNodes = ringOrder.compactMap { uuid in
+            nodes.first { $0.hostUUID == uuid }
+        }
+
         return GraphModel(
-            nodes: nodes,
+            nodes: reorderedNodes,
             matrix: matrix,
             edges: edges,
             ipAssignments: ipAssignments
         )
+    }
+    
+    static func computeRingOrder(tbHosts: [TBHost]) -> [String] {
+        // Build a map from portUUID → hostUUID so we can resolve
+        // connectedToUUID (which is a remote *port* UUID) to a host.
+        var portToHost: [String: String] = [:]
+        for host in tbHosts {
+            for port in host.ports {
+                portToHost[port.portUUID] = host.hostUUID
+            }
+        }
+
+        // adjacency: hostUUID → [neighbour hostUUID]
+        var adjacency: [String: [String]] = [:]
+        for host in tbHosts {
+            for port in host.ports {
+                if let remotePortUUID = port.connectedToUUID,
+                   let remoteHostUUID = portToHost[remotePortUUID] {
+                    adjacency[host.hostUUID, default: []].append(remoteHostUUID)
+                }
+            }
+        }
+
+        guard let start = tbHosts.first?.hostUUID else { return [] }
+
+        var order: [String] = []
+        var visited = Set<String>()
+        var current = start
+        var previous: String? = nil
+
+        while !visited.contains(current) {
+            order.append(current)
+            visited.insert(current)
+
+            let neighbors = adjacency[current] ?? []
+            let next = neighbors.first { $0 != previous }
+
+            previous = current
+            guard let next else { break }
+            current = next
+        }
+
+        return order
     }
     
 }

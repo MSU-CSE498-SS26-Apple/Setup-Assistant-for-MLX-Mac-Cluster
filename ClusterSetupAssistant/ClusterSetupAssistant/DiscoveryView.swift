@@ -44,16 +44,16 @@ struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
-
-    @StateObject private var clusterState = ClusterState.shared
-    @StateObject private var graphState = GraphState.shared
-
+    
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
+    
     @State private var graphRebuildWorkItem: DispatchWorkItem?
-
+    
     @Environment(AreNodesFound.self) private var areNodesFound
-
+    
     let colors: [Color] = [.blue, .purple, .teal, .green]
-
+    
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
@@ -76,15 +76,15 @@ struct DiscoveryView: View {
             return 0
         }
     }
-
+    
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
             devices.devices = peers.compactMap { peer in
                 guard let hostname = peer["hostname"] as? String else { return nil }
-
+                
                 let tb = (peer["tbConnections"] as? String) ?? ""
                 let iface = (peer["ifaceMap"] as? String) ?? ""
-
+                
                 return DeviceInfo(
                     tbConnections: tb,
                     ifaceMap: iface,
@@ -97,11 +97,11 @@ struct DiscoveryView: View {
             }
         }
     }
-
+    
     @State var firstLaunch: Bool = true
-
+    
     @State private var errorState = ErrorState.shared
-
+    
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -109,23 +109,23 @@ struct DiscoveryView: View {
                     if !areNodesFound.b {
                         Spacer()
                             .frame(height: 45)
-
+                        
                         Text("Setting Up a Mac Cluster")
                             .font(.largeTitle)
                             .bold()
                             .frame(height: 30)
-
+                        
                         Spacer()
                             .frame(height: 55 - 30)
                         DiscoveredDevicesView(selectedIndex: $selectedIndex)
-
+                        
                         Spacer()
                             .frame(height: 30 - 20)
-
+                        
                         Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Bluetooth and Wi-Fi enabled, and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
-
+                        
                         Spacer()
                             .frame(height: 40)
                     } else {
@@ -133,11 +133,11 @@ struct DiscoveryView: View {
                             if let graph = graphState.graph {
                                 let hasConnections = !graph.edges.isEmpty
                                 GeometryReader { geo in
-                                    let UIGraph = ConvertGraph(size: geo.size, devices: devices.devices, graph: graph)
+                                    let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
                                 }
                                 Spacer().frame(height: 40)
-
+                                
                                 Text(
                                     hasConnections
                                     ? "Ring Topology Detected"
@@ -151,14 +151,14 @@ struct DiscoveryView: View {
                                 .foregroundColor(hasConnections ? .primary : .red)
                                 .frame(height: 60)
                                 .bold()
-
+                                
                                 Spacer().frame(height: 10)
-
+                                
                             } else {
                                 ProgressView("Building topology…")
                                     .frame(width: 600, height: 360)
                             }
-
+                            
                             Spacer().frame(height: 30)
                         }
                         .frame(width: 700, height: 460)
@@ -171,7 +171,7 @@ struct DiscoveryView: View {
                         buildGraphAndContinue()
                     }
                 }
-
+                
                 ZStack {
                     if !areNodesFound.b {
                         Text("Click continue once all your devices are connected.")
@@ -189,7 +189,7 @@ struct DiscoveryView: View {
                 .animation(.easeInOut(duration: 1), value: areNodesFound.b)
                 .onReceive(clusterState.$peers) { peers in
                     updateDevicesFromCluster(peers)
-
+                    
                     if areNodesFound.b {
                         scheduleGraphRebuild()
                     }
@@ -216,7 +216,7 @@ struct DiscoveryView: View {
                             .frame(width: 100, height: 25)
                     }
                     .controlSize(.large)
-
+                    
                     Button {
                         if !areNodesFound.b {
                             // block peer from advancing to graph screen
@@ -229,7 +229,6 @@ struct DiscoveryView: View {
                             return
                         }
 
-//                        let nodeCount = devices.devices.count
                         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                         
                         // block peer from continuing in multi-device mode
@@ -242,18 +241,10 @@ struct DiscoveryView: View {
                             navigateToLaunch = true
                             return
                         }
-
+                        
                         buildGraphAndContinue()
-
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                            let edgesEmpty = (graphState.graph?.edges.isEmpty ?? true)
-
-                            if edgesEmpty {
-                                navigateToLaunch = false
-                            } else {
-                                navigateToLaunch = true
-                            }
-                        }
+                        
+                        navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
                     } label: {
                         Text("Continue")
                             .frame(width: 100, height: 25)
@@ -278,44 +269,44 @@ struct DiscoveryView: View {
             Text(errorState.errorMessage ?? "Unknown error occurred")
         }
     }
-
+    
     private func buildGraphAndContinue() {
         do {
             let peers = ClusterState.shared.peers
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-
+            
             let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
             GraphState.shared.update(graph: graph)
-
+            
         } catch {
             GraphState.shared.fail(error)
         }
     }
-
-    // Rebuild graph when peers update (debounced)
+    
     private func scheduleGraphRebuild() {
         print("[DiscoveryView] scheduleGraphRebuild() called")
         graphRebuildWorkItem?.cancel()
-
+        
         let item = DispatchWorkItem {
             buildGraphAndContinue()
         }
         graphRebuildWorkItem = item
-
+        
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
     }
-
-    // Convert to graph using device info
-    private func ConvertGraph(size: CGSize, devices: [DeviceInfo], graph: GraphModel) -> Graph {
-        let nodeCount = devices.count
-
+    
+    private func ConvertGraph(size: CGSize, graph: GraphModel) -> Graph {
+        
+        let graphNodes = graph.nodes
+        let nodeCount = graphNodes.count
+        
         let centerX = size.width / 2
         let centerY = size.height / 2
-
+        
         let horizontalSpacing = size.width * 0.3
         let verticalSpacing = size.height * 0.55
-
+        
         func rowXs(items: Int) -> [CGFloat] {
             let totalWidth = CGFloat(items - 1) * horizontalSpacing
             let startX = centerX - totalWidth / 2
@@ -323,77 +314,106 @@ struct DiscoveryView: View {
                 startX + CGFloat($0) * horizontalSpacing
             }
         }
-
+        
         var points: [CGPoint] = []
-
+        
         switch nodeCount {
         case 1:
             points = [CGPoint(x: centerX, y: centerY)]
-
-        case 2, 3:
-            let xs = rowXs(items: nodeCount)
+            
+        case 2:
+            let xs = rowXs(items: 2)
             points = xs.map { CGPoint(x: $0, y: centerY) }
 
+        case 3:
+            let topY = centerY - verticalSpacing / 2
+            let bottomY = centerY + verticalSpacing / 2
+            let leftX = centerX - horizontalSpacing / 2
+            let rightX = centerX + horizontalSpacing / 2
+
+            // Triangle: top center, bottom-left, bottom-right
+            points = [
+                CGPoint(x: centerX, y: topY),
+                CGPoint(x: leftX, y: bottomY),
+                CGPoint(x: rightX, y: bottomY)
+            ]
+            
         case let n where n % 2 == 0:
             let columns = n / 2
             let xs = rowXs(items: columns)
-
+            
             let topY = centerY - verticalSpacing / 2
             let bottomY = centerY + verticalSpacing / 2
-
+            
             points =
-                xs.map { CGPoint(x: $0, y: topY) } +
-                xs.reversed().map { CGPoint(x: $0, y: bottomY) }
-
+            xs.map { CGPoint(x: $0, y: topY) } +
+            xs.reversed().map { CGPoint(x: $0, y: bottomY) }
+            
         default:
             let topCount = nodeCount / 2
             let bottomCount = topCount + 1
-
+            
             let topY = centerY - verticalSpacing / 2
             let bottomY = centerY + verticalSpacing / 2
-
+            
             let topXs = rowXs(items: topCount)
             let bottomXs = rowXs(items: bottomCount)
-
+            
             points =
-                topXs.map { CGPoint(x: $0, y: topY) } +
-                bottomXs.reversed().map { CGPoint(x: $0, y: bottomY) }
+            topXs.map { CGPoint(x: $0, y: topY) } +
+            bottomXs.reversed().map { CGPoint(x: $0, y: bottomY) }
         }
-
+        
         let circleSize = CGSize(width: 100, height: 120)
-
+        
         var nodes: [Node] = []
         var edges: [Edge] = []
-
-        for (index, device) in devices.enumerated() {
+        
+        for (index, gNode) in graphNodes.enumerated() {
+            
+            guard index < points.count else { continue }
+            
             let pos = points[index]
-
+            
             let circleFrame = CGRect(
-                origin: CGPoint(x: pos.x - circleSize.width / 2, y: pos.y - circleSize.height / 2),
+                origin: CGPoint(x: pos.x - circleSize.width / 2,
+                                y: pos.y - circleSize.height / 2),
                 size: circleSize
             )
-
+            
             let newNode = Node(
                 index: index,
-                hostUUID: device.id,
-                ip: "",
-                name: device.hostname,
-                modelName: device.modelName,
+                hostUUID: UUID(uuidString: gNode.hostUUID) ?? UUID(),
+                ip: gNode.ip,
+                name: gNode.name,
+                modelName: "",
                 wifiConnected: false,
                 wifiMAC: "",
                 wifiSSID: "",
                 frame: circleFrame
             )
+            
             nodes.append(newNode)
         }
-
+        
         for edge in graph.edges {
+            
+            guard edge.from < nodes.count,
+                  edge.to < nodes.count else { continue }
+            
             let sourceNode = nodes[edge.from]
             let destNode = nodes[edge.to]
-            let newEdge = Edge(source: sourceNode.id, destination: destNode.id, type: edge.type, weight: edge.weight)
-            edges.append(newEdge)
+            
+            edges.append(
+                Edge(
+                    source: sourceNode.id,
+                    destination: destNode.id,
+                    type: edge.type,
+                    weight: edge.weight
+                )
+            )
         }
-
+        
         return Graph(nodes: nodes, edges: edges)
     }
 }
@@ -428,7 +448,7 @@ struct DiscoveredDevicesView: View {
                                     unifiedMemory: d.unifiedMemory,
                                     isExpanded: selectedIndex == idx
                                 )
-                                .onHover {_ in 
+                                .onHover { _ in
                                     if selectedIndex == idx {
                                         selectedIndex = nil
                                     } else {
@@ -445,7 +465,6 @@ struct DiscoveredDevicesView: View {
                 }
                 .frame(height: 150 + 40 + 30 + 20)
                 .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
-                
             }
         }
     }

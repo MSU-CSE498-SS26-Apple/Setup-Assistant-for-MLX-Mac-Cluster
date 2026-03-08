@@ -63,20 +63,21 @@ func configure_ring(hosts: [Host_], ips: [String: [InterfaceIP]], ring: ([Int], 
     }
 }
 
-func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) throws -> [String: [InterfaceIP]] {
+func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) throws -> [String: [String: InterfaceIP]] {
     var assigned = Set<String>()
-    var ips: [String: [InterfaceIP]] = [:]
+    // hostUUID -> [edgeIndex -> InterfaceIP]
+    var ips: [String: [String: InterfaceIP]] = [:]
     var ip0 = 0
     var ip1 = 0
+    var edgeIndex = 0
 
     func token(_ h: Int, _ p: Int) -> String { "\(h):\(p)" }
-    func key(_ a: Int, _ b: Int) -> String { "\(a)->\(b)" }
 
     for (srcNode, host) in tbHosts.enumerated() {
         for (srcPort, port) in host.ports.enumerated() {
             guard let peerUUID = port.connectedToUUID else { continue }
             guard let (dstNode, dstPort) = uuidReverseIndex[peerUUID] else { continue }
-            
+
             if assigned.contains(token(srcNode, srcPort)) { continue }
 
             let ipSrc = "192.168.\(ip0).\(ip1 + 1)"
@@ -84,12 +85,17 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
             let ifaceSrc = port.interface
             let ifaceDst = tbHosts[dstNode].ports[dstPort].interface
 
-            ips[key(srcNode, dstNode), default: []].append(InterfaceIP(interface: ifaceSrc, ip: ipSrc))
-            ips[key(dstNode, srcNode), default: []].append(InterfaceIP(interface: ifaceDst, ip: ipDst))
+            let srcHostUUID = host.hostUUID
+            let dstHostUUID = tbHosts[dstNode].hostUUID
+
+            // Key by hostUUID -> edgeIndex so ClusterLeader can look up by UUID
+            ips[srcHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
+            ips[dstHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
 
             assigned.insert(token(srcNode, srcPort))
             assigned.insert(token(dstNode, dstPort))
 
+            edgeIndex += 1
             ip1 += 4
             if ip1 > 255 {
                 ip0 += 1

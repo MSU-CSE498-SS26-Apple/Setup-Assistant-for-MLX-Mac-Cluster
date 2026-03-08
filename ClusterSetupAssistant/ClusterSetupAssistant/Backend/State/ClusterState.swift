@@ -18,16 +18,13 @@ final class ClusterState: ObservableObject {
     @Published var localNodeID: String? = nil
     @Published var leaderNodeID: String? = nil
     @Published var isConnectedAsPeer: Bool = false
-    
     @Published var leaderMemory: Int = 0
     @Published var totalMemory: Int = 0
-    
-    
-    var hasLeader: Bool {
-        leaderNodeID != nil
-    }
-    
-  private init() {}
+    @Published var thunderboltPorts: [TBPort] = []
+
+    var hasLeader: Bool { leaderNodeID != nil }
+
+    private init() {}
     
     func setLocalNodeID(_ id: String) {
         DispatchQueue.main.async { self.localNodeID = id }
@@ -77,4 +74,10 @@ final class ClusterState: ObservableObject {
             self.totalMemory = storage
         }
     }
+    
+    func updateThunderboltPorts(_ ports: [TBPort]) {
+            DispatchQueue.main.async {
+                self.thunderboltPorts = ports
+            }
+        }
 }

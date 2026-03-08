@@ -31,10 +31,16 @@ enum GraphExport {
             ]
         }
 
-        let ipAssignments: [String: Any] =
-            graph.ipAssignments?.mapValues { arr in
-                arr.map { ["interface": $0.interface, "ip": $0.ip] }
-            } ?? [:]
+        var ipAssignments: [String: Any] = [:]
+        if let assignments = graph.ipAssignments {
+            for (hostUUID, edgeDict) in assignments {
+                var inner: [String: Any] = [:]
+                for (edgeIndex, interfaceIP) in edgeDict {
+                    inner[edgeIndex] = ["interface": interfaceIP.interface, "ip": interfaceIP.ip]
+                }
+                ipAssignments[hostUUID] = inner
+            }
+        }
 
         return [
             "nodes": nodes,
