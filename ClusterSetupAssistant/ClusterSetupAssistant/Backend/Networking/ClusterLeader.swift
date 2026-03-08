@@ -185,6 +185,7 @@ final class ClusterLeader {
                 }
 
             case "thunderboltConfigured":
+
                 guard let uuid = json["uuid"] as? String,
                       let ip = json["ip"] as? String else { return }
 
@@ -196,11 +197,10 @@ final class ClusterLeader {
                     self.connectedPeers[idx].info["ip_addresses"] = [ip]
                 }
 
-                configuredPeers.insert(uuid)
-                self.broadcastClusterState()
-
-                if let continuation = self.pendingTBConfirmations.removeValue(forKey: uuid) {
-                    continuation.resume(returning: ip)
+                self.peerQueue.sync {
+                    if let continuation = self.pendingTBConfirmations.removeValue(forKey: uuid) {
+                        continuation.resume(returning: ip)
+                    }
                 }
 
 
