@@ -499,12 +499,12 @@ final class ClusterLeader {
                 }
             }
 
-            // Configure leader's own interfaces — one batched osascript call
+            // configure leader's own interfaces, one batched osascript call
             let leaderScript = leaderConfigs.map { c in
                 """
                 /sbin/ifconfig bridge0 down 2>/dev/null || true
                 /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                /sbin/route add -host \(c.peerIP) -interface \(c.interface) 2>/dev/null || /sbin/route change -host \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
                 """
             }.joined(separator: "\n")
 
@@ -530,7 +530,7 @@ final class ClusterLeader {
                     """
                     /sbin/ifconfig bridge0 down 2>/dev/null || true
                     /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                    /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                    /sbin/route add -host \(c.peerIP) -interface \(c.interface) 2>/dev/null || /sbin/route change -host \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
                     """
                 }.joined(separator: "\n")
 
