@@ -133,7 +133,6 @@ struct LaunchView: View {
                 }
                 
                 Task {
-                      await requestAdminPrivileges()
                       await leader.launchCluster(scriptURL: scriptURL)
                   }
 
@@ -170,24 +169,3 @@ struct LaunchView: View {
         // DELETE IF ERROR LOGGING DOESN'T WORK
     }
 }
-
-func requestAdminPrivileges() async {
-
-    let script = """
-    do shell script "true" with administrator privileges
-    """
-
-    await MainActor.run {
-
-        var error: NSDictionary?
-
-        if let appleScript = NSAppleScript(source: script) {
-            appleScript.executeAndReturnError(&error)
-        }
-
-        if let error = error {
-            print("Admin privilege request failed:", error)
-        }
-    }
-}
-

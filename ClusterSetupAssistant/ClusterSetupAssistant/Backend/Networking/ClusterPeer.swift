@@ -278,14 +278,25 @@ final class ClusterPeer {
         case "configureThunderbolt":
             guard let script = json["script"] as? String else { return }
 
+            let configuredIP = script.components(separatedBy: "\n")
+                .first { $0.contains("ifconfig") && $0.contains("inet") && !$0.contains("bridge0") }
+                .flatMap { line -> String? in
+                    let parts = line.components(separatedBy: " ")
+                    guard let idx = parts.firstIndex(of: "inet"), parts.count > idx + 1 else { return nil }
+                    return parts[idx + 1]
+                } ?? ""
+
             Task.detached(priority: .userInitiated) {
                 do {
                     try await ThunderboltPreflight.shared.runAdminScript(script)
-                    sendJSON([
-                        "type": "thunderboltConfigured",
-                        "uuid": self.nodeID,
-                        "ip": ""
-                    ], over: self.connection)
+                    print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
+                    await MainActor.run {
+                        sendJSON([
+                            "type": "thunderboltConfigured",
+                            "uuid": self.nodeID,
+                            "ip": configuredIP
+                        ], over: self.connection)
+                    }
                 } catch {
                     print("[ClusterPeer] TB config failed:", error)
                 }
