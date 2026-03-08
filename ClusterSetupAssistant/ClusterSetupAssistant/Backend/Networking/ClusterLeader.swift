@@ -316,7 +316,7 @@ final class ClusterLeader {
                         nil, 0, NI_NUMERICHOST)
             
             let ip = String(cString: hostname)
-            if ip.hasPrefix("192.168.") {
+            if !ip.hasPrefix("127.") {
                 addresses.append(ip)
             }
         }
