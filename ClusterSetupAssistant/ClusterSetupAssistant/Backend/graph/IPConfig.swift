@@ -89,13 +89,15 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
             let dstHostUUID = tbHosts[dstNode].hostUUID
 
             // Key by hostUUID -> edgeIndex so ClusterLeader can look up by UUID
-            ips[srcHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
-            ips[dstHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
+            ips[srcHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
+            ips[dstHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
+//            ips[srcHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
+//            ips[dstHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
 
             assigned.insert(token(srcNode, srcPort))
             assigned.insert(token(dstNode, dstPort))
 
-            edgeIndex += 1
+//            edgeIndex += 1
             ip1 += 4
             if ip1 > 255 {
                 ip0 += 1

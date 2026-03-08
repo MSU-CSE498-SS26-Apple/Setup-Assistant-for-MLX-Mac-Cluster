@@ -12,37 +12,23 @@ actor ThunderboltPreflight {
     static let shared = ThunderboltPreflight()
     private init() {}
     
-    // MARK: - Configure Interface
-    
+    // config interface
     func configureInterface(
         interface: String,
-        subnetIndex: Int,
-        isFirstInPair: Bool
+        ip: String,
+        peerIP: String
     ) async throws {
-        
-        let base = "192.168.\(subnetIndex)"
-        let ip = isFirstInPair ? "\(base).1" : "\(base).2"
-        let peer = isFirstInPair ? "\(base).2" : "\(base).1"
-        
-        // Mirrors exactly what mlx.distributed_config does:
-        // 1. Bring bridge0 down (frees en1/en2 from bridge so we can assign IPs)
-        // 2. Assign IP directly to the TB interface
-        // 3. Use "route change" to update the peer host route
         let script = """
         /sbin/ifconfig bridge0 down 2>/dev/null || true
         /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252
-        /sbin/route change \(peer) -interface \(interface) 2>/dev/null || true
+        /sbin/route change \(peerIP) -interface \(interface) 2>/dev/null || true
         """
-        
         try await runAdminScript(script)
-
         try await waitForIP(interface: interface, ip: ip)
-
-        print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peer) via \(interface)")
+        print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peerIP) via \(interface)")
     }
     
-    // MARK: - Admin Runner
-    
+    // admin runner
     private func runAdminScript(_ shell: String) async throws {
 
         let escaped = shell

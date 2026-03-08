@@ -277,31 +277,24 @@ final class ClusterPeer {
             
         case "configureThunderbolt":
             if let iface = json["interface"] as? String,
-               let subnetIndex = json["subnetIndex"] as? Int,
-               let isFirst = json["isFirstInPair"] as? Bool {
+               let ip = json["ip"] as? String,
+               let peerIP = json["peerIP"] as? String {
 
                 Task.detached(priority: .userInitiated) {
                     do {
                         try await ThunderboltPreflight.shared.configureInterface(
                             interface: iface,
-                            subnetIndex: subnetIndex,
-                            isFirstInPair: isFirst
+                            ip: ip,
+                            peerIP: peerIP
                         )
-
-                        let ip = isFirst
-                            ? "192.168.\(subnetIndex).1"
-                            : "192.168.\(subnetIndex).2"
-
                         let reply: [String: Any] = [
                             "type": "thunderboltConfigured",
                             "uuid": self.nodeID,
                             "ip": ip
                         ]
-
                         DispatchQueue.main.async {
                             sendJSON(reply, over: self.connection)
                         }
-
                     } catch {
                         print("[ClusterPeer] TB config failed:", error)
                     }
