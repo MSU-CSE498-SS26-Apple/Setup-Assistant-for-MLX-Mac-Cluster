@@ -44,36 +44,30 @@ actor ThunderboltPreflight {
     // MARK: - Admin Runner
     
     private func runAdminScript(_ shell: String) async throws {
-        
-        await Task.yield()
 
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
 
         let appleScript = """
-        do shell script "\(escaped)" with administrator privileges
+        do shell script "\(escaped)"
         """
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        try await MainActor.run {
 
-            DispatchQueue.main.async {
+            var error: NSDictionary?
 
-                var error: NSDictionary?
+            if let script = NSAppleScript(source: appleScript) {
+                script.executeAndReturnError(&error)
+            }
 
-                if let script = NSAppleScript(source: appleScript) {
-                    script.executeAndReturnError(&error)
-                }
-
-                if let error = error {
-                    continuation.resume(throwing: NSError(
-                        domain: "ThunderboltPreflight",
-                        code: 1,
-                        userInfo: error as? [String: Any]
-                    ))
-                } else {
-                    continuation.resume()
-                }
+            if let error = error {
+                print("Admin command failed:", error)
+                throw NSError(
+                    domain: "ThunderboltPreflight",
+                    code: 1,
+                    userInfo: error as? [String: Any]
+                )
             }
         }
     }
