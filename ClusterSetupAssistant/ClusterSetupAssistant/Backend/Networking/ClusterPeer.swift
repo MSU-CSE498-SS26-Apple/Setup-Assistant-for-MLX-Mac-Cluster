@@ -132,9 +132,13 @@ final class ClusterPeer {
             ClusterState.shared.isConnectedAsPeer = true
         }
 
-        receiveJSON(from: connection) { json in
+        receiveJSON(from: connection) { [weak self] json in
+            guard let self else { return }
+
             self.handleMessage(json)
+            self.startReceiveLoop()
         }
+        
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
 
@@ -317,6 +321,13 @@ final class ClusterPeer {
             "type": "peer_ready",
             "node_id": nodeID
         ], over: self.connection)
+    }
+    
+    private func startReceiveLoop() {
+        receiveJSON(from: connection) { [weak self] json in
+            self?.handleMessage(json)
+            self?.startReceiveLoop()
+        }
     }
     
 }
