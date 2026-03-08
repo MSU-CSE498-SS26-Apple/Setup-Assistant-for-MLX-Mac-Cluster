@@ -53,16 +53,25 @@ actor ThunderboltPreflight {
         do shell script "\(escaped)" with administrator privileges
         """
 
-        await MainActor.run {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 
-            var error: NSDictionary?
+            DispatchQueue.main.async {
 
-            if let script = NSAppleScript(source: appleScript) {
-                script.executeAndReturnError(&error)
-            }
+                var error: NSDictionary?
 
-            if let error = error {
-                print("Admin command failed:", error)
+                if let script = NSAppleScript(source: appleScript) {
+                    script.executeAndReturnError(&error)
+                }
+
+                if let error = error {
+                    continuation.resume(throwing: NSError(
+                        domain: "ThunderboltPreflight",
+                        code: 1,
+                        userInfo: error as? [String: Any]
+                    ))
+                } else {
+                    continuation.resume()
+                }
             }
         }
     }
