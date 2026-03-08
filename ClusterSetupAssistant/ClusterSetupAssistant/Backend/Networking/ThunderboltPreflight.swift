@@ -12,24 +12,6 @@ actor ThunderboltPreflight {
     static let shared = ThunderboltPreflight()
     private init() {}
 
-    func prepareDeterministicThunderbolt() async {
-        do {
-            try await disableBridge()
-        } catch {
-            print("[TBPreflight] Failed:", error)
-        }
-    }
-
-    // MARK: - Disable Bridge
-
-    private func disableBridge() async throws {
-        let script = """
-        networksetup -setnetworkserviceenabled "Thunderbolt Bridge" off 2>/dev/null || true
-        ifconfig bridge0 down 2>/dev/null || true
-        """
-        try await runAdminScript(script)
-    }
-
     // MARK: - Configure Interface
 
     func configureInterface(
@@ -43,11 +25,9 @@ actor ThunderboltPreflight {
         let peer = isFirstInPair ? "\(base).2" : "\(base).1"
 
         // Mirrors exactly what mlx.distributed_config does:
-        // 1. Bring bridge0 down
-        // 2. Assign IP to the specific TB interface
+        // 1. Bring bridge0 down (frees en1/en2 from bridge so we can assign IPs)
+        // 2. Assign IP directly to the TB interface
         // 3. Use "route change" to update the peer host route
-        //    (macOS auto-creates the connected route when IP is assigned,
-        //     "route change" updates it to use the correct interface)
         let script = """
         /sbin/ifconfig bridge0 down 2>/dev/null || true
         /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252

@@ -546,6 +546,8 @@ final class ClusterLeader {
             }
             print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
 
+            // Refresh peersList IPs now that all peers have configured
+            // Access connectedPeers on peerQueue to avoid data race
             peerQueue.sync {
                 for i in peersList.indices {
                     let nodeID = peersList[i].nodeID

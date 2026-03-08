@@ -116,7 +116,7 @@ final class ClusterPeer {
                         &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
 
             let ip = String(cString: hostname)
-            if ip.hasPrefix("169.254.") {
+            if !ip.hasPrefix("127.") {
                 addresses.append(ip)
             }
         }
