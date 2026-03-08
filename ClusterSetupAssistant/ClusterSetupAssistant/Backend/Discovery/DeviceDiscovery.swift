@@ -121,7 +121,7 @@ final class DiscoveryService {
 
             let params = NWParameters.tcp
             // params.requiredInterfaceType = .wiredEthernet
-            params.includePeerToPeer = false
+            params.includePeerToPeer = true
 
             let listener = try NWListener(using: params)
 
@@ -190,7 +190,7 @@ final class DiscoveryService {
     private func startBrowser() {
         let params = NWParameters.tcp
         //params.requiredInterfaceType = .wiredEthernet
-        //params.includePeerToPeer     = true
+        params.includePeerToPeer     = true
 
         let browser = NWBrowser(
             for: .bonjourWithTXTRecord(type: kServiceType, domain: nil),
