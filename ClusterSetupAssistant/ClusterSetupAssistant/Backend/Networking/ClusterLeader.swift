@@ -196,6 +196,13 @@ final class ClusterLeader {
                     self.connectedPeers[idx].info["ip_addresses"] = [ip]
                 }
 
+                configuredPeers.insert(uuid)
+                self.broadcastClusterState()
+
+                if let continuation = self.pendingTBConfirmations.removeValue(forKey: uuid) {
+                    continuation.resume(returning: ip)
+                }
+
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
