@@ -462,12 +462,12 @@ final class ClusterLeader {
         }
 
         if !isSingleNode {
-            var peersNeedingConfig: [String] = []
+            var peersNeedingConfig = Set<String>()
 
             for (subnetIndex, edge) in graph.edges.enumerated() {
                 let nodeA = ringNodes[edge.from]
                 let nodeB = ringNodes[edge.to]
-
+                
                 if nodeA.hostUUID == self.nodeID {
                     if let assignment = graph.ipAssignments?[nodeA.hostUUID]?["\(subnetIndex)"] {
                         try? await ThunderboltPreflight.shared.configureInterface(
@@ -484,7 +484,7 @@ final class ClusterLeader {
                         }
                     }
                 }
-
+                
                 if nodeB.hostUUID == self.nodeID {
                     if let assignment = graph.ipAssignments?[nodeB.hostUUID]?["\(subnetIndex)"] {
                         try? await ThunderboltPreflight.shared.configureInterface(
@@ -501,38 +501,42 @@ final class ClusterLeader {
                         }
                     }
                 }
-
+                
                 if nodeA.hostUUID != self.nodeID,
                    let assignment = graph.ipAssignments?[nodeA.hostUUID]?["\(subnetIndex)"],
                    let connection = connectedPeers.first(where: {
                        $0.info["node_id"] as? String == nodeA.hostUUID
                    })?.connection {
-                    print("[ClusterLeader] Sending configureThunderbolt to", nodeA.hostUUID, "interface:", assignment.interface)
-                    sendJSON([
-                        "type": "configureThunderbolt",
-                        "interface": assignment.interface,
-                        "subnetIndex": subnetIndex,
-                        "isFirstInPair": true
-                    ], over: connection)
-                    if !peersNeedingConfig.contains(nodeA.hostUUID) {
-                        peersNeedingConfig.append(nodeA.hostUUID)
+                    
+                    if peersNeedingConfig.insert(nodeA.hostUUID).inserted {
+                        
+                        print("[ClusterLeader] Sending configureThunderbolt to", nodeA.hostUUID, "interface:", assignment.interface)
+                        
+                        sendJSON([
+                            "type": "configureThunderbolt",
+                            "interface": assignment.interface,
+                            "subnetIndex": subnetIndex,
+                            "isFirstInPair": true
+                        ], over: connection)
                     }
                 }
-
+                
                 if nodeB.hostUUID != self.nodeID,
                    let assignment = graph.ipAssignments?[nodeB.hostUUID]?["\(subnetIndex)"],
                    let connection = connectedPeers.first(where: {
                        $0.info["node_id"] as? String == nodeB.hostUUID
                    })?.connection {
-                    print("[ClusterLeader] Sending configureThunderbolt to", nodeB.hostUUID, "interface:", assignment.interface)
-                    sendJSON([
-                        "type": "configureThunderbolt",
-                        "interface": assignment.interface,
-                        "subnetIndex": subnetIndex,
-                        "isFirstInPair": false
-                    ], over: connection)
-                    if !peersNeedingConfig.contains(nodeB.hostUUID) {
-                        peersNeedingConfig.append(nodeB.hostUUID)
+                    
+                    if peersNeedingConfig.insert(nodeB.hostUUID).inserted {
+                        
+                        print("[ClusterLeader] Sending configureThunderbolt to", nodeB.hostUUID, "interface:", assignment.interface)
+                        
+                        sendJSON([
+                            "type": "configureThunderbolt",
+                            "interface": assignment.interface,
+                            "subnetIndex": subnetIndex,
+                            "isFirstInPair": false
+                        ], over: connection)
                     }
                 }
             }

@@ -164,7 +164,7 @@ final class MLXJobRunner {
         basePort: Int
     ) throws -> String {
 
-        let sorted = peers.sorted { $0.rank < $1.rank }
+        let sorted = peers
 
         var hostEntries: [[String]] = []
 
