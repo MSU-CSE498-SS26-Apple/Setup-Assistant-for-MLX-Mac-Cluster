@@ -13,7 +13,7 @@ actor ThunderboltPreflight {
     private init() {}
     
     // config interface
-    func configureInterface(
+    nonisolated func configureInterface(
         interface: String,
         ip: String,
         peerIP: String
@@ -24,12 +24,11 @@ actor ThunderboltPreflight {
         /sbin/route change \(peerIP) -interface \(interface) 2>/dev/null || true
         """
         try await runAdminScript(script)
-//        try await waitForIP(interface: interface, ip: ip)
         print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peerIP) via \(interface)")
     }
     
     // admin runner
-    func runAdminScript(_ shell: String) async throws {
+    nonisolated func runAdminScript(_ shell: String) async throws {
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -43,32 +42,4 @@ actor ThunderboltPreflight {
         try process.run()
         process.waitUntilExit()
     }
-    
-//    private func waitForIP(interface: String, ip: String) async throws {
-//
-//        for _ in 0..<20 { 
-//
-//            let process = Process()
-//            process.executableURL = URL(fileURLWithPath: "/sbin/ifconfig")
-//            process.arguments = [interface]
-//
-//            let pipe = Pipe()
-//            process.standardOutput = pipe
-//
-//            try process.run()
-//            process.waitUntilExit()
-//
-//            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-//            let output = String(decoding: data, as: UTF8.self)
-//
-//            if output.contains(ip) {
-//                return
-//            }
-//
-//            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
-//        }
-//
-//        throw NSError(domain: "ThunderboltPreflight", code: 2,
-//                      userInfo: [NSLocalizedDescriptionKey: "Interface did not acquire IP"])
-//    }
 }
