@@ -71,8 +71,6 @@ enum FinalGraph {
     }
     
     static func computeRingOrder(tbHosts: [TBHost]) -> [String] {
-        // Build a map from portUUID → hostUUID so we can resolve
-        // connectedToUUID (which is a remote *port* UUID) to a host.
         var portToHost: [String: String] = [:]
         for host in tbHosts {
             for port in host.ports {
@@ -80,7 +78,6 @@ enum FinalGraph {
             }
         }
 
-        // adjacency: hostUUID → [neighbour hostUUID]
         var adjacency: [String: [String]] = [:]
         for host in tbHosts {
             for port in host.ports {
@@ -91,7 +88,11 @@ enum FinalGraph {
             }
         }
 
-        guard let start = tbHosts.first?.hostUUID else { return [] }
+        // start from the node with the most connections instead of always tbHosts.first
+        guard let start = tbHosts
+            .max(by: { (adjacency[$0.hostUUID]?.count ?? 0) < (adjacency[$1.hostUUID]?.count ?? 0) })?
+            .hostUUID
+        else { return [] }
 
         var order: [String] = []
         var visited = Set<String>()
