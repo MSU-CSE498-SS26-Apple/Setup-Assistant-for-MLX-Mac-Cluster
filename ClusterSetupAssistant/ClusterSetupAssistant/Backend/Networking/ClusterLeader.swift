@@ -437,7 +437,7 @@ final class ClusterLeader {
             assets: (try? collectAssets(from: scriptURL.deletingLastPathComponent())) ?? []
         )
 
-        let ringNodes = graph.nodes
+        let ringNodes = computeRingNodes(from: graph)
 
         var peersList: [PeerInfo] = []
 
@@ -659,5 +659,38 @@ final class ClusterLeader {
         }
         
         return pairs
+    }
+    
+    private func computeRingNodes(from graph: GraphModel) -> [HostInfo] {
+
+        let nodes = graph.nodes
+        guard nodes.count > 1 else { return nodes }
+
+        var visited = Set<Int>()
+        var order: [Int] = []
+
+        func dfs(_ current: Int) {
+            visited.insert(current)
+            order.append(current)
+
+            for edge in graph.edges {
+                let next =
+                    edge.from == current ? edge.to :
+                    edge.to == current ? edge.from : nil
+
+                if let next, !visited.contains(next) {
+                    dfs(next)
+                }
+            }
+        }
+
+        dfs(0)
+
+        // fallback if graph wasn't fully connected
+        if order.count != nodes.count {
+            return nodes
+        }
+
+        return order.map { nodes[$0] }
     }
 }
