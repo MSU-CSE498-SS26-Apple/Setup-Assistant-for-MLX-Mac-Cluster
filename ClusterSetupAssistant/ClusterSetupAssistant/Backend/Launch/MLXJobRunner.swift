@@ -168,6 +168,7 @@ final class MLXJobRunner {
         peers: [PeerInfo],
         basePort: Int
     ) throws -> String {
+        
 
         guard let graph = GraphState.shared.graph else {
             throw jobError("Graph unavailable for hostfile generation")
@@ -194,6 +195,9 @@ final class MLXJobRunner {
 
             print("[Hostfile] rank \(rank) -> \(ip)")
         }
+        
+        print("[Hostfile] ipAssignments keys:", graph.ipAssignments?.mapValues { $0.keys.sorted() } ?? [:])
+        print("[Hostfile] ring order:", ringNodes.map { $0.hostUUID })
         
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")

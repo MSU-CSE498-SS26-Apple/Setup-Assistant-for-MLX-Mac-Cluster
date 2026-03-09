@@ -273,6 +273,8 @@ final class ClusterPeer {
 
         case "graph_update":
             print("Received graph update")
+            print("[Peer] graph_update received, ipAssignments keys:",
+                      (json["ipAssignments"] as? [String: Any])?.keys.sorted() ?? [])
             GraphDecoder.decodeAndApply(json)
             
         case "configureThunderbolt":
