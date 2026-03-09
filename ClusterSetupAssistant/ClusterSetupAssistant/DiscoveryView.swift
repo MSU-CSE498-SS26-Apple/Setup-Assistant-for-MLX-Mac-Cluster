@@ -270,9 +270,31 @@ struct DiscoveryView: View {
         }
     }
     
+//    private func buildGraphAndContinue() {
+//        do {
+//            let peers = ClusterState.shared.peers
+//            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+//            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
+//            
+//            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
+//            GraphState.shared.update(graph: graph)
+//            
+//        } catch {
+//            GraphState.shared.fail(error)
+//        }
+//    }
+    
     private func buildGraphAndContinue() {
         do {
             let peers = ClusterState.shared.peers
+            print("[GraphRebuild] peers count:", peers.count)
+            for p in peers {
+                let id = p["node_id"] as? String ?? "?"
+                let tbPorts = p["tb_ports"] as? [[String: Any]] ?? []
+                let connectedCount = tbPorts.filter { $0["connectedToUUID"] as? String != nil }.count
+                print("[GraphRebuild] peer \(id): \(tbPorts.count) tb_ports, \(connectedCount) connected")
+            }
+            
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
             
@@ -293,7 +315,7 @@ struct DiscoveryView: View {
         }
         graphRebuildWorkItem = item
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
     }
     
     private func ConvertGraph(size: CGSize, graph: GraphModel) -> Graph {
