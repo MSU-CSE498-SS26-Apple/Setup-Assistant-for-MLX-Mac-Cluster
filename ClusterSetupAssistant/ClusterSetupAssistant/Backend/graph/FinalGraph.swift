@@ -28,9 +28,22 @@ enum FinalGraph {
         
         let ringOrder = computeRingOrder(tbHosts: tbHosts)
 
-        let reorderedNodes = ringOrder.compactMap { uuid in
-            nodes.first { $0.hostUUID == uuid }
-        }
+//        let reorderedNodes = ringOrder.compactMap { uuid in
+//            nodes.first { $0.hostUUID == uuid }
+//        }
+        
+        // trying smth new with the graph nodes
+        let reorderedNodes: [HostInfo] = {
+            var ordered = ringOrder.compactMap { uuid in
+                nodes.first { $0.hostUUID == uuid }
+            }
+            // append any nodes not reached by ring traversal (disconnected but still present)
+            let orderedUUIDs = Set(ordered.map { $0.hostUUID })
+            for node in nodes where !orderedUUIDs.contains(node.hostUUID) {
+                ordered.append(node)
+            }
+            return ordered
+        }()
 
         return GraphModel(
             nodes: reorderedNodes,
