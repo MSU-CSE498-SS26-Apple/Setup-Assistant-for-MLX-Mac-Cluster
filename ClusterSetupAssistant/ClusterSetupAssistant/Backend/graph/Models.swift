@@ -24,7 +24,7 @@ struct TBHost: Codable {
 struct HostInfo: Codable {
     let hostUUID: String
     let name: String // hostname
-    let ip: String // IP address
+    var ip: String // IP address
     let wifiConnected: Bool? // is host connected to wifi
     let wifiSSID: String? // SSID if connected
     let wifiMAC: String? // MAC address wifi
@@ -46,7 +46,7 @@ struct InterfaceIP: Codable {
 
 // this is for the overall graph model
 struct GraphModel: Codable {
-    let nodes: [HostInfo]
+    var nodes: [HostInfo]
     let matrix: [[Int]]
     let edges: [GraphEdge]
     

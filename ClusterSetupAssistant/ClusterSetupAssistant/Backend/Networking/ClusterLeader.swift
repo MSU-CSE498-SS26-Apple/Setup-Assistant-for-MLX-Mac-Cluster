@@ -202,7 +202,9 @@ final class ClusterLeader {
                         continuation.resume(returning: ip)
                     }
                 }
-
+                if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == uuid }) {
+                    GraphState.shared.graph?.nodes[index].ip = ip
+                }
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
