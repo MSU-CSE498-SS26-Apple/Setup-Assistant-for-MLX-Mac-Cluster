@@ -674,27 +674,28 @@ final class ClusterLeader {
 
         let nodes = graph.nodes
         guard nodes.count > 1 else { return nodes }
+        
+        var adj: [Int: Set<Int>] = [:]
 
-        // Build adjacency list
-        var adj: [Int: [Int]] = [:]
-
-        for edge in graph.edges {
-            adj[edge.from, default: []].append(edge.to)
-            adj[edge.to, default: []].append(edge.from)
+        for edge in graph.edges where edge.type == "thunderbolt" {
+            adj[edge.from, default: []].insert(edge.to)
+            adj[edge.to, default: []].insert(edge.from)
         }
 
-        // Start at node 0
-        var order: [Int] = [0]
-        var prev = -1
+        var visited: Set<Int> = []
+        var order: [Int] = []
+
         var current = 0
+        visited.insert(current)
+        order.append(current)
 
         while order.count < nodes.count {
+
             guard let neighbors = adj[current] else { break }
 
-            // pick neighbor that isn't where we came from
-            if let next = neighbors.first(where: { $0 != prev }) {
+            if let next = neighbors.first(where: { !visited.contains($0) }) {
+                visited.insert(next)
                 order.append(next)
-                prev = current
                 current = next
             } else {
                 break
@@ -702,7 +703,7 @@ final class ClusterLeader {
         }
 
         if order.count != nodes.count {
-            print("[ClusterLeader] Warning: could not build full ring, falling back to node order")
+            print("[ClusterLeader] Could not build deterministic ring — falling back to node order")
             return nodes
         }
 
