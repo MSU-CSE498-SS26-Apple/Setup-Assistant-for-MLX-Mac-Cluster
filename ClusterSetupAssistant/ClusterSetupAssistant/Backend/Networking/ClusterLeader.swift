@@ -509,10 +509,17 @@ final class ClusterLeader {
 
             for config in leaderConfigs {
                 print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
+
                 peerQueue.sync {
                     if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
                         self.connectedPeers[idx].info["ip_addresses"] = [config.ip]
                     }
+                }
+
+                if let index = GraphState.shared.graph?.nodes.firstIndex(where: {
+                    $0.hostUUID == self.nodeID
+                }) {
+                    GraphState.shared.graph?.nodes[index].ip = config.ip
                 }
             }
 
