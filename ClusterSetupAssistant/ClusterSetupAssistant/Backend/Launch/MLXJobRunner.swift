@@ -178,14 +178,14 @@ final class MLXJobRunner {
 
         for (rank, node) in ringNodes.enumerated() {
 
-            guard let ip = node.ip.isEmpty ? nil : node.ip else {
-                throw jobError("Missing IP for node \(node.hostUUID)")
+            guard !node.ip.isEmpty else {
+                throw jobError("Node \(node.hostUUID) missing IP")
             }
 
-            let port = "\(ip):\(basePort)"
-            hostEntries.append([port])
+            let entry = "\(node.ip):\(basePort)"
+            hostEntries.append([entry])
 
-            print("[Hostfile] rank \(rank) -> \(ip)")
+            print("[Hostfile] rank \(rank) -> \(node.ip)")
         }
         
         let tempURL = FileManager.default.temporaryDirectory
