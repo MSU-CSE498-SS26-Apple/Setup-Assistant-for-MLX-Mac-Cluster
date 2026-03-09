@@ -293,7 +293,7 @@ struct DiscoveryView: View {
         }
         graphRebuildWorkItem = item
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: item)
     }
     
     private func ConvertGraph(size: CGSize, graph: GraphModel) -> Graph {
