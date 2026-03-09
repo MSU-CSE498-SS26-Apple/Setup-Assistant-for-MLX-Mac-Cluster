@@ -175,10 +175,17 @@ final class MLXJobRunner {
         for (rank, node) in ringNodes.enumerated() {
 
             let next = ringNodes[(rank + 1) % ringNodes.count]
-            let edgeKey = "\(node.hostUUID)-\(next.hostUUID)"
+            let edgeKeyAB = "\(node.hostUUID)-\(next.hostUUID)"
+            let edgeKeyBA = "\(next.hostUUID)-\(node.hostUUID)"
 
-            guard let ip = graph.ipAssignments?[node.hostUUID]?[edgeKey]?.ip else {
-                throw jobError("Missing IP assignment for edge \(edgeKey)")
+            let ip =
+                graph.ipAssignments?[node.hostUUID]?[edgeKeyAB]?.ip ??
+                graph.ipAssignments?[node.hostUUID]?[edgeKeyBA]?.ip ??
+                graph.ipAssignments?[next.hostUUID]?[edgeKeyAB]?.ip ??
+                graph.ipAssignments?[next.hostUUID]?[edgeKeyBA]?.ip
+
+            guard let ip else {
+                throw jobError("Missing IP assignment for edge \(edgeKeyAB)")
             }
 
             let port0 = "\(ip):\(basePort)"

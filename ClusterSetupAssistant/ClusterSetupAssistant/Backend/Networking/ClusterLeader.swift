@@ -550,6 +550,26 @@ final class ClusterLeader {
                 }
             }
             print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+            
+            if let graph = GraphState.shared.graph {
+                do {
+                    let data = try JSONEncoder().encode(graph)
+                    let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+
+                    var message = json
+                    message["type"] = "graph_update"
+
+                    for (connection, _) in connectedPeers {
+                        if let connection {
+                            sendJSON(message, over: connection)
+                        }
+                    }
+
+                    print("[ClusterLeader] Sent graph_update to peers")
+                } catch {
+                    print("Failed to send graph_update:", error)
+                }
+            }
 
             peerQueue.sync {
                 for i in peersList.indices {
