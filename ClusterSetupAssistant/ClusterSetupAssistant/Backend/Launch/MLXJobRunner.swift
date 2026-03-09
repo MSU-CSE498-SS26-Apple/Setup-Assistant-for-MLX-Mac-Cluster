@@ -94,6 +94,7 @@ final class MLXJobRunner {
         echo " MLX Job Starting"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
+        sleep $(( \(launch.node.rank) * 1 ))
 
         # Wait for Thunderbolt interface IP to be available before binding
         if [ -n "$MLX_HOSTFILE" ]; then
