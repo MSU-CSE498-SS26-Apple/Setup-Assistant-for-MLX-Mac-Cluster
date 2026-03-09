@@ -36,7 +36,7 @@ class PipelineLayer(nn.Module):
 
 
 def main():
-    group = mx.distributed.init(backend="ring", strict=True)
+    group = mx.distributed.init(backend="ring")
     rank = group.rank()
     world_size = group.size()
 
