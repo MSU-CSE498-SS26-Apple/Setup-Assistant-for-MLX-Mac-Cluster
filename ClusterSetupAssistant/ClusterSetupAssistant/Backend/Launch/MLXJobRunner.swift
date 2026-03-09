@@ -164,21 +164,28 @@ final class MLXJobRunner {
         basePort: Int
     ) throws -> String {
 
-        let sorted = peers
+        guard let graph = GraphState.shared.graph else {
+            throw jobError("Graph unavailable for hostfile generation")
+        }
 
+        let ringNodes = graph.nodes
         var hostEntries: [[String]] = []
 
-        for peer in sorted {
-            guard let tbIP = peer.ipAddresses.first(where: {
-                $0.hasPrefix("192.168.")
-            }) else {
-                throw jobError("Peer \(peer.nodeID) missing deterministic Thunderbolt IP")
+        for (rank, node) in ringNodes.enumerated() {
+
+            let next = ringNodes[(rank + 1) % ringNodes.count]
+            let edgeKey = "\(node.hostUUID)-\(next.hostUUID)"
+
+            guard let ip = graph.ipAssignments?[node.hostUUID]?[edgeKey]?.ip else {
+                throw jobError("Missing IP assignment for edge \(edgeKey)")
             }
-            
-            let port0 = "\(tbIP):\(basePort)"
-            let port1 = "\(tbIP):\(basePort + 1)"
+
+            let port0 = "\(ip):\(basePort)"
+            let port1 = "\(ip):\(basePort + 1)"
 
             hostEntries.append([port0, port1])
+
+            print("[Hostfile] rank \(rank) -> \(ip)")
         }
 
         let tempURL = FileManager.default.temporaryDirectory
