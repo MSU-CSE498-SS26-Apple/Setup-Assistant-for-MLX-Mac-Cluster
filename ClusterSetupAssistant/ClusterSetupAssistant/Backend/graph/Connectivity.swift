@@ -41,3 +41,9 @@ func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] 
     }
     return edges
 }
+
+extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

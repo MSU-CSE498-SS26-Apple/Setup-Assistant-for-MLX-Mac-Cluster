@@ -44,11 +44,28 @@ enum FinalGraph {
             }
             return ordered
         }()
+        
+        // rebuild edges using reorderedNodes indices instead of tbHosts indices
+        let reorderedEdges: [GraphEdge] = edges.compactMap { edge in
+            let fromUUID = nodes[safe: edge.from]?.hostUUID ?? ""
+            let toUUID = nodes[safe: edge.to]?.hostUUID ?? ""
+            guard
+                let newFrom = reorderedNodes.firstIndex(where: { $0.hostUUID == fromUUID }),
+                let newTo = reorderedNodes.firstIndex(where: { $0.hostUUID == toUUID })
+            else { return nil }
+            return GraphEdge(from: newFrom, to: newTo, weight: edge.weight, type: edge.type)
+        }
 
+//        return GraphModel(
+//            nodes: reorderedNodes,
+//            matrix: matrix,
+//            edges: edges,
+//            ipAssignments: ipAssignments
+//        )
         return GraphModel(
             nodes: reorderedNodes,
             matrix: matrix,
-            edges: edges,
+            edges: reorderedEdges,
             ipAssignments: ipAssignments
         )
     }
