@@ -76,6 +76,10 @@ final class MLXJobRunner {
             envExports.append("export MLX_RANK=\(launch.node.rank)")
             envExports.append("export MLX_HOSTFILE=\"\(hostfilePath)\"")
             envExports.append("export MLX_RING_VERBOSE=1")
+
+            // Force MLX to use Thunderbolt networking instead of WiFi
+            envExports.append("export GLOO_SOCKET_IFNAME=en1")
+            envExports.append("export MLX_SOCKET_IFNAME=en1")
         }
 
         let shellURL = jobFolder.appendingPathComponent("run.sh")
@@ -169,24 +173,13 @@ final class MLXJobRunner {
             throw jobError("Graph unavailable for hostfile generation")
         }
 
-        let ringNodes = graph.nodes
+        let ringNodes = graph.nodes.sorted { $0.hostUUID < $1.hostUUID }
         var hostEntries: [[String]] = []
 
         for (rank, node) in ringNodes.enumerated() {
 
-            let next = ringNodes[(rank + 1) % ringNodes.count]
-
-            let edgeKeyAB = "\(node.hostUUID)-\(next.hostUUID)"
-            let edgeKeyBA = "\(next.hostUUID)-\(node.hostUUID)"
-
-            let ip =
-                graph.ipAssignments?[node.hostUUID]?[edgeKeyAB]?.ip ??
-                graph.ipAssignments?[node.hostUUID]?[edgeKeyBA]?.ip ??
-                graph.ipAssignments?[next.hostUUID]?[edgeKeyAB]?.ip ??
-                graph.ipAssignments?[next.hostUUID]?[edgeKeyBA]?.ip
-
-            guard let ip else {
-                throw jobError("Missing IP assignment for edge \(edgeKeyAB)")
+            guard let ip = node.ip.isEmpty ? nil : node.ip else {
+                throw jobError("Missing IP for node \(node.hostUUID)")
             }
 
             let port = "\(ip):\(basePort)"
@@ -194,7 +187,7 @@ final class MLXJobRunner {
 
             print("[Hostfile] rank \(rank) -> \(ip)")
         }
-
+        
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 

@@ -666,28 +666,34 @@ final class ClusterLeader {
         let nodes = graph.nodes
         guard nodes.count > 1 else { return nodes }
 
-        var visited = Set<Int>()
-        var order: [Int] = []
+        // Build adjacency list
+        var adj: [Int: [Int]] = [:]
 
-        func dfs(_ current: Int) {
-            visited.insert(current)
-            order.append(current)
+        for edge in graph.edges {
+            adj[edge.from, default: []].append(edge.to)
+            adj[edge.to, default: []].append(edge.from)
+        }
 
-            for edge in graph.edges {
-                let next =
-                    edge.from == current ? edge.to :
-                    edge.to == current ? edge.from : nil
+        // Start at node 0
+        var order: [Int] = [0]
+        var prev = -1
+        var current = 0
 
-                if let next, !visited.contains(next) {
-                    dfs(next)
-                }
+        while order.count < nodes.count {
+            guard let neighbors = adj[current] else { break }
+
+            // pick neighbor that isn't where we came from
+            if let next = neighbors.first(where: { $0 != prev }) {
+                order.append(next)
+                prev = current
+                current = next
+            } else {
+                break
             }
         }
 
-        dfs(0)
-
-        // fallback if graph wasn't fully connected
         if order.count != nodes.count {
+            print("[ClusterLeader] Warning: could not build full ring, falling back to node order")
             return nodes
         }
 
