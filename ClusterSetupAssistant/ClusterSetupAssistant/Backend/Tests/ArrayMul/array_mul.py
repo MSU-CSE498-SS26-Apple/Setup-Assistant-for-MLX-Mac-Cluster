@@ -1,9 +1,9 @@
-//
-//  array_mul.py
-//  ClusterSetupAssistant
-//
-//  Created by Marco Antonio de Oliveira Batista on 3/9/26.
-//
+#
+#  array_mul.py
+#  ClusterSetupAssistant
+#
+#  Created by Marco Antonio de Oliveira Batista on 3/9/26.
+#
 
 
 import mlx.core as mx
