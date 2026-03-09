@@ -43,8 +43,11 @@ import SwiftUI
             }
 
             // Calculating the differences to measure speed
-            let sentDifference = currentBytesSent - self.lastBytesSent
-            let receivedDifference = currentBytesReceived - self.lastBytesReceived
+            // sorry madhur i was getting an error here i'll change it back if it causes more issues
+            let sentDifference = currentBytesSent >= self.lastBytesSent ? currentBytesSent - self.lastBytesSent : 0
+            let receivedDifference = currentBytesReceived >= self.lastBytesReceived ? currentBytesReceived - self.lastBytesReceived : 0
+//            let sentDifference = currentBytesSent - self.lastBytesSent
+//            let receivedDifference = currentBytesReceived - self.lastBytesReceived
 
             // And then format the value
             self.sendRateString = self.formatBytes(sentDifference)
