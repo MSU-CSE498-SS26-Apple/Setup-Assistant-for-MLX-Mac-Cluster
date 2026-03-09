@@ -18,7 +18,6 @@ final class ClusterState: ObservableObject {
     @Published var localNodeID: String? = nil
     @Published var leaderNodeID: String? = nil
     @Published var isConnectedAsPeer: Bool = false
-    @Published var leaderMemory: Int = 0
     @Published var totalMemory: Int = 0
     @Published var thunderboltPorts: [TBPort] = []
 
@@ -40,12 +39,24 @@ final class ClusterState: ObservableObject {
                   let leaderID = leaderNodeID else { return false }
             return myID == leaderID
         }()
+        
+        var totalMemoryCalc = 0
+        
+        for peer in newPeers {
+            if let memString = peer["unified_memory"] as? String {
+                let memNumber = memString.components(separatedBy: " ").first ?? "0"
+                let memoryInt = Int(memNumber) ?? 0
+                
+                totalMemoryCalc += memoryInt
+            }
+        }
 
         DispatchQueue.main.async {
             self.totalPeers = total
             self.peers = newPeers
             self.leaderNodeID = leaderNodeID
             self.isLeader = leaderFlag
+            self.totalMemory = totalMemoryCalc
         }
     }
     
@@ -65,15 +76,6 @@ final class ClusterState: ObservableObject {
     //
     //    }
     
-    func setLeaderStorage(storage: Int)
-    {
-        DispatchQueue.main.async {
-            self.leaderMemory = storage
-            
-            // display only the leader's memory for now
-            self.totalMemory = storage
-        }
-    }
     
     func updateThunderboltPorts(_ ports: [TBPort]) {
             DispatchQueue.main.async {
