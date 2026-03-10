@@ -285,10 +285,21 @@ struct DashboardView: View {
                 self.peer = newPeer
                 newPeer.start()
                 
-                
-
             case .failed(let error):
                 print("Peer connection failed:", error)
+                self.peer = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    guard self.leader == nil else { return }
+                    if let leaderDevice = self.discoveryService.devices.first(where: { $0.isLeader }) {
+                        print("[Peer] Reconnecting to leader...")
+                        self.startPeer(leaderDevice)
+                    } else {
+                        print("[Peer] No leader found after failure — will retry via onChange")
+                    }
+                }
+                
+            case .cancelled:
+                self.peer = nil
 
             default:
                 break

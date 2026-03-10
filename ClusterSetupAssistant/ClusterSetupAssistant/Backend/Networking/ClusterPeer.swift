@@ -166,6 +166,9 @@ final class ClusterPeer {
                 print("Peer failed:", error)
                 self.tbMonitor?.stop()
                 self.tbMonitor = nil
+                DispatchQueue.main.async {
+                    ClusterState.shared.isConnectedAsPeer = false
+                }
 
             case .ready:
                 print("Peer connected and ready")
