@@ -440,6 +440,7 @@ final class ClusterLeader {
         )
 
         let ringNodes = computeRingNodes(from: graph)
+        GraphState.shared.graph?.nodes = ringNodes 
 
         var peersList: [PeerInfo] = []
 

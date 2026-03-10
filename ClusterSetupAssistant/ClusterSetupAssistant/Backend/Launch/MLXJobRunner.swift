@@ -163,42 +163,26 @@ final class MLXJobRunner {
             self?.runningJobID = nil
         }
     }
-
+    
     private func writeHostfile(
         peers: [PeerInfo],
         basePort: Int
     ) throws -> String {
-        
 
         guard let graph = GraphState.shared.graph else {
             throw jobError("Graph unavailable for hostfile generation")
         }
 
-        let ringNodes = graph.nodes.sorted { $0.hostUUID < $1.hostUUID }
         var hostEntries: [[String]] = []
 
-        for (rank, node) in ringNodes.enumerated() {
-
-            let next = ringNodes[(rank + 1) % ringNodes.count]
-
-            let edgeKey = "\(node.hostUUID)-\(next.hostUUID)"
-            let reverseKey = "\(next.hostUUID)-\(node.hostUUID)"
-
-            guard let ip =
-                graph.ipAssignments?[node.hostUUID]?[edgeKey]?.ip ??
-                graph.ipAssignments?[node.hostUUID]?[reverseKey]?.ip
-            else {
-                throw jobError("Missing IP for ring edge \(node.hostUUID) -> \(next.hostUUID)")
+        for (rank, node) in graph.nodes.enumerated() {
+            guard !node.ip.isEmpty else {
+                throw jobError("Missing confirmed TB IP for node \(node.hostUUID) at rank \(rank)")
             }
-
-            hostEntries.append(["\(ip):\(basePort)"])
-
-            print("[Hostfile] rank \(rank) -> \(ip)")
+            hostEntries.append(["\(node.ip):\(basePort)"])
+            print("[Hostfile] rank \(rank) -> \(node.ip)")
         }
-        
-        print("[Hostfile] ipAssignments keys:", graph.ipAssignments?.mapValues { $0.keys.sorted() } ?? [:])
-        print("[Hostfile] ring order:", ringNodes.map { $0.hostUUID })
-        
+
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 
