@@ -175,14 +175,23 @@ final class MLXJobRunner {
 
         var hostEntries: [[String]] = []
 
-        for (rank, node) in graph.nodes.enumerated() {
-            guard !node.ip.isEmpty else {
-                throw jobError("Missing confirmed TB IP for node \(node.hostUUID) at rank \(rank)")
-            }
-            hostEntries.append(["\(node.ip):\(basePort)"])
-            print("[Hostfile] rank \(rank) -> \(node.ip)")
-        }
+        let ringNodes = graph.nodes
+        for (i, node) in ringNodes.enumerated() {
+            let prev = ringNodes[(i + ringNodes.count - 1) % ringNodes.count]
+            let edgeKey = "\(prev.hostUUID)-\(node.hostUUID)"
+            let reverseKey = "\(node.hostUUID)-\(prev.hostUUID)"
 
+            guard let ip =
+                graph.ipAssignments?[node.hostUUID]?[edgeKey]?.ip ??
+                graph.ipAssignments?[node.hostUUID]?[reverseKey]?.ip
+            else {
+                throw jobError("Missing IP for edge \(prev.hostUUID) -> \(node.hostUUID)")
+            }
+
+            hostEntries.append(["\(ip):\(basePort + i)"])
+            print("[Hostfile] rank \(i) \(node.name) -> \(ip):\(basePort + i)")
+        }
+        
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 
