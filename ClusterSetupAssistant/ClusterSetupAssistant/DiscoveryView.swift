@@ -11,32 +11,24 @@ import SwiftUI
 import Network
 
 struct StageItem<Content: View>: View {
-    let scrollMidX: CGFloat
+    let itemWidth: CGFloat
     let content: Content
 
-    init(scrollMidX: CGFloat, @ViewBuilder content: () -> Content) {
-        self.scrollMidX = scrollMidX
+    init(itemWidth: CGFloat, @ViewBuilder content: () -> Content) {
+        self.itemWidth = itemWidth
         self.content = content()
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let itemMidX = geo.frame(in: .global).midX
-            let distance = itemMidX - scrollMidX
-
-            let smooth = sin(min(abs(distance) / 320, 1) * .pi / 2)
-            let scale: CGFloat = 1 - smooth * 0.25
-            let yOffset: CGFloat = smooth * 22
-
-            content
-                .scrollTransition(.animated, axis: .horizontal) { view, phase in
-                    view
-                        .scaleEffect(phase.isIdentity ? 1.0 : scale)
-                        .offset(y: phase.isIdentity ? 0 : yOffset)
-                        .opacity(phase.isIdentity ? 1.0 : 1 - Double(smooth) * 0.25)
-                }
-        }
-        .frame(width: 200)
+        content
+            .frame(width: itemWidth)
+            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
+                let smooth = sin(min(abs(phase.value), 1) * .pi / 2)
+                return view
+                    .scaleEffect(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
+                    .offset(y: phase.isIdentity ? 0 : smooth * 22)
+                    .opacity(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
+            }
     }
 }
 
@@ -443,26 +435,26 @@ struct DiscoveryView: View {
 struct DiscoveredDevicesView: View {
     @Environment(Devices.self) private var devices
     @Binding var selectedIndex: Int?
-
+    
+    private let itemWidth: CGFloat = 150
+    
     private func calculateOffset(for idx: Int) -> CGFloat {
         guard let selected = selectedIndex else { return 0 }
         if idx < selected {
-            return -100
+            return -itemWidth/2
         } else if idx > selected {
-            return 100
+            return itemWidth/2
         } else {
             return 0
         }
     }
-
+    
     var body: some View {
         GeometryReader { scrollGeo in
-            let scrollMidX = scrollGeo.frame(in: .global).midX
-
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 60) {
+                HStack(spacing: 36) {
                     ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
-                        StageItem(scrollMidX: scrollMidX) {
+                        StageItem(itemWidth: itemWidth) {
                             VStack(spacing: 10) {
                                 DeviceItem(
                                     modelName: d.modelName,
@@ -471,14 +463,13 @@ struct DiscoveredDevicesView: View {
                                     isExpanded: selectedIndex == idx
                                 )
                                 .onHover { _ in
-                                    if selectedIndex == idx {
-                                        selectedIndex = nil
-                                    } else {
-                                        selectedIndex = idx
-                                    }
+                                    selectedIndex = selectedIndex == idx ? nil : idx
                                 }
                                 Text(d.deviceName)
+                                    .frame(width: itemWidth)
                                     .font(.system(size: 11 * 1.2))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                             }
                         }
                         .offset(x: calculateOffset(for: idx))
@@ -486,8 +477,22 @@ struct DiscoveredDevicesView: View {
                     }
                 }
                 .frame(height: 150 + 40 + 30 + 20)
-                .padding(.horizontal, (scrollGeo.size.width / 2) - 60)
+                .padding(.horizontal, scrollGeo.size.width / 2 - itemWidth / 2)
             }
+            .frame(maxWidth: .infinity)
+            .defaultScrollAnchor(.center)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.3),
+                        .init(color: .black, location: 0.7),
+                        .init(color: .clear, location: 1.0),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
         }
     }
 }
