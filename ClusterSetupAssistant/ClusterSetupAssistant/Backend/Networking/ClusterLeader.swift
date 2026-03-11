@@ -470,30 +470,46 @@ final class ClusterLeader {
                 let nodeB = ringNodes[edge.to]
                 let edgeKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
 
-                if nodeA.hostUUID == self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey],
-                   configuredLeaderInterfaces.insert(assignment.interface).inserted {
-                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
-                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                if nodeA.hostUUID == self.nodeID {
+                    let reverseKey = "\(nodeB.hostUUID)-\(nodeA.hostUUID)"
+                    if let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                     ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey],
+                       configuredLeaderInterfaces.insert(assignment.interface).inserted {
+                        let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                                  ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
+                        leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                    }
                 }
 
-                if nodeB.hostUUID == self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey],
-                   configuredLeaderInterfaces.insert(assignment.interface).inserted {
-                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
-                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                if nodeB.hostUUID == self.nodeID {
+                    let reverseKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                    if let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                     ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey],
+                       configuredLeaderInterfaces.insert(assignment.interface).inserted {
+                        let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                                  ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
+                        leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                    }
                 }
 
-                if nodeA.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey] {
-                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
-                    peerConfigs[nodeA.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                if nodeA.hostUUID != self.nodeID {
+                    let reverseKey = "\(nodeB.hostUUID)-\(nodeA.hostUUID)"
+                    if let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                     ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey] {
+                        let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                                  ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
+                        peerConfigs[nodeA.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                    }
                 }
 
-                if nodeB.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey] {
-                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
-                    peerConfigs[nodeB.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                if nodeB.hostUUID != self.nodeID {
+                    let reverseKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                    if let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                     ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey] {
+                        let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                                  ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
+                        peerConfigs[nodeB.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                    }
                 }
             }
 
