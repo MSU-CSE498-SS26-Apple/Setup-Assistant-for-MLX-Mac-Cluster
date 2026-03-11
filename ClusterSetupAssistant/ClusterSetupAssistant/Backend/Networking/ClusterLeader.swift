@@ -465,34 +465,47 @@ final class ClusterLeader {
             var peerConfigs: [String: [(interface: String, ip: String, peerIP: String)]] = [:]
             var configuredLeaderInterfaces = Set<String>()
 
+            var configuredPeerInterfaces: [String: Set<String>] = [:]
+
             for edge in graph.edges {
                 let nodeA = ringNodes[edge.from]
                 let nodeB = ringNodes[edge.to]
-                let edgeKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                let edgeKey    = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                let reverseKey = "\(nodeB.hostUUID)-\(nodeA.hostUUID)"
 
                 if nodeA.hostUUID == self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey],
+                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey],
                    configuredLeaderInterfaces.insert(assignment.interface).inserted {
-                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
+                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
                     leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
                 }
 
                 if nodeB.hostUUID == self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey],
+                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey],
                    configuredLeaderInterfaces.insert(assignment.interface).inserted {
-                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
+                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
                     leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
                 }
 
                 if nodeA.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey] {
-                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip ?? ""
+                   let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey],
+                   configuredPeerInterfaces[nodeA.hostUUID, default: []].insert(assignment.interface).inserted {
+                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
                     peerConfigs[nodeA.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
                 }
 
                 if nodeB.hostUUID != self.nodeID,
-                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey] {
-                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip ?? ""
+                   let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey],
+                   configuredPeerInterfaces[nodeB.hostUUID, default: []].insert(assignment.interface).inserted {
+                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
                     peerConfigs[nodeB.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
                 }
             }
@@ -502,7 +515,6 @@ final class ClusterLeader {
                 """
                 /sbin/ifconfig bridge0 down 2>/dev/null || true
                 /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
                 """
             }.joined(separator: "\n")
 
@@ -534,8 +546,7 @@ final class ClusterLeader {
                 let script = configs.map { c in
                     """
                     /sbin/ifconfig bridge0 down 2>/dev/null || true
-                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                    /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252 
                     """
                 }.joined(separator: "\n")
 
