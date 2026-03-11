@@ -5,10 +5,8 @@
 #  Created by Marco Antonio de Oliveira Batista on 3/9/26.
 #
 
-
 import mlx.core as mx
 import mlx.nn as nn
-
 
 class PipelineLayer(nn.Module):
     def __init__(self, r: int, s: int, group: mx.distributed.Group, label: str):
@@ -31,15 +29,12 @@ class PipelineLayer(nn.Module):
             output = mx.distributed.send(output, self.r + 1, group=self.group)
             mx.eval(output)
 
-        output = mx.distributed.all_gather(output, group=self.group)[-output.shape[0]:]
         return output
-
 
 def main():
     group = mx.distributed.init(backend="ring")
     rank = group.rank()
     world_size = group.size()
-
     label = f"[RANK {rank + 1}/{world_size}]"
 
     print(f"{label} Starting")
@@ -50,9 +45,8 @@ def main():
     result = model(x)
     mx.eval(result)
 
-    if rank == 0:
+    if rank == world_size - 1:
         print(f"{label} Final result: {result.tolist()}")
-
 
 if __name__ == "__main__":
     main()
