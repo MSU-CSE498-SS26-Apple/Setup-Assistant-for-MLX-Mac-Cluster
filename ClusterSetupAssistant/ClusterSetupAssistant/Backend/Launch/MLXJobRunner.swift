@@ -151,12 +151,10 @@ final class MLXJobRunner {
         terminalProcess.arguments = ["-a", "Terminal", shellURL.path]
 
         try terminalProcess.run()
-
+        
         print("Opened Terminal window for MLX job.")
         print("Started MLX job rank \(launch.node.rank)")
-
-        self.process = nil
-        self.runningJobID = nil
+        self.process = terminalProcess
     }
 
     func stop(jobID: String? = nil) {
@@ -176,45 +174,41 @@ final class MLXJobRunner {
         peers: [PeerInfo],
         basePort: Int
     ) throws -> String {
-
+        
         guard let graph = GraphState.shared.graph else {
             throw jobError("Graph unavailable for hostfile generation")
         }
-
-        var hostEntries: [[String]] = []
-
-        let ringNodes = graph.nodes
-        for (i, node) in ringNodes.enumerated() {
-            let prev = ringNodes[(i + ringNodes.count - 1) % ringNodes.count]
-            let edgeKey = "\(prev.hostUUID)-\(node.hostUUID)"
-            let reverseKey = "\(node.hostUUID)-\(prev.hostUUID)"
-
-            guard let ip =
-                graph.ipAssignments?[node.hostUUID]?[edgeKey]?.ip ??
-                graph.ipAssignments?[node.hostUUID]?[reverseKey]?.ip
-            else {
-                throw jobError("Missing IP for edge \(prev.hostUUID) -> \(node.hostUUID)")
-            }
-
-            hostEntries.append(["\(ip):\(basePort + i)"])
-            print("[Hostfile] rank \(i) \(node.name) -> \(ip):\(basePort + i)")
-        }
         
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
+        // Sort by rank so the hostfile order matches rank assignments exactly
+        let rankedPeers = peers.sorted { $0.rank < $1.rank }
+        let ringNodes = graph.nodes
+        
+        var hostEntries: [[String]] = []
+        
+        for peer in rankedPeers {
+            guard let ip = peer.ipAddresses.first, !ip.isEmpty else {
+                throw jobError("Missing IP for peer \(peer.nodeID) rank \(peer.rank)")
+            }
+            let port = basePort + peer.rank
+            hostEntries.append(["\(ip):\(port)"])
+                    print("[Hostfile] rank \(peer.rank) \(peer.hostname) -> \(ip):\(port)")
+                }
 
-        let data = try JSONSerialization.data(
-            withJSONObject: hostEntries,
-            options: [.prettyPrinted]
-        )
+                let tempURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("mlx_hostfile_\(UUID().uuidString).json")
 
-        try data.write(to: tempURL)
+                let data = try JSONSerialization.data(
+                    withJSONObject: hostEntries,
+                    options: [.prettyPrinted]
+                )
 
-        print("Wrote deterministic ring hostfile:")
-        print(String(data: data, encoding: .utf8)!)
+                try data.write(to: tempURL)
 
-        return tempURL.path
-    }
+                print("Wrote deterministic ring hostfile:")
+                print(String(data: data, encoding: .utf8)!)
+
+                return tempURL.path
+            }
 
     private func jobError(_ message: String) -> NSError {
         NSError(domain: "MLXJobRunner", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
