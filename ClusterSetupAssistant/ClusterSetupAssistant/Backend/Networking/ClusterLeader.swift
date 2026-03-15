@@ -18,7 +18,6 @@ final class ClusterLeader {
     private var configuredPeers = Set<String>()
     private var readyPeers = Set<String>()
     private let peerQueue = DispatchQueue(label: "com.clustersetup.leader.peers", qos: .userInitiated)
-    private var launchReadyPeers = Set<String>()
     private var tbMonitor: ThunderboltMonitor?
     private var latestTBPorts: [TBPort] = []
 
@@ -88,12 +87,6 @@ final class ClusterLeader {
                     case .status(let statusMessage):
                         let detail = statusMessage.message ?? ""
                         print("[ClusterLeader] MLX status from \(statusMessage.nodeID): \(statusMessage.status.rawValue) \(detail)")
-                        
-                        if statusMessage.status == .starting {
-                               peerQueue.async {
-                                   self.launchReadyPeers.insert(statusMessage.nodeID)
-                               }
-                           }
                         
                         DispatchQueue.main.async {
                             NotificationCenter.default.post(
@@ -201,9 +194,7 @@ final class ClusterLeader {
                 if let idx = self.connectedPeers.firstIndex(where: {
                     $0.info["node_id"] as? String == uuid
                 }) {
-                    var ips = self.connectedPeers[idx].info["ip_addresses"] as? [String] ?? []
-                    ips.append(ip)
-                    self.connectedPeers[idx].info["ip_addresses"] = ips
+                    self.connectedPeers[idx].info["ip_addresses"] = [ip]
                 }
 
                 self.peerQueue.sync {
@@ -404,8 +395,6 @@ final class ClusterLeader {
     }
     
     func launchCluster(scriptURL: URL) async {
-        
-        launchReadyPeers.removeAll()
 
         try? await Task.sleep(for: .seconds(1))
 
@@ -633,10 +622,7 @@ final class ClusterLeader {
             masterPort: 32323
         )
 
-        // send launch to peers first
         for peer in peersList {
-            if peer.nodeID == self.nodeID { continue }
-
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
@@ -650,40 +636,16 @@ final class ClusterLeader {
                 peers: peersList
             )
 
-            if let connection = connectedPeers.first(where: {
-                $0.info["node_id"] as? String == peer.nodeID
-            })?.connection {
-                sendLaunchMessage(launchMessage, over: connection)
+            if peer.nodeID == self.nodeID {
+                let runner = MLXJobRunner()
+                try? runner.start(launch: launchMessage)
+            } else {
+                if let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                })?.connection {
+                    sendLaunchMessage(launchMessage, over: connection)
+                }
             }
-        }
-
-        print("[ClusterLeader] Waiting for peers to start MLX...")
-
-        // wait for peer runtime to start
-        while launchReadyPeers.count < peersList.count - 1 {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-
-        print("[ClusterLeader] All peers started — launching leader rank")
-
-        // now launch leader
-        if let selfPeer = peersList.first(where: { $0.nodeID == self.nodeID }) {
-
-            let launchMessage = MLXLaunchMessage(
-                type: .launch,
-                protocolVersion: 1,
-                job: jobConfig,
-                cluster: clusterConfig,
-                node: NodeConfig(
-                    rank: selfPeer.rank,
-                    nodeID: selfPeer.nodeID,
-                    hostname: selfPeer.hostname
-                ),
-                peers: peersList
-            )
-
-            let runner = MLXJobRunner()
-            try? runner.start(launch: launchMessage)
         }
 
         scriptURL.stopAccessingSecurityScopedResource()
