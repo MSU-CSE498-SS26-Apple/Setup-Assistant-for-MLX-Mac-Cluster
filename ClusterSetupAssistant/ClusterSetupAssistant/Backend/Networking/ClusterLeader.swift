@@ -434,7 +434,7 @@ final class ClusterLeader {
             assets: (try? collectAssets(from: scriptURL.deletingLastPathComponent())) ?? []
         )
 
-        let ringNodes = computeRingNodes(from: graph)
+        let ringNodes = graph.nodes
         GraphState.shared.graph?.nodes = ringNodes
 
         var peersList: [PeerInfo] = []
@@ -689,45 +689,6 @@ final class ClusterLeader {
         }
 
         return pairs
-    }
-
-    private func computeRingNodes(from graph: GraphModel) -> [HostInfo] {
-
-        let nodes = graph.nodes
-        guard nodes.count > 1 else { return nodes }
-
-        var adj: [Int: Set<Int>] = [:]
-
-        for edge in graph.edges where edge.type == "thunderbolt" {
-            adj[edge.from, default: []].insert(edge.to)
-            adj[edge.to, default: []].insert(edge.from)
-        }
-
-        var visited: Set<Int> = []
-        var order: [Int] = []
-
-        var current = 0
-        visited.insert(current)
-        order.append(current)
-
-        while order.count < nodes.count {
-            guard let neighbors = adj[current] else { break }
-
-            if let next = neighbors.first(where: { !visited.contains($0) }) {
-                visited.insert(next)
-                order.append(next)
-                current = next
-            } else {
-                break
-            }
-        }
-
-        if order.count != nodes.count {
-            print("[ClusterLeader] Could not build deterministic ring — falling back to node order")
-            return nodes
-        }
-
-        return order.map { nodes[$0] }
     }
 
 } // end ClusterLeader
