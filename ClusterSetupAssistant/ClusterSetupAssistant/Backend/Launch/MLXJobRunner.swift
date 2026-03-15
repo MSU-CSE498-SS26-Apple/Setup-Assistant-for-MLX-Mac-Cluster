@@ -98,7 +98,7 @@ final class MLXJobRunner {
 
         # Wait for Thunderbolt interface IP to be available before binding
         # Wait for previous rank in the ring to be reachable
-        if [ -n "$MLX_HOSTFILE" ]; then
+        if [ -n "$MLX_HOSTFILE" ] && [ "$MLX_RANK" -gt 0 ]; then
 
         MY_IP=$(python3 -c "
         import json, os
