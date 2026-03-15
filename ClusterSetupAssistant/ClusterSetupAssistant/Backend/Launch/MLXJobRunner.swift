@@ -94,28 +94,40 @@ final class MLXJobRunner {
         echo " MLX Job Starting"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
-        sleep $(( \(launch.node.rank) * 1 ))
+        sleep $(( \(launch.node.rank) * 2 ))
 
         # Wait for Thunderbolt interface IP to be available before binding
+        # Wait for previous rank in the ring to be reachable
         if [ -n "$MLX_HOSTFILE" ]; then
-            MY_IP=$(python3 -c "
+
+        MY_IP=$(python3 -c "
         import json, os
         with open('$MLX_HOSTFILE') as f:
             h = json.load(f)
-        rank = int(os.environ.get('MLX_RANK', '0'))
-        print(h[rank][0].split(':')[0]) if rank < len(h) else print('')
-        " 2>/dev/null || echo "")
-            if [ -n "$MY_IP" ]; then
-                echo "Waiting for interface with IP $MY_IP to be ready..."
-                for i in $(seq 1 20); do
-                    if ifconfig | grep -q "$MY_IP"; then
-                        echo "Interface ready with $MY_IP"
-                        break
-                    fi
-                    echo "  attempt $i/20 — not ready yet, waiting 1s..."
-                    sleep 1
-                done
+        rank = int(os.environ.get('MLX_RANK','0'))
+        print(h[rank][0].split(':')[0])
+        ")
+
+        PREV_IP=$(python3 -c "
+        import json, os
+        with open('$MLX_HOSTFILE') as f:
+            h = json.load(f)
+        rank = int(os.environ.get('MLX_RANK','0'))
+        prev = (rank - 1) % len(h)
+        print(h[prev][0].split(':')[0])
+        ")
+
+        echo "Rank $MLX_RANK waiting for previous node $PREV_IP..."
+
+        for i in $(seq 1 30); do
+            if ping -c1 $PREV_IP >/dev/null 2>&1; then
+                echo "Previous node reachable"
+                break
             fi
+            echo "  attempt $i/30..."
+            sleep 1
+        done
+
         fi
 
         "\(pythonExec.path)" -u "\(scriptURL.path)" \(scriptArgs)

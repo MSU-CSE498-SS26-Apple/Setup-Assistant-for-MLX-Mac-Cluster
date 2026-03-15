@@ -576,6 +576,8 @@ final class ClusterLeader {
                 }
             }
             print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+
+            try? await Task.sleep(for: .milliseconds(500))
             
             if let graph = GraphState.shared.graph {
                 do {

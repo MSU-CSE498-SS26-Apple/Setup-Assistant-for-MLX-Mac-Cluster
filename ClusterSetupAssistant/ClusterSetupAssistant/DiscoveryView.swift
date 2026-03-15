@@ -298,7 +298,7 @@ struct DiscoveryView: View {
         }
     }
     
-    private func scheduleGraphRebuild() {
+    func scheduleGraphRebuild() {
         print("[DiscoveryView] scheduleGraphRebuild() called")
         graphRebuildWorkItem?.cancel()
         
