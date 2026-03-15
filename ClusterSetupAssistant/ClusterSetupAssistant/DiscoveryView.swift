@@ -400,7 +400,7 @@ struct DiscoveryView: View {
                 hostUUID: UUID(uuidString: gNode.hostUUID) ?? UUID(),
                 ip: gNode.ip,
                 name: gNode.name,
-                modelName: "",
+                modelName: gNode.modelName,
                 wifiConnected: false,
                 wifiMAC: "",
                 wifiSSID: "",

@@ -28,6 +28,7 @@ struct HostInfo: Codable {
     let wifiConnected: Bool? // is host connected to wifi
     let wifiSSID: String? // SSID if connected
     let wifiMAC: String? // MAC address wifi
+    let modelName: String 
 }
 
 // info for each edge in the graph
