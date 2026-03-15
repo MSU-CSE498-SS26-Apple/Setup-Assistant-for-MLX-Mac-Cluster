@@ -94,7 +94,25 @@ final class MLXJobRunner {
         echo " MLX Job Starting"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
-        sleep $(( \(launch.node.rank) * 2 ))
+
+        # Wait for Thunderbolt interface to be ready
+        MY_IP=$(python3 -c "
+        import json, os
+        with open('$MLX_HOSTFILE') as f:
+            h = json.load(f)
+        rank = int(os.environ.get('MLX_RANK','0'))
+        print(h[rank][0].split(':')[0])
+        ")
+
+        echo "Waiting for interface with IP $MY_IP to be ready..."
+
+        for i in $(seq 1 20); do
+            if ifconfig | grep -q "$MY_IP"; then
+                echo "Interface ready with $MY_IP"
+                break
+            fi
+            sleep 0.5
+        done
 
         # Wait for Thunderbolt interface IP to be available before binding
         # Wait for previous rank in the ring to be reachable
