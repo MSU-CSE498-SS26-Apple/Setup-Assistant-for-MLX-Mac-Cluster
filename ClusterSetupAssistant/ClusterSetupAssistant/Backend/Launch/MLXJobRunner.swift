@@ -76,10 +76,6 @@ final class MLXJobRunner {
             envExports.append("export MLX_RANK=\(launch.node.rank)")
             envExports.append("export MLX_HOSTFILE=\"\(hostfilePath)\"")
             envExports.append("export MLX_RING_VERBOSE=1")
-
-            // Force MLX to use Thunderbolt networking instead of WiFi
-            envExports.append("export GLOO_SOCKET_IFNAME=en1")
-            envExports.append("export MLX_SOCKET_IFNAME=en1")
         }
 
         let shellURL = jobFolder.appendingPathComponent("run.sh")
