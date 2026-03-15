@@ -185,20 +185,20 @@ final class MLXJobRunner {
         
         for i in 0 ..< n {
             let current = rankedPeers[i]
-            let next    = rankedPeers[(i + 1) % n]
-            let fwd = "\(current.nodeID)-\(next.nodeID)"
-            let rev = "\(next.nodeID)-\(current.nodeID)"
-            
+            let prev = rankedPeers[(i + n - 1) % n]
+            let fwd = "\(prev.nodeID)-\(current.nodeID)"
+            let rev = "\(current.nodeID)-\(prev.nodeID)"
+
             guard let ip =
                     graph.ipAssignments?[current.nodeID]?[fwd]?.ip ??
                     graph.ipAssignments?[current.nodeID]?[rev]?.ip
             else {
-                throw jobError("Missing IP assignment for edge \(current.hostname) -> \(next.hostname)")
+                throw jobError("Missing IP assignment for edge \(prev.hostname) -> \(current.hostname)")
             }
             
             let port = basePort + i
             hostEntries.append(["\(ip):\(port)"])
-            print("[Hostfile] rank \(i) \(current.hostname) -> \(ip):\(port) (edge to \(next.hostname))")
+            print("[Hostfile] rank \(i) \(current.hostname) -> \(ip):\(port) (edge from \(prev.hostname))")
         }
         
         let tempURL = FileManager.default.temporaryDirectory
