@@ -27,7 +27,8 @@ enum TCPGraphAdapter {
                 wifiConnected: false,
                 wifiSSID: nil,
                 wifiMAC: "",
-                modelName: peer["model_name"] as? String ?? ""
+                modelName: peer["model_name"] as? String ?? "",
+                deviceName: peer["device_name"] as? String ?? name
             )
         }
     }
