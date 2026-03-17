@@ -509,19 +509,13 @@ final class ClusterLeader {
             }
 
             // Configure leader's own interfaces — one batched osascript call
-            let leaderScript = """
-            /sbin/ifconfig bridge0 down 2>/dev/null || true
-
-            \(leaderConfigs.map { c in
-            """
-            echo "Configuring Thunderbolt interface \(c.interface) -> \(c.ip)"
-
-            /sbin/ifconfig \(c.interface) down 2>/dev/null || true
-            /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252 up
-
-            """
-            }.joined(separator: "\n"))
-            """
+            let leaderScript = leaderConfigs.map { c in
+                """
+                /sbin/ifconfig bridge0 down 2>/dev/null || true
+                /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                """
+            }.joined(separator: "\n")
 
             try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
 
@@ -547,19 +541,13 @@ final class ClusterLeader {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
 
-                    let script = """
-                    /sbin/ifconfig bridge0 down 2>/dev/null || true
-
-                    \(configs.map { c in
-                    """
-                    echo "Configuring Thunderbolt interface \(c.interface) -> \(c.ip)"
-
-                    /sbin/ifconfig \(c.interface) down 2>/dev/null || true
-                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252 up
-
-                    """
-                    }.joined(separator: "\n"))
-                    """
+                    let script = configs.map { c in
+                        """
+                        /sbin/ifconfig bridge0 down 2>/dev/null || true
+                        /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+                        /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
+                        """
+                    }.joined(separator: "\n")
 
                     return (peerID, connection, script)
                 }
@@ -582,12 +570,8 @@ final class ClusterLeader {
                 }
 
                 // Send only after all continuations are registered above
-                for (index, entry) in scriptsToSend.enumerated() {
-
-                    try? await Task.sleep(for: .milliseconds(400 * index))
-
+                for entry in scriptsToSend {
                     print("[ClusterLeader] Sending configureThunderbolt to", entry.peerID)
-
                     sendJSON([
                         "type": "configureThunderbolt",
                         "script": entry.script

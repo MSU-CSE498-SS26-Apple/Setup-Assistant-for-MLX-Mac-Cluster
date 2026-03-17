@@ -19,10 +19,10 @@ actor ThunderboltPreflight {
         peerIP: String
     ) async throws {
         let script = """
-               /sbin/ifconfig bridge0 down 2>/dev/null || true
-               /sbin/ifconfig \(interface) down 2>/dev/null || true
-               /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252 up
-               """
+        /sbin/ifconfig bridge0 down 2>/dev/null || true
+        /sbin/ifconfig \(interface) inet \(ip) netmask 255.255.255.252
+        /sbin/route change \(peerIP) -interface \(interface) 2>/dev/null || true
+        """
         try await runAdminScript(script)
         print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peerIP) via \(interface)")
     }
