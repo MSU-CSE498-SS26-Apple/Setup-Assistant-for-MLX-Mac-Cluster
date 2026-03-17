@@ -63,6 +63,63 @@ func configure_ring(hosts: [Host_], ips: [String: [InterfaceIP]], ring: ([Int], 
     }
 }
 
+func checkValidMesh(connectivity: [[Int]]) -> Bool {
+    let numNodes = connectivity.count
+    
+    for i in 0..<numNodes {
+        for j in 0..<numNodes where i != j {
+            if connectivity[i][j] <= 0 {
+                return false
+            }
+        }
+    }
+    
+    return true
+}
+
+func configure_jaccl(hosts: [Host_], ips: [String: [InterfaceIP]]) {
+    var hostfile: [HostfileEntry] = []
+
+    for (i, h) in hosts.enumerated() {
+        var rdma: [String?] = []
+
+        for j in 0..<hosts.count {
+            if i == j {
+                rdma.append(nil)
+            } else {
+                let key = "\(i)->\(j)"
+                if let ip = ips[key]?.first?.ip {
+                    rdma.append("rdma_\(ip)")
+                } else {
+                    rdma.append(nil)
+                }
+            }
+        }
+
+        hostfile.append(
+            HostfileEntry(
+                ssh: h.ssh_hostname,
+                ips: [],
+                rdma: []
+            )
+        )
+    }
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+    do {
+        let data = try encoder.encode(hostfile)
+        if let json = String(data: data, encoding: .utf8) {
+            print(json)
+        } else {
+            print("Failed to convert JSON data to UTF-8 string")
+        }
+    } catch {
+        print("JSON encoding failed:", error)
+    }
+}
+
 func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) throws -> [String: [String: InterfaceIP]] {
     var assigned = Set<String>()
     // hostUUID -> [edgeIndex -> InterfaceIP]
