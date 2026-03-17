@@ -38,7 +38,8 @@ struct ClusterSetupAssistantApp: App {
     var areNodesFound = AreNodesFound()
     var leaderHolder = LeaderHolder()
     var discoveryService = DiscoveryService()
-
+    
+    var pythonEnvironment = PythonEnvironment()
 
     var body: some Scene {
         MenuBarExtra(
@@ -63,5 +64,8 @@ struct ClusterSetupAssistantApp: App {
         }
             .windowStyle(.hiddenTitleBar)
             .restorationBehavior(.disabled)
+            .commands {
+                PythonCommands(pythonEnvironment: pythonEnvironment)
+            }
     }
 }
