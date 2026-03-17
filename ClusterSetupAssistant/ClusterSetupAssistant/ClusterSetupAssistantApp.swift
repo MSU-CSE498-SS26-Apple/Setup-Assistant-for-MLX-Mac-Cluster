@@ -41,6 +41,10 @@ struct ClusterSetupAssistantApp: App {
     
     var pythonEnvironment = PythonEnvironment()
 
+    init() {
+        RuntimeManager.shared = RuntimeManager(pythonEnvironment: pythonEnvironment)
+    }
+
     var body: some Scene {
         MenuBarExtra(
             "Menu Bar Example",

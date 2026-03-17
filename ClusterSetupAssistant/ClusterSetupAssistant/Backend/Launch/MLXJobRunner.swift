@@ -12,6 +12,12 @@ final class MLXJobRunner {
     private(set) var runningJobID: String?
     private var process: Process?
     
+    private let pythonEnvironment: PythonEnvironment
+    
+    init(pythonEnvironment: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnvironment
+    }
+    
     func start(launch: MLXLaunchMessage) throws {
         
         if process?.isRunning == true {
@@ -59,7 +65,9 @@ final class MLXJobRunner {
         print("  World Size:", launch.cluster.worldSize)
         print("Launching MLX job in Terminal...")
         
-        let pythonExec = try RuntimeManager.shared.pythonExecutableURL()
+        guard let pythonInterpreter = pythonEnvironment.selectedInterpreter else {
+            throw jobError("Couldn't find Python interpreter")
+        }
         
         var envExports: [String] = []
         
@@ -116,7 +124,7 @@ final class MLXJobRunner {
         done
         fi
         
-        "\(pythonExec.path)" -u "\(scriptURL.path)" \(scriptArgs)
+        "\(pythonInterpreter.resolvedExecutablePath)" -u "\(scriptURL.path)" \(scriptArgs)
         
         echo
         echo " Job Finished"

@@ -639,8 +639,7 @@ final class ClusterLeader {
             )
 
             if peer.nodeID == self.nodeID {
-                let runner = MLXJobRunner()
-                try? runner.start(launch: launchMessage)
+                try? RuntimeManager.shared.launch(launchMessage)
             } else {
                 if let connection = connectedPeers.first(where: {
                     $0.info["node_id"] as? String == peer.nodeID

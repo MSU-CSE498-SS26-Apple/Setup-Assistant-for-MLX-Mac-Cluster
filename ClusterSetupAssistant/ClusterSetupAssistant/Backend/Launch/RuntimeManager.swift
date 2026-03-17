@@ -9,10 +9,16 @@ import Foundation
 
 final class RuntimeManager {
 
-    static let shared = RuntimeManager()
+    static var shared: RuntimeManager!
 
-    private let jobRunner = MLXJobRunner()
-    private init() {}
+    private let jobRunner: MLXJobRunner
+    private let pythonEnvironment: PythonEnvironment
+
+    init(pythonEnvironment: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnvironment
+        self.jobRunner = MLXJobRunner(pythonEnvironment: pythonEnvironment)
+    }
+    
 
     private func pythonHasMLX(path: String) -> Bool {
         let process = Process()
