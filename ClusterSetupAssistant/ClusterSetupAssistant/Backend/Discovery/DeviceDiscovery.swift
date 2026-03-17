@@ -67,7 +67,7 @@ final class DiscoveryService {
         
         self.discoveryMonitor = ThunderboltMonitor { [weak self] ports in
             ClusterState.shared.updateThunderboltPorts(ports)
-            self?.leader?.refreshSelfInfo()
+            self?.leader?.refreshSelfInfo(ports: ports)
         }
         self.discoveryMonitor?.start()
     }

@@ -4,145 +4,111 @@
 //
 
 import Foundation
-import IOKit
+import SystemConfiguration
 
 final class ThunderboltMonitor {
-
+    
     var onChange: (([TBPort]) -> Void)?
 
-    private var notificationPort: IONotificationPortRef?
-    private var registeredObjects: [io_object_t] = []
-    private var selfPtr: UnsafeMutableRawPointer?
+    private var store: SCDynamicStore?
+    private var runLoopSource: CFRunLoopSource?
+
+    // Task triggered by SCDynamicStore link events
+    private var pendingTask: Task<Void, Never>?
+    // Background polling loop
+    private var pollTask: Task<Void, Never>?
+
+    // Last known state. polling only fires onChange when this changes
+    private var lastKnownPorts: [TBPort]? = nil
+
+    /// How often to poll when no link event has fired
+    private let pollInterval: Duration = .seconds(3)
 
     init(onChange: @escaping ([TBPort]) -> Void) {
         self.onChange = onChange
     }
 
     func start() {
-        notificationPort = IONotificationPortCreate(kIOMainPortDefault)
-        guard let port = notificationPort else {
-            print("[ThunderboltMonitor] Failed to create notification port")
-            return
-        }
-
-        let runLoopSource = IONotificationPortGetRunLoopSource(port).takeUnretainedValue()
-        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .defaultMode)
-
-        // Single retained self pointer shared by all callbacks
-        selfPtr = Unmanaged.passRetained(self).toOpaque()
-        guard let selfPtr else { return }
-        let xdomainDict = IOServiceMatching("IOThunderboltXDomainLink") as NSMutableDictionary
-        var addedIterator: io_iterator_t = 0
-
-        let addCallback: IOServiceMatchingCallback = { refcon, iterator in
-            guard let refcon else { return }
-            let monitor = Unmanaged<ThunderboltMonitor>.fromOpaque(refcon).takeUnretainedValue()
-            var service = IOIteratorNext(iterator)
-            while service != 0 {
-                IOObjectRelease(service)
-                service = IOIteratorNext(iterator)
-            }
-            monitor.portStateChanged()
-        }
-
-        let addResult = IOServiceAddMatchingNotification(
-            port,
-            kIOMatchedNotification,
-            xdomainDict,
-            addCallback,
-            selfPtr,
-            &addedIterator
+        var ctx = SCDynamicStoreContext(
+            version: 0,
+            info: Unmanaged.passUnretained(self).toOpaque(),
+            retain: nil,
+            release: nil,
+            copyDescription: nil
         )
 
-        if addResult == KERN_SUCCESS {
-            // Drain to arm — required or future callbacks won't fire
-            var s = IOIteratorNext(addedIterator)
-            while s != 0 { IOObjectRelease(s); s = IOIteratorNext(addedIterator) }
-            registeredObjects.append(addedIterator)
-            print("[ThunderboltMonitor] Watching for XDomain link appearances (plug-in)")
-        } else {
-            print("[ThunderboltMonitor] Failed to register XDomain match notification: \(addResult)")
-        }
-        
-        let interestCallback: IOServiceInterestCallback = { refcon, _, _, _ in
-            guard let refcon else { return }
-            let monitor = Unmanaged<ThunderboltMonitor>.fromOpaque(refcon).takeUnretainedValue()
-            monitor.portStateChanged()
+        let callback: SCDynamicStoreCallBack = { _, _, info in
+            guard let info else { return }
+            Unmanaged<ThunderboltMonitor>.fromOpaque(info)
+                .takeUnretainedValue()
+                .portStateChanged()
         }
 
-        var controllerIterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(
-            kIOMainPortDefault,
-            IOServiceMatching("IOThunderboltControllerType5"),
-            &controllerIterator
-        ) == KERN_SUCCESS else {
-            print("[ThunderboltMonitor] No TB controllers found")
-            return
-        }
-        defer { IOObjectRelease(controllerIterator) }
+        if let store = SCDynamicStoreCreate(nil, "ThunderboltMonitor" as CFString, callback, &ctx) {
+            let patterns = ["State:/Network/Interface/.*/Link"] as CFArray
+            SCDynamicStoreSetNotificationKeys(store, nil, patterns)
 
-        var controllerCount = 0
-        var controller = IOIteratorNext(controllerIterator)
-        while controller != 0 {
-            var interestNotification: io_object_t = 0
-            let result = IOServiceAddInterestNotification(
-                port,
-                controller,
-                kIOGeneralInterest,
-                interestCallback,
-                selfPtr,
-                &interestNotification
-            )
-            if result == KERN_SUCCESS {
-                registeredObjects.append(interestNotification)
-                controllerCount += 1
-            } else {
-                print("[ThunderboltMonitor] Failed to register interest on controller: \(result)")
+            if let source = SCDynamicStoreCreateRunLoopSource(nil, store, 0) {
+                CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
+                self.runLoopSource = source
             }
-            IOObjectRelease(controller)
-            controller = IOIteratorNext(controllerIterator)
+            self.store = store
+            print("[ThunderboltMonitor] SCDynamicStore watching interface link changes")
+        } else {
+            print("[ThunderboltMonitor] Failed to create SCDynamicStore — relying on polling only")
         }
 
-        print("[ThunderboltMonitor] Started — watching \(controllerCount) controller(s) for unplug + XDomain for plug-in")
+        // polling loop
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: self?.pollInterval ?? .seconds(3))
+                guard !Task.isCancelled, let self else { break }
+                await self.scanAndNotifyIfChanged()
+            }
+        }
+
+        print("[ThunderboltMonitor] Started (SCDynamicStore + \(Int(pollInterval.components.seconds))s polling)")
 
         // Initial scan
         portStateChanged()
     }
 
     func stop() {
-        for obj in registeredObjects {
-            IOObjectRelease(obj)
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
+            runLoopSource = nil
         }
-        registeredObjects.removeAll()
-
-        if let port = notificationPort {
-            IONotificationPortDestroy(port)
-            notificationPort = nil
-        }
-        
-        if let ptr = selfPtr {
-            Unmanaged<ThunderboltMonitor>.fromOpaque(ptr).release()
-            selfPtr = nil
-        }
-
+        store = nil
+        pendingTask?.cancel()
+        pendingTask = nil
+        pollTask?.cancel()
+        pollTask = nil
         print("[ThunderboltMonitor] Stopped")
     }
 
+    // Called by SCDynamicStore on link events. events merged into one
     func portStateChanged() {
-        print("[ThunderboltMonitor] portStateChanged() called")
-
-        Task { [weak self] in
+        print("[ThunderboltMonitor] Link event received")
+        pendingTask?.cancel()
+        pendingTask = Task { [weak self] in
             guard let self else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await self.scanAndNotifyIfChanged()
+        }
+    }
 
-            try? await Task.sleep(for: .milliseconds(250))
+    // Runs system_profiler and fires onChange when ports get changed
+    private func scanAndNotifyIfChanged() async {
+        let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
 
-            let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+        guard ports != lastKnownPorts else { return }
+        lastKnownPorts = ports
 
-            print("[ThunderboltMonitor] Port state changed – \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
+        print("[ThunderboltMonitor] Change detected — \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
 
-            await MainActor.run {
-                self.onChange?(ports)
-            }
+        await MainActor.run {
+            self.onChange?(ports)
         }
     }
 
