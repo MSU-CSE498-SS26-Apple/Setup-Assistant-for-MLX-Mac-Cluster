@@ -1,0 +1,321 @@
+//
+//  PythonDiscovery.swift
+//  ClusterSetupAssistant
+//
+//  Created by Marco Antonio de Oliveira Batista on 3/12/26.
+//
+
+import Foundation
+
+// MARK: - Models
+
+public struct PythonInterpreter: Hashable, Identifiable {
+    public var id: String { resolvedExecutablePath }
+
+    public let resolvedExecutablePath: String
+    public let discoveredPath: String
+    public let installRoot: String
+    public let version: String
+    public let major: Int
+    public let minor: Int
+    public let patch: Int
+    public let source: InterpreterSource
+
+    public var displayName: String {
+        "Python \(version) - \(installRoot)"
+    }
+}
+
+public enum InterpreterSource: Hashable {
+    case system
+    case homebrew
+    case framework
+    case conda(environmentName: String)
+    case virtualenv
+    case pyenv
+    case unknown
+}
+
+// MARK: - Discovery
+
+/// Discovers Python interpreters by scanning PATH, known install roots, framework versions,
+/// and conda environments. All work is synchronous
+/// For async use `PythonEnvironment`
+public final class PythonInterpreterDiscovery {
+    private static let minimumMajor = 3
+    private static let minimumMinor = 10
+    private static let versionCheckTimeout: TimeInterval = 5
+
+    public init() {}
+
+    public func discover() -> [PythonInterpreter] {
+        let condaEnvs = scanCondaEnvironments()
+
+        var candidates = Set<String>()
+        candidates.formUnion(scanExecutables(in: binDirectories()))
+        candidates.formUnion(scanFrameworkVersions())
+        candidates.formUnion(scanPyenvVersions())
+        candidates.formUnion(condaEnvs.keys)
+
+        var results: [PythonInterpreter] = []
+        for path in candidates {
+            switch validate(path: path, condaEnvironmentName: condaEnvs[path]) {
+            case .success(let interpreter):
+                results.append(interpreter)
+            case .failure(let reason):
+                print("[PythonDiscovery] Skipped \(path): \(reason)")
+            }
+        }
+        
+        var seen = Set<String>()
+        return results
+            .filter { seen.insert($0.resolvedExecutablePath).inserted }
+            .sorted {
+                if $0.major != $1.major { return $0.major > $1.major }
+                if $0.minor != $1.minor { return $0.minor > $1.minor }
+                return $0.patch > $1.patch
+            }
+    }
+}
+
+// MARK: - Validation
+
+private extension PythonInterpreterDiscovery {
+
+    enum ValidationError: Error, CustomStringConvertible {
+        case notExecutable(String)
+        case launchFailed(String, Error)
+        case timeout(String)
+        case versionUnreadable(String, String)
+        case tooOld(String, String)
+
+        var description: String {
+            switch self {
+            case .notExecutable(let p): return "not executable: \(p)"
+            case .launchFailed(let p, let e): return "launch failed at \(p): \(e.localizedDescription)"
+            case .timeout(let p): return "timed out at \(p)"
+            case .versionUnreadable(let p, let raw): return "unreadable version '\(raw)' at \(p)"
+            case .tooOld(let p, let v): return "version \(v) too old at \(p)"
+            }
+        }
+    }
+
+    struct VersionInfo {
+        let versionString: String
+        let major: Int
+        let minor: Int
+        let patch: Int
+    }
+
+    func validate(path: String, condaEnvironmentName: String?) -> Result<PythonInterpreter, ValidationError> {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+
+        guard FileManager.default.isExecutableFile(atPath: resolved) else {
+            return .failure(.notExecutable(resolved))
+        }
+
+        let rawVersion: String
+        switch runVersionCheck(at: resolved) {
+            case .success(let v): rawVersion = v
+            case .failure(let e): return .failure(e)
+        }
+
+        guard let info = parseVersion(rawVersion) else {
+            return .failure(.versionUnreadable(resolved, rawVersion))
+        }
+
+        let meetsMinimum = info.major > Self.minimumMajor ||
+            (info.major == Self.minimumMajor && info.minor >= Self.minimumMinor)
+        guard meetsMinimum else {
+            return .failure(.tooOld(resolved, info.versionString))
+        }
+
+        let installRoot = URL(fileURLWithPath: resolved)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .path
+
+        return .success(PythonInterpreter(
+            resolvedExecutablePath: resolved,
+            discoveredPath: path,
+            installRoot: installRoot,
+            version: info.versionString,
+            major: info.major,
+            minor: info.minor,
+            patch: info.patch,
+            source: classifySource(resolved: resolved, installRoot: installRoot, condaEnvName: condaEnvironmentName)
+        ))
+    }
+
+    func runVersionCheck(at path: String) -> Result<String, ValidationError> {
+        let process = Process()
+        let stdout = Pipe()
+        let stderr = Pipe()
+
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["--version"]
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        do {
+            try process.run()
+        } catch {
+            return .failure(.launchFailed(path, error))
+        }
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.versionCheckTimeout) {
+            if process.isRunning { process.terminate() }
+        }
+        process.waitUntilExit()
+
+        for pipe in [stdout, stderr] {
+            let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            if text.hasPrefix("Python") {
+                return .success(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+
+        return .failure(.versionUnreadable(path, ""))
+    }
+
+    func parseVersion(_ raw: String) -> VersionInfo? {
+        let stripped = raw
+            .replacingOccurrences(of: "Python ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Drop pre-release suffixes like "3.12.0rc1" before splitting on "."
+        let numericPrefix = stripped.prefix(while: { $0.isNumber || $0 == "." })
+        let parts = numericPrefix.split(separator: ".").prefix(3).compactMap { Int($0) }
+
+        guard parts.count >= 2 else { return nil }
+
+        return VersionInfo(
+            versionString: stripped,
+            major: parts[0],
+            minor: parts[1],
+            patch: parts.count > 2 ? parts[2] : 0
+        )
+    }
+
+    func classifySource(resolved: String, installRoot: String, condaEnvName: String?) -> InterpreterSource {
+        if let name = condaEnvName { return .conda(environmentName: name) }
+
+        let pyvenvCfg = URL(fileURLWithPath: installRoot).appendingPathComponent("pyvenv.cfg").path
+        if FileManager.default.fileExists(atPath: pyvenvCfg) { return .virtualenv }
+
+        if resolved.contains("/opt/homebrew") || resolved.contains("/usr/local/opt") { return .homebrew }
+        if resolved.contains("Python.framework") { return .framework }
+        if resolved.contains("/.pyenv/versions/") { return .pyenv }
+        if resolved.hasPrefix("/usr") { return .system }
+
+        return .unknown
+    }
+}
+
+// MARK: - Scanning
+
+private extension PythonInterpreterDiscovery {
+
+    func binDirectories() -> [String] {
+        var seen = Set<String>()
+        var dirs: [String] = []
+
+        let candidates = pathDirectories() + [
+            "/usr/bin",
+            "/usr/local/bin",
+            "/opt/homebrew/bin",
+            "/opt/homebrew/opt/python/bin",
+            "/usr/local/opt/python/bin"
+        ]
+
+        for dir in candidates where seen.insert(dir).inserted {
+            dirs.append(dir)
+        }
+        return dirs
+    }
+
+    func pathDirectories() -> [String] {
+        (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            .split(separator: ":")
+            .map(String.init)
+    }
+
+    func scanExecutables(in directories: [String]) -> Set<String> {
+        let names = ["python3", "python3.10", "python3.11", "python3.12", "python3.13", "python3.14", "python"]
+        var found = Set<String>()
+
+        for dir in directories {
+            for name in names {
+                let fullPath = URL(fileURLWithPath: dir).appendingPathComponent(name).path
+                if FileManager.default.isExecutableFile(atPath: fullPath) {
+                    found.insert(fullPath)
+                }
+            }
+        }
+        return found
+    }
+
+    func scanFrameworkVersions() -> Set<String> {
+        let base = "/Library/Frameworks/Python.framework/Versions"
+        guard let versions = try? FileManager.default.contentsOfDirectory(atPath: base) else { return [] }
+
+        var found = Set<String>()
+        for version in versions where version != "Current" {
+            let path = "\(base)/\(version)/bin/python3"
+            if FileManager.default.isExecutableFile(atPath: path) {
+                found.insert(path)
+            }
+        }
+        return found
+    }
+
+    func scanCondaEnvironments() -> [String: String] {
+        let process = Process()
+        let stdout = Pipe()
+
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["conda", "env", "list", "--json"]
+        process.standardOutput = stdout
+        process.standardError = Pipe()
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return [:] }
+        } catch {
+            return [:]
+        }
+
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        guard
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let envPaths = json["envs"] as? [String]
+        else { return [:] }
+
+        var result: [String: String] = [:]
+        for envPath in envPaths {
+            let bin = URL(fileURLWithPath: envPath).appendingPathComponent("bin/python3").path
+            guard FileManager.default.isExecutableFile(atPath: bin) else { continue }
+            result[bin] = URL(fileURLWithPath: envPath).lastPathComponent
+        }
+        return result
+    }
+
+    func scanPyenvVersions() -> Set<String> {
+        let base = FileManager.default
+            .homeDirectoryForCurrentUser
+            .appendingPathComponent(".pyenv/versions")
+            .path
+
+        guard let versions = try? FileManager.default.contentsOfDirectory(atPath: base) else { return [] }
+
+        var found = Set<String>()
+        for version in versions {
+            let path = "\(base)/\(version)/bin/python3"
+            if FileManager.default.isExecutableFile(atPath: path) {
+                found.insert(path)
+            }
+        }
+        return found
+    }
+}
