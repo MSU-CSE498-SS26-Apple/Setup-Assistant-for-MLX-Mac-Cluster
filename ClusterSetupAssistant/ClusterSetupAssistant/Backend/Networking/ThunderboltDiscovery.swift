@@ -49,7 +49,7 @@ enum ThunderboltDiscovery {
         var cIterator: io_iterator_t = 0
         if IOServiceGetMatchingServices(
             kIOMainPortDefault,
-            IOServiceMatching("IOThunderboltControllerType5"),
+            IOServiceMatching("IOThunderboltController"),
             &cIterator
         ) == KERN_SUCCESS {
             defer { IOObjectRelease(cIterator) }
@@ -81,7 +81,7 @@ enum ThunderboltDiscovery {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(
             kIOMainPortDefault,
-            IOServiceMatching("IOThunderboltControllerType5"),
+            IOServiceMatching("IOThunderboltController"),
             &iterator
         ) == KERN_SUCCESS else { return map }
         defer { IOObjectRelease(iterator) }
