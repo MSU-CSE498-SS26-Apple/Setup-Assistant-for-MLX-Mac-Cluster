@@ -264,7 +264,7 @@ final class ClusterLeader {
             "hostname": SystemInfo.hostName,
             "chip_name": SystemInfo.chipName,
             "unified_memory": SystemInfo.unifiedMemory,
-            "operating_system": SystemInfo.operatingSystem,
+            "macOS_version": SystemInfo.operatingSystem,
             "ip_addresses": getLocalIPAddresses(),
             "ifaceMap": extract_interface(),
             "tb_ports": tbPortsPayload,

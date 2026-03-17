@@ -16,6 +16,7 @@ struct DeviceInfo : Identifiable {
     let hostname: String
     let chipName: String
     let unifiedMemory: String
+    let macOSVersion: String
 }
 
 @Observable class Devices {

@@ -77,6 +77,10 @@ struct DiscoveryView: View {
                 let tb = (peer["tbConnections"] as? String) ?? ""
                 let iface = (peer["ifaceMap"] as? String) ?? ""
                 
+                let macOSVersion = peer["macOS_version"] as? String ??
+                                    peer["os_version"] as? String ??
+                                    "Unknown"
+                
                 return DeviceInfo(
                     tbConnections: tb,
                     ifaceMap: iface,
@@ -84,7 +88,8 @@ struct DiscoveryView: View {
                     modelName: peer["model_name"] as? String ?? "",
                     hostname: hostname,
                     chipName: peer["chip_name"] as? String ?? "",
-                    unifiedMemory: peer["unified_memory"] as? String ?? ""
+                    unifiedMemory: peer["unified_memory"] as? String ?? "",
+                    macOSVersion: macOSVersion
                 )
             }
         }

@@ -101,7 +101,7 @@ struct DashboardView: View {
                             .frame(width: 6, height: 6)
                     }
 
-                    Text("Total Memory: \(clusterState.totalMemory)")
+                    Text("Total Memory: \(clusterState.totalMemory) GB")
                         .font(.callout)
                         .foregroundColor(.secondary)
 

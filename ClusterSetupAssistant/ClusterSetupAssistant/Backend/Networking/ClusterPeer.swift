@@ -70,7 +70,7 @@ final class ClusterPeer {
             "chip_name": SystemInfo.chipName,
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
-            "os_version": SystemInfo.operatingSystem
+            "macOS_version": SystemInfo.operatingSystem
         ]
 
         let processInfo = ProcessInfo.processInfo
