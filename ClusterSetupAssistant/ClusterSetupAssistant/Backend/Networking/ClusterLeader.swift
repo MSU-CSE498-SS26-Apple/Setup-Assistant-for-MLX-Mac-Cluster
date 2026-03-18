@@ -509,12 +509,54 @@ final class ClusterLeader {
             }
 
             // Configure leader's own interfaces — one batched osascript call
-            let leaderScript = leaderConfigs.map { c in
-                """
-                /sbin/ifconfig bridge0 down 2>/dev/null || true
-                /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
-                """
+            let leaderScript =
+            """
+
+            /sbin/ifconfig bridge0 down 2>/dev/null || true
+            sleep 0.5
+            echo "[TB] bridge0 reset"
+            """
+            +
+            leaderConfigs.map { c in
+            """
+            echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
+
+            /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+
+            COUNT=0
+            while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
+              sleep 0.2
+              COUNT=$((COUNT+1))
+              if [ $COUNT -gt 25 ]; then
+                echo "[TB] WARNING: interface \(c.interface) not ACTIVE"
+                break
+              fi
+            done
+
+            COUNT=0
+            while true; do
+              if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+                echo "[TB] route exists → change"
+                /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+              else
+                echo "[TB] route missing → add"
+                /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+              fi
+
+              sleep 0.2
+              COUNT=$((COUNT+1))
+              if [ $COUNT -gt 10 ]; then
+                echo "[TB] WARNING: route setup failed for \(c.peerIP)"
+                break
+              fi
+            done
+
+            echo "[TB] FINAL STATE \(c.interface):"
+            /sbin/ifconfig \(c.interface)
+            /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+
+            echo "[TB] READY \(c.interface)"
+            """
             }.joined(separator: "\n")
 
             try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
@@ -541,12 +583,53 @@ final class ClusterLeader {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
 
-                    let script = configs.map { c in
-                        """
-                        /sbin/ifconfig bridge0 down 2>/dev/null || true
-                        /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                        /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
-                        """
+                    let script =
+                    """
+                    /sbin/ifconfig bridge0 down 2>/dev/null || true
+                    sleep 0.5
+                    echo "[TB] bridge0 reset"
+                    """
+                    +
+                    configs.map { c in
+                    """
+                    echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
+
+                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+
+                    COUNT=0
+                    while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
+                      sleep 0.2
+                      COUNT=$((COUNT+1))
+                      if [ $COUNT -gt 25 ]; then
+                        echo "[TB] WARNING: interface \(c.interface) not ACTIVE"
+                        break
+                      fi
+                    done
+
+                    COUNT=0
+                    while true; do
+                      if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+                        echo "[TB] route exists → change"
+                        /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                      else
+                        echo "[TB] route missing → add"
+                        /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                      fi
+
+                      sleep 0.2
+                      COUNT=$((COUNT+1))
+                      if [ $COUNT -gt 10 ]; then
+                        echo "[TB] WARNING: route setup failed for \(c.peerIP)"
+                        break
+                      fi
+                    done
+
+                    echo "[TB] FINAL STATE \(c.interface):"
+                    /sbin/ifconfig \(c.interface)
+                    /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+
+                    echo "[TB] READY \(c.interface)"
+                    """
                     }.joined(separator: "\n")
 
                     return (peerID, connection, script)
