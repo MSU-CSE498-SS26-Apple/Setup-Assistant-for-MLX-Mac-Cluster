@@ -6,6 +6,7 @@
 
 import Foundation
 import Network
+import Combine
 
 final class ClusterPeer {
 
@@ -14,8 +15,8 @@ final class ClusterPeer {
 
     var clusterData: [String: Any] = [:]
 
-    private var tbMonitor: ThunderboltMonitor?
-    
+    private var portsCancellable: AnyCancellable?
+
     private var didSendHello = false
     private var didReceiveAck = false
 
@@ -136,23 +137,22 @@ final class ClusterPeer {
             self?.handleMessage(json)
         }
         
-        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
-            guard let self else { return }
+        // Subscribe to ClusterState's thunderboltPorts
+        portsCancellable = ClusterState.shared.$thunderboltPorts
+            .sink { [weak self] ports in
+                guard let self else { return }
 
-            if !self.didSendHello {
-                let info = self.getDeviceInfo(ports: ports)
-                sendJSON(info, over: self.connection)
-                self.didSendHello = true
-                return
+                if !self.didSendHello {
+                    let info = self.getDeviceInfo(ports: ports)
+                    sendJSON(info, over: self.connection)
+                    self.didSendHello = true
+                    return
+                }
+
+                if self.didReceiveAck {
+                    self.sendPeerUpdate(ports: ports)
+                }
             }
-
-            if self.didReceiveAck {
-                self.sendPeerUpdate(ports: ports)
-            }
-        }
-
-        monitor.start()
-        self.tbMonitor = monitor
 
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -164,8 +164,7 @@ final class ClusterPeer {
 
             case .failed(let error):
                 print("Peer failed:", error)
-                self.tbMonitor?.stop()
-                self.tbMonitor = nil
+                self.portsCancellable = nil
                 DispatchQueue.main.async {
                     ClusterState.shared.isConnectedAsPeer = false
                 }
