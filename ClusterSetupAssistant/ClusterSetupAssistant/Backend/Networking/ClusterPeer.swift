@@ -131,6 +131,8 @@ final class ClusterPeer {
         DispatchQueue.main.async {
             ClusterState.shared.isConnectedAsPeer = true
         }
+        
+        print("[Peer] Control connection endpoint:", connection.currentPath?.remoteEndpoint)
 
         receiveJSON(from: connection) { [weak self] json in
             self?.handleMessage(json)

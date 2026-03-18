@@ -509,12 +509,27 @@ final class ClusterLeader {
             }
 
             // Configure leader's own interfaces — one batched osascript call
+
+            let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
+
             let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
             let leaderScript =
             """
-            # Flush all stale 192.168 routes
+            # Flush all stale 192.168 routes except peer control connections
+            PEER_IPS="\(peerIPs)"
             for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+              SKIP=0
+              for peer_ip in $PEER_IPS; do
+                if [ "$route" = "$peer_ip" ]; then
+                  SKIP=1
+                  break
+                fi
+              done
+              if [ $SKIP -eq 1 ]; then
+                echo "[TB] Preserving control connection route $route"
+                continue
+              fi
               /sbin/route delete $route 2>/dev/null || true
             done
 
@@ -593,13 +608,22 @@ final class ClusterLeader {
                     guard let connection = connectedPeers.first(where: {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
+                    
+                    let peerControlIP = (connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == peerID
+                    })?.info["ip_addresses"] as? [String])?.first ?? ""
 
                     let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
                     let script =
                     """
-                    # Flush all stale 192.168 routes
+                    # Flush all stale 192.168 routes except control connection
+                    CONTROL_IP="\(peerControlIP)"
                     for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+                      if [ "$route" = "$CONTROL_IP" ]; then
+                        echo "[TB] Preserving control connection route $route"
+                        continue
+                      fi
                       /sbin/route delete $route 2>/dev/null || true
                     done
 
@@ -654,6 +678,8 @@ final class ClusterLeader {
                     echo "[TB] READY \(c.interface)"
                     """
                     }.joined(separator: "\n")
+
+                    return (peerID, connection, script)
 
                     return (peerID, connection, script)
                 }
