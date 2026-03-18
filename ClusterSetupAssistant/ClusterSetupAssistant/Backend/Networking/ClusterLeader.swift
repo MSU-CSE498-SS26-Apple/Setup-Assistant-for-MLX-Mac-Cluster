@@ -537,7 +537,6 @@ final class ClusterLeader {
                         """
                         /sbin/ifconfig bridge0 down 2>/dev/null || true
                         /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-                        /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null || true
                         """
                     }.joined(separator: "\n")
 
