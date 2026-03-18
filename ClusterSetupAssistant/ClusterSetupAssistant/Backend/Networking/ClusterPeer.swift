@@ -19,10 +19,12 @@ final class ClusterPeer {
 
     private var didSendHello = false
     private var didReceiveAck = false
+    private var onDisconnect: (() -> Void)?
 
-    init(connection: NWConnection, nodeID: String) {
+    init(connection: NWConnection, nodeID: String, onDisconnect: (() -> Void)? = nil) {
         self.connection = connection
         self.nodeID = nodeID
+        self.onDisconnect = onDisconnect
     }
 
     // Send updated TB + interface info to leader, using the latest known ports
@@ -167,6 +169,7 @@ final class ClusterPeer {
                 self.portsCancellable = nil
                 DispatchQueue.main.async {
                     ClusterState.shared.isConnectedAsPeer = false
+                    self.onDisconnect?()
                 }
 
             case .ready:

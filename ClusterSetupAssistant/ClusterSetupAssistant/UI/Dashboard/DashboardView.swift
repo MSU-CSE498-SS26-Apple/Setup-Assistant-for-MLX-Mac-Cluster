@@ -279,12 +279,24 @@ struct DashboardView: View {
 
                 let newPeer = ClusterPeer(
                     connection: connection,
-                    nodeID: localNodeID
+                    nodeID: localNodeID,
+                    onDisconnect: {
+                        self.peer = nil
+                        guard self.leader == nil else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            if let leaderDevice = self.discoveryService.devices.first(where: { $0.isLeader }) {
+                                print("[Peer] Reconnecting to leader after disconnect...")
+                                self.startPeer(leaderDevice)
+                            } else {
+                                print("[Peer] No leader found after disconnect. Will retry via onChange")
+                            }
+                        }
+                    }
                 )
 
                 self.peer = newPeer
                 newPeer.start()
-                
+
             case .failed(let error):
                 print("Peer connection failed:", error)
                 self.peer = nil
