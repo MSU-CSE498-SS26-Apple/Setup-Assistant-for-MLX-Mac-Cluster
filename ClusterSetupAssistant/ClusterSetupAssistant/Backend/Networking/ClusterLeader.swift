@@ -509,16 +509,24 @@ final class ClusterLeader {
             }
 
             // Configure leader's own interfaces — one batched osascript call
+            let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
+
             let leaderScript =
             """
+            # Flush all stale 192.168 routes
+            for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+              /sbin/route delete $route 2>/dev/null || true
+            done
 
-            /sbin/ifconfig bridge0 down 2>/dev/null || true
+            \(leaderBridgeCleanup)
+            /sbin/ifconfig bridge0 destroy 2>/dev/null || true
             sleep 0.5
-            echo "[TB] bridge0 reset"
+            echo "[TB] bridge0 destroyed"
             """
             +
             leaderConfigs.map { c in
             """
+
             echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
 
             /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
@@ -532,6 +540,8 @@ final class ClusterLeader {
                 break
               fi
             done
+
+            /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
 
             COUNT=0
             while true; do
@@ -554,6 +564,7 @@ final class ClusterLeader {
             echo "[TB] FINAL STATE \(c.interface):"
             /sbin/ifconfig \(c.interface)
             /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+            netstat -rn | grep 192\\.168
 
             echo "[TB] READY \(c.interface)"
             """
@@ -583,15 +594,24 @@ final class ClusterLeader {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
 
+                    let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
+
                     let script =
                     """
-                    /sbin/ifconfig bridge0 down 2>/dev/null || true
+                    # Flush all stale 192.168 routes
+                    for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+                      /sbin/route delete $route 2>/dev/null || true
+                    done
+
+                    \(bridgeCleanup)
+                    /sbin/ifconfig bridge0 destroy 2>/dev/null || true
                     sleep 0.5
-                    echo "[TB] bridge0 reset"
+                    echo "[TB] bridge0 destroyed"
                     """
                     +
                     configs.map { c in
                     """
+
                     echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
 
                     /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
@@ -605,6 +625,8 @@ final class ClusterLeader {
                         break
                       fi
                     done
+
+                    /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
 
                     COUNT=0
                     while true; do
@@ -627,6 +649,7 @@ final class ClusterLeader {
                     echo "[TB] FINAL STATE \(c.interface):"
                     /sbin/ifconfig \(c.interface)
                     /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+                    netstat -rn | grep 192\\.168
 
                     echo "[TB] READY \(c.interface)"
                     """
