@@ -34,8 +34,8 @@ import IOKit
     private func updateMetrics() {
         // AGX Accelerator use specific to Apple Silicon GPUs, so this probably won't work with lab iMacs
         let matchingDict = IOServiceNameMatching("AGXAccelerator")
-        let service = IOServiceGetMatchingService(kIOMasterPortDefault, matchingDict)
-
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, matchingDict)
+        
         if service != 0 {
             // Core Foundation type needs to be processed
             if let performanceStatsCF = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0),

@@ -108,8 +108,6 @@ struct NodeInfoSection: View {
 
             // The rest of the stats are all gonna be placeholders until measurement is implementeed
             HStack(spacing: 12) {
-                Text("CPU: 9%")
-
                 if node.isLocal {
                     Text("GPU: \(gpuStats.gpuString)")
                     Text("Memory Usage: \(memoryStats.memoryUsageString)")
@@ -229,7 +227,7 @@ struct DashboardView: View {
                     ScrollView {
                         VStack(spacing: 8) {
                             ForEach(clusterNodes) { node in
-                                NodeInfoSection(node: node, throughput: throughput, thermals: thermals. memoryStats: memoryStats, gpuStats: gpuStats)
+                                NodeInfoSection(node: node, throughput: throughput, thermals: thermals, memoryStats: memoryStats, gpuStats: gpuStats)
                             }
                         }
                     }
@@ -276,9 +274,10 @@ struct DashboardView: View {
                     isHovering = hovering
                 }
             }
-            .frame(width: 260, height: isSetup ? 130 : 105)
+            .frame(width: 290)
+            .padding(.bottom, 10)
         }
-        .frame(width: 290, height: isSetup ? 140 : 115)
+        .frame(width: 290)
 //        .frame(width: 290 * 4, height: isSetup ? 120 * 4: 95)
 //        .scaleEffect(4.0)
         .onAppear {
