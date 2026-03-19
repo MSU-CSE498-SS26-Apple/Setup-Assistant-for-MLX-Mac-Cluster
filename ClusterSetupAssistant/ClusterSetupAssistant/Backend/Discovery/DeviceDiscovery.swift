@@ -189,7 +189,7 @@ final class DiscoveryService {
 
     private func startBrowser() {
         let params = NWParameters.tcp
-        //params.requiredInterfaceType = .wiredEthernet
+        params.prohibitedInterfaceTypes = [.wiredEthernet]
         params.includePeerToPeer     = true
 
         let browser = NWBrowser(
