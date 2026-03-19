@@ -177,6 +177,11 @@ final class ClusterLeader {
                         updated["ip_addresses"] = ips
                     }
 
+                    // Telemetry data
+                    if let telemetry = json["telemetry"] as? [String: Any] {
+                        updated["telemetry"] = telemetry
+                    }
+
                     self.connectedPeers[idx].info = updated
                     self.broadcastClusterState()
                 } else {
@@ -270,6 +275,17 @@ final class ClusterLeader {
             "tb_ports": tbPortsPayload,
             "role": "leader",
             "is_self": true
+
+            // Telemetry data key
+            "telemetry": [
+                "gpu": GPUMonitor.shared.gpuString,
+                "mem": MemoryMonitor.shared.memoryUsageString,
+                "bw": MemoryMonitor.shared.bandwidthPercentString,
+                "thermals": ThermalMonitor.shared.thermalStateString,
+                "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+                "send_rate": ThroughputMonitor.shared.sendRateString,
+                "receive_rate": ThroughputMonitor.shared.receiveRateString
+            ]
         ]
 
         connectedPeers.append((connection: nil, info: selfInfo))
@@ -335,6 +351,18 @@ final class ClusterLeader {
                 ]
             }
         updated["tb_ports"] = tbPortsPayload
+
+        // Telemetry data
+        updated["telemetry"] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         connectedPeers[idx].info = updated
         broadcastClusterState()
     }

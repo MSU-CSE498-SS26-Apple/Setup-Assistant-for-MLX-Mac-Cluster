@@ -34,12 +34,24 @@ final class ClusterPeer {
             ]
         }
 
+        // Device telemetry info for cluster health section
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         let msg: [String: Any] = [
             "type": "peer_update",
             "node_id": self.nodeID,
             "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
-            "ip_addresses": getIPAddresses()
+            "ip_addresses": getIPAddresses(),
+            "telemetry": telemetryPayload
         ]
 
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
@@ -58,6 +70,17 @@ final class ClusterPeer {
             ]
         }
 
+        // Initial telemetry info for first connection
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         var info: [String: Any] = [
             "type": "hello",
             "node_id": self.nodeID,
@@ -70,7 +93,8 @@ final class ClusterPeer {
             "chip_name": SystemInfo.chipName,
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
-            "macOS_version": SystemInfo.operatingSystem
+            "macOS_version": SystemInfo.operatingSystem,
+            "telemetry": telemetryPayload
         ]
 
         let processInfo = ProcessInfo.processInfo
