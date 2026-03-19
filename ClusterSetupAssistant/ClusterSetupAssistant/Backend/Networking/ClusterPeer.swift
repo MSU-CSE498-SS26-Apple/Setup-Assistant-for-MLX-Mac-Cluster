@@ -147,6 +147,10 @@ final class ClusterPeer {
         return addresses
     }
 
+    // For the telemetry timer updates
+    private var latestTBPorts: [TBPort] = []
+    private var telemetryTimer: Timer?
+
     func start() {
         print("ClusterPeer starting")
         
@@ -163,6 +167,9 @@ final class ClusterPeer {
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
 
+            // Stores latest thunderbolt data
+            self.latestTBPorts = ports
+
             if !self.didSendHello {
                 let info = self.getDeviceInfo(ports: ports)
                 sendJSON(info, over: self.connection)
@@ -177,6 +184,12 @@ final class ClusterPeer {
 
         monitor.start()
         self.tbMonitor = monitor
+
+        // This timer is for updating the telemetry data
+        self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self, self.didReceiveAck else { return }
+            self.sendPeerUpdate(ports: self.latestTBPorts)
+        }
 
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }

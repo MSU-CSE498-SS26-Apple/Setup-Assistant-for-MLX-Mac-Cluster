@@ -28,6 +28,9 @@ final class ClusterLeader {
         self.devices = devices
     }
 
+    // For the telemetry timer
+    private var telemetryTimer: Timer?
+
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
 
@@ -44,6 +47,12 @@ final class ClusterLeader {
 
         monitor.start()
         self.tbMonitor = monitor
+
+        // Timer to update Thunderbolt and telemetry data
+        self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.refreshSelfInfo() 
+        }
 
         broadcastClusterState()
     }
