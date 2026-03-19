@@ -274,7 +274,7 @@ final class ClusterLeader {
             "ifaceMap": extract_interface(),
             "tb_ports": tbPortsPayload,
             "role": "leader",
-            "is_self": true
+            "is_self": true,
 
             // Telemetry data key
             "telemetry": [
