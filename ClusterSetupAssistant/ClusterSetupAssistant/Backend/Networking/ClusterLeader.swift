@@ -33,6 +33,11 @@ final class ClusterLeader {
 
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
+        
+        GPUMonitor.shared.startMonitor()
+        MemoryMonitor.shared.startMonitor()
+        ThermalMonitor.shared.startMonitor()
+        ThroughputMonitor.shared.startMonitor()
 
         ClusterState.shared.setLocalNodeID(self.nodeID)
 

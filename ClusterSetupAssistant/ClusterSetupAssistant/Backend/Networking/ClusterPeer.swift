@@ -154,6 +154,11 @@ final class ClusterPeer {
     func start() {
         print("ClusterPeer starting")
         
+        GPUMonitor.shared.startMonitor()
+        MemoryMonitor.shared.startMonitor()
+        ThermalMonitor.shared.startMonitor()
+        ThroughputMonitor.shared.startMonitor()
+        
         ClusterState.shared.setLocalNodeID(self.nodeID)
         
         DispatchQueue.main.async {
