@@ -114,8 +114,8 @@ struct NodeInfoSection: View {
             // Rest of the telemetry data
             HStack(spacing: 12) {
                 Text("GPU: \(node.isLocal ? gpuStats.gpuString : node.gpuString)")
-                Text("Mem: \(node.isLocal ? memoryStats.memoryUsageString : node.memString)")
-                Text("BW: \(node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)")
+                Text("Memory: \(node.isLocal ? memoryStats.memoryUsageString : node.memString)")
+                Text("Bandwidth: \(node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)")
 
                 if node.isLocal {
                     Text("Temp: \(thermals.thermalStateString)")
@@ -296,7 +296,7 @@ struct DashboardView: View {
                     isHovering = hovering
                 }
             }
-            .frame(width: 290)
+            .frame(width: 260)
             .padding(.bottom, 10)
         }
         .frame(width: 290)
