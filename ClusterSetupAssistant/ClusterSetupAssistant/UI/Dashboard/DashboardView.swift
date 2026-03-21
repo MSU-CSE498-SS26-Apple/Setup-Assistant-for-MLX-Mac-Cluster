@@ -49,91 +49,6 @@ enum NodeState {
     }
 }
 
-// A struct to hold the info for each node
-struct ClusterNode: Identifiable {
-    let id: String
-    let name: String
-    let isLeader: Bool
-    let isLocal: Bool
-    
-    // Data from telemetry broadcast
-    var gpuString: String = "0%"
-    var memString: String = "0.0 GB"
-    var bandwidthString: String = "0%"
-    var thermalString: String = "Stable"
-    var thermalIsWarning: Bool = false
-    var sendRateString: String = "0 KB/s"
-    var receiveRateString: String = "0 KB/s"
-}
-
-// The sub-view that's going to show the info for each node
-struct NodeInfoSection: View {
-    let node: ClusterNode
-
-    let throughput: ThroughputMonitor
-    let thermals: ThermalMonitor
-    let memoryStats: MemoryMonitor
-    let gpuStats: GPUMonitor
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(node.name)
-                    .font(.subheadline)
-                    .bold()
-
-                if node.isLeader {
-                    Text("Leader")
-                        .font(.caption2)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.2))
-                        .cornerRadius(4)
-                }
-
-                if node.isLocal {
-                    Text("This Mac")
-                        .font(.caption2)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(Color.green.opacity(0.2))
-                        .cornerRadius(4)
-                }
-                Spacer()
-            }
-
-            // Throughput stuff
-            HStack {
-                Text("Send rate: \(node.isLocal ? throughput.sendRateString : node.sendRateString),")
-                Text("Receive rate: \(node.isLocal ? throughput.receiveRateString : node.receiveRateString)")
-            }
-            .font(.caption2)
-            .foregroundColor(.secondary)
-            .monospacedDigit()
-
-            // Rest of the telemetry data
-            HStack(spacing: 12) {
-                Text("GPU: \(node.isLocal ? gpuStats.gpuString : node.gpuString)")
-                Text("Memory: \(node.isLocal ? memoryStats.memoryUsageString : node.memString)")
-                Text("Bandwidth: \(node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)")
-
-                if node.isLocal {
-                    Text("Temp: \(thermals.thermalStateString)")
-                        .foregroundColor(thermals.thermalState == .serious || thermals.thermalState == .critical ? .red : .secondary)
-                } else {
-                    Text("Temp: \(node.thermalString)")
-                        .foregroundColor(node.thermalIsWarning ? .red : .secondary)
-                }
-            }
-            .font(.caption2)
-            .foregroundColor(.secondary)
-        }
-        .padding(10)
-        .background(Color.gray.opacity(0.08))
-        .cornerRadius(8)
-    }
-}
-
 struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
     @Environment(DiscoveryService.self) private var discoveryService: DiscoveryService
@@ -163,63 +78,7 @@ struct DashboardView: View {
 
     @State private var isHovering = false
 
-    // For the throughput monitor
-    @State private var throughput = ThroughputMonitor.shared
-    @State private var thermals = ThermalMonitor.shared
-    @State private var memoryStats = MemoryMonitor.shared
-    @State private var gpuStats = GPUMonitor.shared
-
-    // This segment grabs the data for all the nodes
-    var clusterNodes: [ClusterNode] {
-        var nodes: [ClusterNode] = []
-        let localName = Host.current().localizedName ?? "This Mac"
-
-        // For when there's just one device
-        if clusterState.peers.isEmpty {
-            nodes.append(ClusterNode(id: localNodeID, name: localName, isLeader: clusterState.isLeader, isLocal: true))
-            return nodes
-        }
-
-        for peerDict in clusterState.peers {
-            let id = peerDict["node_id"] as? String ?? UUID().uuidString
-            let isLocal = id == clusterState.localNodeID || id == self.localNodeID
-
-            // Only show nodes connected via Thunderbolt (so the WiFi discovery devices don't get shown)
-            let tbPorts = peerDict["tb_ports"] as? [[String: Any]] ?? []
-            if !isLocal && tbPorts.isEmpty { 
-                continue 
-            }
-
-            let name = peerDict["device_name"] as? String ?? peerDict["hostname"] as? String ?? "Node"
-            let isLeader = (peerDict["role"] as? String) == "leader" || id == clusterState.leaderNodeID
-
-            let telemetry = peerDict["telemetry"] as? [String: Any] ?? [:]
-
-            nodes.append(ClusterNode(
-                id: id, 
-                name: name, 
-                isLeader: isLeader, 
-                isLocal: isLocal,
-                gpuString: telemetry["gpu"] as? String ?? "0%",
-                memString: telemetry["mem"] as? String ?? "0.0 GB",
-                bandwidthString: telemetry["bw"] as? String ?? "0%",
-                thermalString: telemetry["thermals"] as? String ?? "Stable",
-                thermalIsWarning: telemetry["thermal_warning"] as? Bool ?? false,
-                sendRateString: telemetry["send_rate"] as? String ?? "0 KB/s",
-                receiveRateString: telemetry["receive_rate"] as? String ?? "0 KB/s"
-            ))
-        }
-
-        // Custom sort to ensure two this: the leader should be at the top, and the order should be the same on each device's dashboard
-        nodes.sort { a, b in
-            if a.isLeader != b.isLeader {
-                return a.isLeader 
-            }
-            return a.id < b.id
-        }
-
-        return nodes
-    }
+    
     
     var body: some View {
         VStack {
@@ -244,16 +103,6 @@ struct DashboardView: View {
                     Text("Total Memory: \(clusterState.totalMemory) GB")
                         .font(.callout)
                         .foregroundColor(.secondary)
-
-                    // New cluster health monitor, making it scrollable so it doesn't take too much space vertically (subject to change)
-                    ScrollView {
-                        VStack(spacing: 8) {
-                            ForEach(clusterNodes) { node in
-                                NodeInfoSection(node: node, throughput: throughput, thermals: thermals, memoryStats: memoryStats, gpuStats: gpuStats)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 250)
 
                 }
                 .padding(.vertical, 10)
@@ -304,10 +153,6 @@ struct DashboardView: View {
 //        .scaleEffect(4.0)
         .onAppear {
             startIfNeeded()
-            throughput.startMonitor()
-            thermals.startMonitor()
-            memoryStats.startMonitor()
-            gpuStats.startMonitor()
         }
         .onChange(of: discoveryService.devices) { _, newDevices in
             guard peer == nil, leader == nil else { return }
