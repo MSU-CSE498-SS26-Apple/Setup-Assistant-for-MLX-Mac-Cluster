@@ -615,11 +615,29 @@ final class ClusterLeader {
 
                     let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
-                    let script = configs.map { c in
+                    let script =
                     """
+                    # Flush all stale 192.168 routes except control connection
+                    CONTROL_IP="\(peerControlIP)"
+                    for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+                      if [ "$route" = "$CONTROL_IP" ]; then
+                        echo "[TB] Preserving control connection route $route"
+                        continue
+                      fi
+                      /sbin/route delete $route 2>/dev/null || true
+                    done
+
+                    \(bridgeCleanup)
                     /sbin/ifconfig bridge0 destroy 2>/dev/null || true
+                    sleep 0.5
+                    echo "[TB] bridge0 destroyed"
+                    """
+                    +
+                    configs.map { c in
+                    """
 
                     echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
+
                     /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
 
                     COUNT=0
@@ -643,6 +661,7 @@ final class ClusterLeader {
                         echo "[TB] route missing → add"
                         /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
                       fi
+
                       sleep 0.2
                       COUNT=$((COUNT+1))
                       if [ $COUNT -gt 10 ]; then
@@ -651,9 +670,16 @@ final class ClusterLeader {
                       fi
                     done
 
+                    echo "[TB] FINAL STATE \(c.interface):"
+                    /sbin/ifconfig \(c.interface)
+                    /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+                    netstat -rn | grep 192\\.168
+
                     echo "[TB] READY \(c.interface)"
                     """
                     }.joined(separator: "\n")
+
+                    return (peerID, connection, script)
 
                     return (peerID, connection, script)
                 }
