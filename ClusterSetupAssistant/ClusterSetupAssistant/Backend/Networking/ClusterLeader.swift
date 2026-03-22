@@ -7,6 +7,12 @@
 import Network
 import Foundation
 
+private func ts() -> String {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss.SSS"
+    return f.string(from: Date())
+}
+
 final class ClusterLeader {
 
     private let nodeID: String
@@ -751,13 +757,19 @@ final class ClusterLeader {
             }
         } // end if !isSingleNode
 
+        print("[\(ts())] [Launch] Building cluster config")
+
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
             masterAddr: peersList.first?.ipAddresses.first ?? "127.0.0.1",
             masterPort: 32323
         )
 
+        print("[\(ts())] [Launch] Cluster config built — worldSize=\(peersList.count) masterAddr=\(clusterConfig.masterAddr)")
+
         for peer in peersList {
+            print("[\(ts())] [Launch] Processing peer \(peer.hostname) rank=\(peer.rank) nodeID=\(peer.nodeID)")
+            
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
@@ -770,19 +782,49 @@ final class ClusterLeader {
                 ),
                 peers: peersList
             )
+            
+            print("[\(ts())] [Launch] Launch message built for \(peer.hostname)")
 
             if peer.nodeID == self.nodeID {
-                try? RuntimeManager.shared.launch(launchMessage)
+                print("[\(ts())] [Launch] This is me — launching locally")
+                do {
+                    print("[\(ts())] [Launch] Calling ensureEnvironment()")
+                    try RuntimeManager.shared.ensureEnvironment()
+                    print("[\(ts())] [Launch] ensureEnvironment() returned")
+                    print("[\(ts())] [Launch] Calling jobRunner.start()")
+                    try RuntimeManager.shared.launch(launchMessage)
+                    print("[\(ts())] [Launch] jobRunner.start() returned — Terminal should be open")
+                } catch {
+                    print("[\(ts())] [Launch] Local launch failed:", error)
+                }
             } else {
+                print("[\(ts())] [Launch] Looking up connection for \(peer.hostname)")
                 if let connection = connectedPeers.first(where: {
                     $0.info["node_id"] as? String == peer.nodeID
                 })?.connection {
-                    sendLaunchMessage(launchMessage, over: connection)
+                    print("[\(ts())] [Launch] Connection found for \(peer.hostname) — serializing message")
+                    do {
+                        let data = try JSONEncoder().encode(launchMessage)
+                        print("[\(ts())] [Launch] Message serialized — \(data.count) bytes — sending")
+                        sendRawData(data, over: connection)
+                        print("[\(ts())] [Launch] Message sent to \(peer.hostname)")
+                    } catch {
+                        print("[\(ts())] [Launch] Failed to serialize launch message:", error)
+                    }
+                } else {
+                    print("[\(ts())] [Launch] NO CONNECTION FOUND for \(peer.hostname) nodeID=\(peer.nodeID)")
+                    print("[\(ts())] [Launch] connectedPeers:", connectedPeers.map {
+                        ($0.info["node_id"] as? String ?? "?", $0.info["hostname"] as? String ?? "?")
+                    })
                 }
             }
+            
+            print("[\(ts())] [Launch] Done processing \(peer.hostname)")
         }
 
+        print("[\(ts())] [Launch] All peers processed")
         scriptURL.stopAccessingSecurityScopedResource()
+        print("[\(ts())] [ClusterLeader] Distributed launch complete.")
         print("[ClusterLeader] Distributed launch complete.")
     } // end launchCluster
 

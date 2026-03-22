@@ -190,9 +190,16 @@ final class ClusterPeer {
 
             switch decoded {
             case .launch(let launchMessage):
-                print("Received MLX launch for job:", launchMessage.job.jobID)
+                let ts = { () -> String in
+                    let f = DateFormatter()
+                    f.dateFormat = "HH:mm:ss.SSS"
+                    return f.string(from: Date())
+                }
+                
+                print("[\(ts())] [Peer] Received MLX launch for job: \(launchMessage.job.jobID) rank=\(launchMessage.node.rank)")
 
                 do {
+                    print("[\(ts())] [Peer] Sending starting status")
                     sendJSON([
                         "type": MLXMessageType.status.rawValue,
                         "jobID": launchMessage.job.jobID,
@@ -201,8 +208,15 @@ final class ClusterPeer {
                         "message": "Launching rank \(launchMessage.node.rank)"
                     ], over: self.connection)
 
+                    print("[\(ts())] [Peer] Calling ensureEnvironment()")
+                    try RuntimeManager.shared.ensureEnvironment()
+                    print("[\(ts())] [Peer] ensureEnvironment() returned")
+                    
+                    print("[\(ts())] [Peer] Calling jobRunner.start()")
                     try RuntimeManager.shared.launch(launchMessage)
+                    print("[\(ts())] [Peer] jobRunner.start() returned")
 
+                    print("[\(ts())] [Peer] Sending running status")
                     sendJSON([
                         "type": MLXMessageType.status.rawValue,
                         "jobID": launchMessage.job.jobID,
@@ -210,11 +224,11 @@ final class ClusterPeer {
                         "status": MLXJobStatus.running.rawValue,
                         "message": "Terminal opened"
                     ], over: self.connection)
+                    print("[\(ts())] [Peer] Running status sent")
 
                 } catch {
                     let msg = (error as NSError).localizedDescription
-                    print("[Peer] MLX launch failed:", msg)
-
+                    print("[\(ts())] [Peer] MLX launch failed: \(msg)")
                     sendJSON([
                         "type": MLXMessageType.status.rawValue,
                         "jobID": launchMessage.job.jobID,
@@ -222,7 +236,6 @@ final class ClusterPeer {
                         "status": MLXJobStatus.failed.rawValue,
                         "message": msg
                     ], over: self.connection)
-
                     DispatchQueue.main.async {
                         NotificationCenter.default.post(
                             name: .mlxLaunchError,
