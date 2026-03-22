@@ -269,6 +269,7 @@ struct DashboardView: View {
 
         let params = NWParameters.tcp
         params.includePeerToPeer = true
+        params.prohibitedInterfaceTypes = [.wiredEthernet]
 
         let connection = NWConnection(to: leaderDevice.endpoint, using: params)
 
