@@ -120,6 +120,7 @@ final class DiscoveryService {
             let serviceName = "\(kAppName) - \(deviceName)"
 
             let params = NWParameters.tcp
+            params.prohibitedInterfaceTypes = [.wiredEthernet]
             // params.requiredInterfaceType = .wiredEthernet
             params.includePeerToPeer = true
 
@@ -191,6 +192,7 @@ final class DiscoveryService {
         let params = NWParameters.tcp
         params.prohibitedInterfaceTypes = [.wiredEthernet]
         params.includePeerToPeer     = true
+        
 
         let browser = NWBrowser(
             for: .bonjourWithTXTRecord(type: kServiceType, domain: nil),
