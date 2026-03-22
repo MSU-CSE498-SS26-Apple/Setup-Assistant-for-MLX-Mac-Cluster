@@ -544,7 +544,9 @@ final class ClusterLeader {
 
             echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
 
+            /sbin/ifconfig \(c.interface) -alias 2>/dev/null || true
             /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+            
 
             COUNT=0
             while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
@@ -638,6 +640,7 @@ final class ClusterLeader {
 
                     echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
 
+                    /sbin/ifconfig \(c.interface) -alias 2>/dev/null || true
                     /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
 
                     COUNT=0
@@ -678,8 +681,6 @@ final class ClusterLeader {
                     echo "[TB] READY \(c.interface)"
                     """
                     }.joined(separator: "\n")
-
-                    return (peerID, connection, script)
 
                     return (peerID, connection, script)
                 }
