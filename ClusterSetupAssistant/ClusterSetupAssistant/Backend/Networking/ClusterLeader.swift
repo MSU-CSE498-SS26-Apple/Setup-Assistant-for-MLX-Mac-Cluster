@@ -508,120 +508,28 @@ final class ClusterLeader {
                 }
             }
 
-            // Build graph update payload once
-            let graphUpdateMsg: [String: Any]? = {
-                guard let graph = GraphState.shared.graph,
-                      let data = try? JSONEncoder().encode(graph),
-                      var msg = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                else { return nil }
-                msg["type"] = "graph_update"
-                return msg
-            }()
+            // Configure leader's own interfaces — one batched osascript call
 
-            // Build cluster config and peers list now so launch messages can be constructed
-            let clusterConfig = ClusterConfig(
-                worldSize: peersList.count,
-                masterAddr: peersList.first?.ipAddresses.first ?? "127.0.0.1",
-                masterPort: 32323
-            )
+            let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
 
-            // Send TB config + graph update + launch to every peer while connections are live
-            for (peerID, configs) in peerConfigs {
-                guard let connection = connectedPeers.first(where: {
-                    $0.info["node_id"] as? String == peerID
-                })?.connection else {
-                    print("[ClusterLeader] No connection for peer \(peerID) — skipping")
-                    continue
-                }
+            let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
-                let peerControlIP = (connectedPeers.first(where: {
-                    $0.info["node_id"] as? String == peerID
-                })?.info["ip_addresses"] as? [String])?.first ?? ""
-
-                let bridgeCleanup = configs.map {
-                    "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true"
-                }.joined(separator: "\n")
-
-                let tbScript = """
-                CONTROL_IP="\(peerControlIP)"
-                for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
-                  if [ "$route" = "$CONTROL_IP" ]; then
-                    echo "[TB] Preserving control connection route $route"
-                    continue
-                  fi
-                  /sbin/route delete $route 2>/dev/null || true
-                done
-
-                \(bridgeCleanup)
-                /sbin/ifconfig bridge0 destroy 2>/dev/null || true
-                sleep 0.5
-                echo "[TB] bridge0 destroyed"
-                """ + configs.map { c in """
-
-                echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
-                /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-
-                COUNT=0
-                while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
-                  sleep 0.2; COUNT=$((COUNT+1))
-                  if [ $COUNT -gt 25 ]; then echo "[TB] WARNING: \(c.interface) not active"; break; fi
-                done
-
-                COUNT=0
-                while true; do
-                  if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
-                    /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
-                  else
-                    /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
-                  fi
-                  sleep 0.2; COUNT=$((COUNT+1))
-                  if [ $COUNT -gt 10 ]; then echo "[TB] WARNING: route failed for \(c.peerIP)"; break; fi
-                done
-
-                echo "[TB] READY \(c.interface)"
-                """ }.joined(separator: "\n")
-
-                // 1. TB config
-                print("[ClusterLeader] Sending configureThunderbolt to \(peerID)")
-                sendJSON(["type": "configureThunderbolt", "script": tbScript], over: connection)
-
-                // 2. Graph update
-                if let graphMsg = graphUpdateMsg {
-                    sendJSON(graphMsg, over: connection)
-                }
-
-                // 3. Launch
-                if let peer = peersList.first(where: { $0.nodeID == peerID }) {
-                    let launchMessage = MLXLaunchMessage(
-                        type: .launch,
-                        protocolVersion: 1,
-                        job: jobConfig,
-                        cluster: clusterConfig,
-                        node: NodeConfig(rank: peer.rank, nodeID: peer.nodeID, hostname: peer.hostname),
-                        peers: peersList
-                    )
-                    print("[ClusterLeader] Sending launch to \(peerID) rank \(peer.rank)")
-                    sendLaunchMessage(launchMessage, over: connection)
-                }
-            }
-
-            // Now configure leader's own interfaces
-            let peerIPs = connectedPeers.compactMap {
-                ($0.info["ip_addresses"] as? [String])?.first
-            }.joined(separator: " ")
-
-            let leaderBridgeCleanup = leaderConfigs.map {
-                "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true"
-            }.joined(separator: "\n")
-
-            let leaderScript = """
+            let leaderScript =
+            """
+            # Flush all stale 192.168 routes except peer control connections
             PEER_IPS="\(peerIPs)"
             for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
               SKIP=0
               for peer_ip in $PEER_IPS; do
-                if [ "$route" = "$peer_ip" ]; then SKIP=1; break; fi
+                if [ "$route" = "$peer_ip" ]; then
+                  SKIP=1
+                  break
+                fi
               done
-              if [ $SKIP -eq 1 ]; then continue; fi
+              if [ $SKIP -eq 1 ]; then
+                echo "[TB] Preserving control connection route $route"
+                continue
+              fi
               /sbin/route delete $route 2>/dev/null || true
             done
 
@@ -629,66 +537,249 @@ final class ClusterLeader {
             /sbin/ifconfig bridge0 destroy 2>/dev/null || true
             sleep 0.5
             echo "[TB] bridge0 destroyed"
-            """ + leaderConfigs.map { c in """
+            """
+            +
+            leaderConfigs.map { c in
+            """
 
             echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
+
             /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
 
             COUNT=0
             while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
-              sleep 0.2; COUNT=$((COUNT+1))
-              if [ $COUNT -gt 25 ]; then echo "[TB] WARNING: \(c.interface) not active"; break; fi
+              sleep 0.2
+              COUNT=$((COUNT+1))
+              if [ $COUNT -gt 25 ]; then
+                echo "[TB] WARNING: interface \(c.interface) not ACTIVE"
+                break
+              fi
             done
+
+            /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
 
             COUNT=0
             while true; do
               if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+                echo "[TB] route exists → change"
                 /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
               else
+                echo "[TB] route missing → add"
                 /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
               fi
-              sleep 0.2; COUNT=$((COUNT+1))
-              if [ $COUNT -gt 10 ]; then echo "[TB] WARNING: route failed for \(c.peerIP)"; break; fi
+
+              sleep 0.2
+              COUNT=$((COUNT+1))
+              if [ $COUNT -gt 10 ]; then
+                echo "[TB] WARNING: route setup failed for \(c.peerIP)"
+                break
+              fi
             done
 
+            echo "[TB] FINAL STATE \(c.interface):"
+            /sbin/ifconfig \(c.interface)
+            /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+            netstat -rn | grep 192\\.168
+
             echo "[TB] READY \(c.interface)"
-            """ }.joined(separator: "\n")
+            """
+            }.joined(separator: "\n")
 
             try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
 
             for config in leaderConfigs {
                 print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
+
                 if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
                     connectedPeers[idx].info["ip_addresses"] = [config.ip]
                 }
-                if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == self.nodeID }) {
+
+                if let index = GraphState.shared.graph?.nodes.firstIndex(where: {
+                    $0.hostUUID == self.nodeID
+                }) {
                     GraphState.shared.graph?.nodes[index].ip = config.ip
                 }
             }
 
+            // Capture connections before entering the task group so child tasks
+            // don't need to reach back into self.connectedPeers.
+            let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
+                peerConfigs.compactMap { peerID, configs in
+                    guard let connection = connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == peerID
+                    })?.connection else { return nil }
+                    
+                    let peerControlIP = (connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == peerID
+                    })?.info["ip_addresses"] as? [String])?.first ?? ""
+
+                    let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
+
+                    let script =
+                    """
+                    # Flush all stale 192.168 routes except control connection
+                    CONTROL_IP="\(peerControlIP)"
+                    for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+                      if [ "$route" = "$CONTROL_IP" ]; then
+                        echo "[TB] Preserving control connection route $route"
+                        continue
+                      fi
+                      /sbin/route delete $route 2>/dev/null || true
+                    done
+
+                    \(bridgeCleanup)
+                    /sbin/ifconfig bridge0 destroy 2>/dev/null || true
+                    sleep 0.5
+                    echo "[TB] bridge0 destroyed"
+                    """
+                    +
+                    configs.map { c in
+                    """
+
+                    echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
+
+                    /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+
+                    COUNT=0
+                    while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
+                      sleep 0.2
+                      COUNT=$((COUNT+1))
+                      if [ $COUNT -gt 25 ]; then
+                        echo "[TB] WARNING: interface \(c.interface) not ACTIVE"
+                        break
+                      fi
+                    done
+
+                    /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
+
+                    COUNT=0
+                    while true; do
+                      if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+                        echo "[TB] route exists → change"
+                        /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                      else
+                        echo "[TB] route missing → add"
+                        /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                      fi
+
+                      sleep 0.2
+                      COUNT=$((COUNT+1))
+                      if [ $COUNT -gt 10 ]; then
+                        echo "[TB] WARNING: route setup failed for \(c.peerIP)"
+                        break
+                      fi
+                    done
+
+                    echo "[TB] FINAL STATE \(c.interface):"
+                    /sbin/ifconfig \(c.interface)
+                    /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
+                    netstat -rn | grep 192\\.168
+
+                    echo "[TB] READY \(c.interface)"
+                    """
+                    }.joined(separator: "\n")
+
+                    return (peerID, connection, script)
+
+                    return (peerID, connection, script)
+                }
+
+            let peersNeedingConfig = Set(peerConfigs.keys)
+            print("[ClusterLeader] Waiting for TB confirmation from \(peersNeedingConfig.count) peer(s)...")
+
+            // Register all continuations FIRST, then send scripts — prevents the
+            // race where a fast peer replies before the continuation exists.
+            await withTaskGroup(of: Void.self) { group in
+                for peerID in peersNeedingConfig {
+                    group.addTask {
+                        let ip: String = await withCheckedContinuation { continuation in
+                            DispatchQueue.main.async {
+                                self.pendingTBConfirmations[peerID] = continuation
+                            }
+                        }
+                        print("[ClusterLeader] TB confirmed for", peerID, "ip:", ip)
+                    }
+                }
+
+                // Send only after all continuations are registered above
+                for entry in scriptsToSend {
+                    print("[ClusterLeader] Sending configureThunderbolt to", entry.peerID)
+                    sendJSON([
+                        "type": "configureThunderbolt",
+                        "script": entry.script
+                    ], over: entry.connection)
+                }
+            }
+
+            print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+
+            try? await Task.sleep(for: .milliseconds(500))
+
+            if let graph = GraphState.shared.graph {
+                do {
+                    let data = try JSONEncoder().encode(graph)
+                    let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+
+                    var message = json
+                    message["type"] = "graph_update"
+
+                    for (connection, _) in connectedPeers {
+                        if let connection {
+                            sendJSON(message, over: connection)
+                        }
+                    }
+
+                    print("[ClusterLeader] Sent graph_update to peers")
+                } catch {
+                    print("Failed to send graph_update:", error)
+                }
+            }
+
+            for i in peersList.indices {
+                let nodeID = peersList[i].nodeID
+                if let ips = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == nodeID
+                })?.info["ip_addresses"] as? [String] {
+                    peersList[i] = PeerInfo(
+                        nodeID: peersList[i].nodeID,
+                        hostname: peersList[i].hostname,
+                        ipAddresses: ips,
+                        rank: peersList[i].rank
+                    )
+                }
+            }
         } // end if !isSingleNode
 
-        // Launch locally for leader only — peers already received their launch messages above
         let clusterConfig = ClusterConfig(
             worldSize: peersList.count,
             masterAddr: peersList.first?.ipAddresses.first ?? "127.0.0.1",
             masterPort: 32323
         )
 
-        if let myPeer = peersList.first(where: { $0.nodeID == self.nodeID }) {
+        for peer in peersList {
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
                 job: jobConfig,
                 cluster: clusterConfig,
-                node: NodeConfig(rank: myPeer.rank, nodeID: myPeer.nodeID, hostname: myPeer.hostname),
+                node: NodeConfig(
+                    rank: peer.rank,
+                    nodeID: peer.nodeID,
+                    hostname: peer.hostname
+                ),
                 peers: peersList
             )
-            try? RuntimeManager.shared.launch(launchMessage)
-        }
 
-        scriptURL.stopAccessingSecurityScopedResource()
-        print("[ClusterLeader] Distributed launch complete.")
+            if peer.nodeID == self.nodeID {
+                try? RuntimeManager.shared.launch(launchMessage)
+            } else {
+                if let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                })?.connection {
+                    sendLaunchMessage(launchMessage, over: connection)
+                }
+            }
+        }
 
         scriptURL.stopAccessingSecurityScopedResource()
         print("[ClusterLeader] Distributed launch complete.")
