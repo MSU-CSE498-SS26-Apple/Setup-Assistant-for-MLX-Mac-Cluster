@@ -508,8 +508,6 @@ final class ClusterLeader {
                 }
             }
 
-            // Configure leader's own interfaces — one batched osascript call
-
             let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
 
             let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
@@ -585,59 +583,18 @@ final class ClusterLeader {
             """
             }.joined(separator: "\n")
 
-            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
-
-            for config in leaderConfigs {
-                print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
-
-                if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
-                    connectedPeers[idx].info["ip_addresses"] = [config.ip]
-                }
-
-                if let index = GraphState.shared.graph?.nodes.firstIndex(where: {
-                    $0.hostUUID == self.nodeID
-                }) {
-                    GraphState.shared.graph?.nodes[index].ip = config.ip
-                }
-            }
-
-            // Capture connections before entering the task group so child tasks
-            // don't need to reach back into self.connectedPeers.
+            // Build peer scripts
             let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
                 peerConfigs.compactMap { peerID, configs in
                     guard let connection = connectedPeers.first(where: {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
-                    
-                    let peerControlIP = (connectedPeers.first(where: {
-                        $0.info["node_id"] as? String == peerID
-                    })?.info["ip_addresses"] as? [String])?.first ?? ""
 
-                    let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
-
-                    let script =
+                    let script = configs.map { c in
                     """
-                    # Flush all stale 192.168 routes except control connection
-                    CONTROL_IP="\(peerControlIP)"
-                    for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
-                      if [ "$route" = "$CONTROL_IP" ]; then
-                        echo "[TB] Preserving control connection route $route"
-                        continue
-                      fi
-                      /sbin/route delete $route 2>/dev/null || true
-                    done
-
-                    \(bridgeCleanup)
                     /sbin/ifconfig bridge0 destroy 2>/dev/null || true
-                    sleep 0.5
-                    echo "[TB] bridge0 destroyed"
-                    """
-                    +
-                    configs.map { c in
-                    """
 
                     echo "[TB] Configuring \(c.interface) -> \(c.ip) (peer \(c.peerIP))"
-
                     /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
 
                     COUNT=0
@@ -661,7 +618,6 @@ final class ClusterLeader {
                         echo "[TB] route missing → add"
                         /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
                       fi
-
                       sleep 0.2
                       COUNT=$((COUNT+1))
                       if [ $COUNT -gt 10 ]; then
@@ -670,25 +626,17 @@ final class ClusterLeader {
                       fi
                     done
 
-                    echo "[TB] FINAL STATE \(c.interface):"
-                    /sbin/ifconfig \(c.interface)
-                    /sbin/route -n get \(c.peerIP) 2>/dev/null || echo "[TB] route lookup failed"
-                    netstat -rn | grep 192\\.168
-
                     echo "[TB] READY \(c.interface)"
                     """
                     }.joined(separator: "\n")
 
                     return (peerID, connection, script)
-
-                    return (peerID, connection, script)
                 }
 
             let peersNeedingConfig = Set(peerConfigs.keys)
-            print("[ClusterLeader] Waiting for TB confirmation from \(peersNeedingConfig.count) peer(s)...")
+            print("[ClusterLeader] Sending TB scripts to \(peersNeedingConfig.count) peer(s) before running leader script...")
 
-            // Register all continuations FIRST, then send scripts — prevents the
-            // race where a fast peer replies before the continuation exists.
+            // Send peer scripts and wait for confirmations BEFORE running leader script
             await withTaskGroup(of: Void.self) { group in
                 for peerID in peersNeedingConfig {
                     group.addTask {
@@ -701,7 +649,6 @@ final class ClusterLeader {
                     }
                 }
 
-                // Send only after all continuations are registered above
                 for entry in scriptsToSend {
                     print("[ClusterLeader] Sending configureThunderbolt to", entry.peerID)
                     sendJSON([
@@ -711,7 +658,24 @@ final class ClusterLeader {
                 }
             }
 
-            print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+            print("[ClusterLeader] All peers confirmed TB configuration — now running leader script")
+
+            // NOW run leader script (peer connections may drop but scripts already sent and confirmed)
+            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+
+            for config in leaderConfigs {
+                print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
+
+                if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                    connectedPeers[idx].info["ip_addresses"] = [config.ip]
+                }
+
+                if let index = GraphState.shared.graph?.nodes.firstIndex(where: {
+                    $0.hostUUID == self.nodeID
+                }) {
+                    GraphState.shared.graph?.nodes[index].ip = config.ip
+                }
+            }
 
             try? await Task.sleep(for: .milliseconds(500))
 
