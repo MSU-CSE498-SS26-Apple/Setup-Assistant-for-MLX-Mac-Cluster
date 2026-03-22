@@ -102,7 +102,7 @@ final class MLXJobRunner {
         echo " MLX Job Starting"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
-        sleep $(( \(launch.node.rank) * 2 ))
+        sleep $(( \(launch.node.rank) * 1 ))
         
         # Wait for this rank's own Thunderbolt interface to be ready
         if [ -n "$MLX_HOSTFILE" ]; then
@@ -114,13 +114,13 @@ final class MLXJobRunner {
         print(h[rank][0].split(':')[0])
         ")
         echo "Waiting for interface with IP $MY_IP to be ready..."
-        for i in $(seq 1 20); do
+        for i in $(seq 1 10); do
             if ifconfig | grep -q "$MY_IP"; then
                 echo "Interface ready with $MY_IP"
                 break
             fi
-            echo "  attempt $i/20 — not ready yet, waiting 1s..."
-            sleep 1
+            echo "  attempt $i/10 — not ready yet, waiting 0.5s..."
+            sleep 0.5
         done
         fi
         
