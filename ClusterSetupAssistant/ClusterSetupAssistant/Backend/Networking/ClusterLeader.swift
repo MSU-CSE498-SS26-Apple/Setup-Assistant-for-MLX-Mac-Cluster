@@ -510,20 +510,7 @@ final class ClusterLeader {
 
             // Configure leader's own interfaces — one batched osascript call
 
-            let peerIPs = connectedPeers.compactMap { peer -> String? in
-                guard let conn = peer.connection,
-                      let path = conn.currentPath,
-                      let endpoint = path.remoteEndpoint
-                else { return nil }
-                
-                switch endpoint {
-                case .hostPort(let host, _):
-                    let hostStr = "\(host)"
-                    return hostStr.components(separatedBy: "%").first ?? hostStr
-                default:
-                    return nil
-                }
-            }.joined(separator: " ")
+            let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
 
             let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
@@ -622,23 +609,9 @@ final class ClusterLeader {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
                     
-                    let peerControlIP: String = {
-                        guard let connection = connectedPeers.first(where: {
-                            $0.info["node_id"] as? String == peerID
-                        })?.connection,
-                        let path = connection.currentPath,
-                        let endpoint = path.remoteEndpoint
-                        else { return "" }
-                        
-                        switch endpoint {
-                        case .hostPort(let host, _):
-                            let hostStr = "\(host)"
-                            // Strip scope ID from link-local addresses (fe80::1%en0 -> fe80::1)
-                            return hostStr.components(separatedBy: "%").first ?? hostStr
-                        default:
-                            return ""
-                        }
-                    }()
+                    let peerControlIP = (connectedPeers.first(where: {
+                        $0.info["node_id"] as? String == peerID
+                    })?.info["ip_addresses"] as? [String])?.first ?? ""
 
                     let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
