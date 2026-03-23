@@ -61,6 +61,14 @@ struct LaunchView: View {
                 case .success(let urls):
                     if let url = urls.first {
                         if url.startAccessingSecurityScopedResource() {
+                            let mainPy = url.appendingPathComponent("main.py")
+                            guard FileManager.default.fileExists(atPath: mainPy.path) else {
+                                url.stopAccessingSecurityScopedResource()
+                                launchErrorMessage = "The selected folder does not contain a main.py file."
+                                showLaunchError = true
+                                print("No main.py found in selected folder")
+                                return
+                            }
                             selectedFolderURL = url
                             print("Selected folder:", url.lastPathComponent)
                         } else {
