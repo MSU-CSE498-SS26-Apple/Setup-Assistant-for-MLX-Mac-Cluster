@@ -34,8 +34,16 @@ final class ClusterLeader {
         self.devices = devices
     }
 
+    // For the telemetry timer
+    private var telemetryTimer: Timer?
+
     func start() {
         print("[ClusterLeader] start() — registering self and broadcasting initial state")
+        
+        GPUMonitor.shared.startMonitor()
+        MemoryMonitor.shared.startMonitor()
+        ThermalMonitor.shared.startMonitor()
+        ThroughputMonitor.shared.startMonitor()
 
         ClusterState.shared.setLocalNodeID(self.nodeID)
 
@@ -50,6 +58,12 @@ final class ClusterLeader {
 
         monitor.start()
         self.tbMonitor = monitor
+
+        // Timer to update Thunderbolt and telemetry data
+        self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.refreshSelfInfo() 
+        }
 
         broadcastClusterState()
     }
@@ -183,6 +197,11 @@ final class ClusterLeader {
                         updated["ip_addresses"] = ips
                     }
 
+                    // Telemetry data
+                    if let telemetry = json["telemetry"] as? [String: Any] {
+                        updated["telemetry"] = telemetry
+                    }
+
                     self.connectedPeers[idx].info = updated
                     self.broadcastClusterState()
                 } else {
@@ -275,7 +294,18 @@ final class ClusterLeader {
             "ifaceMap": extract_interface(),
             "tb_ports": tbPortsPayload,
             "role": "leader",
-            "is_self": true
+            "is_self": true,
+
+            // Telemetry data key
+            "telemetry": [
+                "gpu": GPUMonitor.shared.gpuString,
+                "mem": MemoryMonitor.shared.memoryUsageString,
+                "bw": MemoryMonitor.shared.bandwidthPercentString,
+                "thermals": ThermalMonitor.shared.thermalStateString,
+                "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+                "send_rate": ThroughputMonitor.shared.sendRateString,
+                "receive_rate": ThroughputMonitor.shared.receiveRateString
+            ]
         ]
 
         connectedPeers.append((connection: nil, info: selfInfo))
@@ -341,6 +371,18 @@ final class ClusterLeader {
                 ]
             }
         updated["tb_ports"] = tbPortsPayload
+
+        // Telemetry data
+        updated["telemetry"] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         connectedPeers[idx].info = updated
         broadcastClusterState()
     }

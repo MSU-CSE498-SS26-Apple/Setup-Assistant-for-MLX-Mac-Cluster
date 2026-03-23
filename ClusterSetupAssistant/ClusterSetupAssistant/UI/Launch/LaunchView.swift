@@ -144,6 +144,10 @@ struct LaunchView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(selectedScriptURL == nil)
+            
+            NavigationLink(destination: ClusterMonitorView()) {
+                Label("View Cluster Status", systemImage: "server.rack")
+            }
 
         }
         .frame(width: 700, height: 500)

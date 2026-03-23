@@ -34,12 +34,24 @@ final class ClusterPeer {
             ]
         }
 
+        // Device telemetry info for cluster health section
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         let msg: [String: Any] = [
             "type": "peer_update",
             "node_id": self.nodeID,
             "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
-            "ip_addresses": getIPAddresses()
+            "ip_addresses": getIPAddresses(),
+            "telemetry": telemetryPayload
         ]
 
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
@@ -58,6 +70,17 @@ final class ClusterPeer {
             ]
         }
 
+        // Initial telemetry info for first connection
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         var info: [String: Any] = [
             "type": "hello",
             "node_id": self.nodeID,
@@ -70,7 +93,8 @@ final class ClusterPeer {
             "chip_name": SystemInfo.chipName,
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
-            "macOS_version": SystemInfo.operatingSystem
+            "macOS_version": SystemInfo.operatingSystem,
+            "telemetry": telemetryPayload
         ]
 
         let processInfo = ProcessInfo.processInfo
@@ -123,8 +147,17 @@ final class ClusterPeer {
         return addresses
     }
 
+    // For the telemetry timer updates
+    private var latestTBPorts: [TBPort] = []
+    private var telemetryTimer: Timer?
+
     func start() {
         print("ClusterPeer starting")
+        
+        GPUMonitor.shared.startMonitor()
+        MemoryMonitor.shared.startMonitor()
+        ThermalMonitor.shared.startMonitor()
+        ThroughputMonitor.shared.startMonitor()
         
         ClusterState.shared.setLocalNodeID(self.nodeID)
         
@@ -141,6 +174,9 @@ final class ClusterPeer {
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
 
+            // Stores latest thunderbolt data
+            self.latestTBPorts = ports
+
             if !self.didSendHello {
                 let info = self.getDeviceInfo(ports: ports)
                 sendJSON(info, over: self.connection)
@@ -155,6 +191,12 @@ final class ClusterPeer {
 
         monitor.start()
         self.tbMonitor = monitor
+
+        // This timer is for updating the telemetry data
+        self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self, self.didReceiveAck else { return }
+            self.sendPeerUpdate(ports: self.latestTBPorts)
+        }
 
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
