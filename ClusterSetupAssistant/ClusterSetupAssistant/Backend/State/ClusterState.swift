@@ -78,8 +78,10 @@ final class ClusterState: ObservableObject {
     
     
     func updateThunderboltPorts(_ ports: [TBPort]) {
-            DispatchQueue.main.async {
-                self.thunderboltPorts = ports
-            }
+        if Thread.isMainThread {
+            self.thunderboltPorts = ports
+        } else {
+            DispatchQueue.main.async { self.thunderboltPorts = ports }
         }
+    }
 }

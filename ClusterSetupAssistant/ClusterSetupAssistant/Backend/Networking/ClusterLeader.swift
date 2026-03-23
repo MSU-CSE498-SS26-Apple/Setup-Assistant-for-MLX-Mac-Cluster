@@ -23,7 +23,6 @@ final class ClusterLeader {
 
     private var configuredPeers = Set<String>()
     private var readyPeers = Set<String>()
-    private var tbMonitor: ThunderboltMonitor?
     private var latestTBPorts: [TBPort] = []
 
     // Continuations resumed when a peer replies with thunderboltConfigured
@@ -40,16 +39,6 @@ final class ClusterLeader {
         ClusterState.shared.setLocalNodeID(self.nodeID)
 
         registerSelf()
-
-        let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
-            guard let self else { return }
-            self.latestTBPorts = ports
-            self.refreshSelfInfo()
-            self.broadcastClusterState()
-        }
-
-        monitor.start()
-        self.tbMonitor = monitor
 
         broadcastClusterState()
     }
@@ -324,22 +313,25 @@ final class ClusterLeader {
         return addresses
     }
 
-    func refreshSelfInfo() {
-        print("[ClusterLeader] refreshSelfInfo() called, IPs =", getLocalIPAddresses())
+    /// Refreshes the leader's own entry in connectedPeers and broadcasts the updated cluster state.
+    /// Passing `ports` to avoid reading stale state
+    func refreshSelfInfo(ports: [TBPort]? = nil) {
+        if let ports { latestTBPorts = ports }
+        let activePorts = latestTBPorts
+        print("[ClusterLeader] refreshSelfInfo() — \(activePorts.count) port(s), \(activePorts.filter { $0.connectedToUUID != nil }.count) connected, IPs =", getLocalIPAddresses())
         guard let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) else { return }
 
         var updated = connectedPeers[idx].info
         updated["ip_addresses"] = getLocalIPAddresses()
         updated["ifaceMap"] = extract_interface()
 
-        let tbPortsPayload: [[String: Any]] =
-            ClusterState.shared.thunderboltPorts.map { p in
-                [
-                    "interface": p.interface,
-                    "portUUID": p.portUUID,
-                    "connectedToUUID": p.connectedToUUID as Any
-                ]
-            }
+        let tbPortsPayload: [[String: Any]] = activePorts.map { p in
+            [
+                "interface": p.interface,
+                "portUUID": p.portUUID,
+                "connectedToUUID": p.connectedToUUID as Any
+            ]
+        }
         updated["tb_ports"] = tbPortsPayload
         connectedPeers[idx].info = updated
         broadcastClusterState()

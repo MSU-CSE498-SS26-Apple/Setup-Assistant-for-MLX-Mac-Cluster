@@ -8,7 +8,7 @@
 import Foundation
 
 // structs for the data models used in the graph
-struct TBPort: Codable {
+struct TBPort: Codable, Equatable {
     let interface: String // this is interface name, like "en0" or "bridge0"
     let portUUID: String // this is the unique identifier for the port
     let connectedToUUID: String? // this is the UUID of the port it's connected to (if any)
