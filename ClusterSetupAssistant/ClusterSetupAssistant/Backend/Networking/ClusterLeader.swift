@@ -456,14 +456,8 @@ final class ClusterLeader {
             print("[ClusterLeader] Single-node mode — launching locally")
         }
 
-        do {
-            try RuntimeManager.shared.ensureEnvironment()
-        } catch {
-            print("[ClusterLeader] Runtime setup failed:", error.localizedDescription)
-            return
-        }
-
         let mainScriptURL = folderURL.appendingPathComponent("main.py")
+
         guard
             let scriptString = try? String(contentsOf: mainScriptURL),
             let scriptData = scriptString.data(using: .utf8)
@@ -831,9 +825,6 @@ final class ClusterLeader {
             if peer.nodeID == self.nodeID {
                 print("[\(ts())] [Launch] This is me — launching locally")
                 do {
-                    print("[\(ts())] [Launch] Calling ensureEnvironment()")
-                    try RuntimeManager.shared.ensureEnvironment()
-                    print("[\(ts())] [Launch] ensureEnvironment() returned")
                     print("[\(ts())] [Launch] Calling jobRunner.start()")
                     try RuntimeManager.shared.launch(launchMessage)
                     print("[\(ts())] [Launch] jobRunner.start() returned — Terminal should be open")

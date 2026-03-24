@@ -249,10 +249,6 @@ final class ClusterPeer {
                         "status": MLXJobStatus.starting.rawValue,
                         "message": "Launching rank \(launchMessage.node.rank)"
                     ], over: self.connection)
-
-                    print("[\(ts())] [Peer] Calling ensureEnvironment()")
-                    try RuntimeManager.shared.ensureEnvironment()
-                    print("[\(ts())] [Peer] ensureEnvironment() returned")
                     
                     print("[\(ts())] [Peer] Calling jobRunner.start()")
                     try RuntimeManager.shared.launch(launchMessage)
