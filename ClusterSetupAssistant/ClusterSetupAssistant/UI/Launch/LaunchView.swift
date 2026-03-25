@@ -13,7 +13,7 @@ struct LaunchView: View {
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
 
-    @State private var selectedScriptURL: URL?
+    @State private var selectedFolderURL: URL?
     @State private var showFileImporter = false
     
     // stuff for UI error + status (DELETE IF DOESN'T WORK)
@@ -29,7 +29,7 @@ struct LaunchView: View {
                 .font(.largeTitle)
                 .bold()
 
-            Text("Upload a Python training script to run on the cluster.")
+            Text("Select a folder containing your Python job (must include main.py).")
                 .foregroundColor(.secondary)
 
             //  Upload Button
@@ -40,7 +40,7 @@ struct LaunchView: View {
                     Image(systemName: "doc.badge.plus")
                         .font(.title2)
 
-                    Text("Upload Training Script")
+                    Text("Select Job Folder")
                         .font(.headline)
                 }
                 .padding(.horizontal, 24)
@@ -54,19 +54,27 @@ struct LaunchView: View {
 
             .fileImporter(
                 isPresented: $showFileImporter,
-                allowedContentTypes: [.pythonScript],
+                allowedContentTypes: [.folder],
                 allowsMultipleSelection: false
             ) { result in
                 switch result {
                 case .success(let urls):
                     if let url = urls.first {
                         if url.startAccessingSecurityScopedResource() {
-                            selectedScriptURL = url
-                            print("Selected file:", url.lastPathComponent)
+                            let mainPy = url.appendingPathComponent("main.py")
+                            guard FileManager.default.fileExists(atPath: mainPy.path) else {
+                                url.stopAccessingSecurityScopedResource()
+                                launchErrorMessage = "The selected folder does not contain a main.py file."
+                                showLaunchError = true
+                                print("No main.py found in selected folder")
+                                return
+                            }
+                            selectedFolderURL = url
+                            print("Selected folder:", url.lastPathComponent)
                         } else {
 //                            print("Failed to access security scoped resource")
                             // DELETE IF NO WORK AND UNCOMMENT LINE ABOVE
-                            launchErrorMessage = "Failed to access the selected file. Try copying it somewhere like Desktop and selecting again."
+                            launchErrorMessage = "Failed to access the selected folder. Try copying it somewhere like Desktop and selecting again."
                             showLaunchError = true
                             print("Failed to access security scoped resource")
                             // DELETE IF NO WORK
@@ -82,7 +90,7 @@ struct LaunchView: View {
                 }
             }
             
-            if let url = selectedScriptURL {
+            if let url = selectedFolderURL {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
@@ -122,18 +130,18 @@ struct LaunchView: View {
                     return
                 }
 
-                guard let scriptURL = selectedScriptURL else {
+                guard let folderURL = selectedFolderURL else {
                     // DELETE IF NO WORK
-                    launchErrorMessage = "No script selected."
+                    launchErrorMessage = "No folder selected."
                     showLaunchError = true
                     // DELETE IF NO WORK
-                    
-                    print("No script selected")
+
+                    print("No folder selected")
                     return
                 }
-                
+
                 Task {
-                      await leader.launchCluster(scriptURL: scriptURL)
+                      await leader.launchCluster(folderURL: folderURL)
                   }
 
 

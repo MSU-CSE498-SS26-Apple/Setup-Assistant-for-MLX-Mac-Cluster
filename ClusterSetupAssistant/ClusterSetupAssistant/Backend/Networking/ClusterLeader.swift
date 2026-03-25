@@ -437,7 +437,7 @@ final class ClusterLeader {
         }
     }
 
-    func launchCluster(scriptURL: URL) async {
+    func launchCluster(folderURL: URL) async {
 
         try? await Task.sleep(for: .seconds(1))
 
@@ -463,11 +463,12 @@ final class ClusterLeader {
             return
         }
 
+        let mainScriptURL = folderURL.appendingPathComponent("main.py")
         guard
-            let scriptString = try? String(contentsOf: scriptURL),
+            let scriptString = try? String(contentsOf: mainScriptURL),
             let scriptData = scriptString.data(using: .utf8)
         else {
-            print("[ClusterLeader] Failed to read script")
+            print("[ClusterLeader] Failed to read main.py from selected folder")
             return
         }
 
@@ -476,10 +477,10 @@ final class ClusterLeader {
         let jobConfig = JobConfig(
             jobID: jobID,
             scriptBase64: scriptData.base64EncodedString(),
-            scriptName: scriptURL.lastPathComponent,
+            scriptName: "main.py",
             arguments: [],
             environment: [:],
-            assets: (try? collectAssets(from: scriptURL.deletingLastPathComponent())) ?? []
+            assets: (try? collectAssets(from: folderURL)) ?? []
         )
 
         let ringNodes = graph.nodes
@@ -865,7 +866,7 @@ final class ClusterLeader {
         }
 
         print("[\(ts())] [Launch] All peers processed")
-        scriptURL.stopAccessingSecurityScopedResource()
+        folderURL.stopAccessingSecurityScopedResource()
         print("[\(ts())] [ClusterLeader] Distributed launch complete.")
         print("[ClusterLeader] Distributed launch complete.")
     } // end launchCluster
