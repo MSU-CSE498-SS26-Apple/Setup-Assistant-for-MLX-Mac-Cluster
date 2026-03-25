@@ -437,7 +437,7 @@ final class ClusterLeader {
         }
     }
 
-    func launchCluster(folderURL: URL) async {
+    func launchCluster(folderURL: URL, entryPointURL: URL) async {
 
         try? await Task.sleep(for: .seconds(1))
 
@@ -455,14 +455,12 @@ final class ClusterLeader {
         if isSingleNode {
             print("[ClusterLeader] Single-node mode — launching locally")
         }
-
-        let mainScriptURL = folderURL.appendingPathComponent("main.py")
-
+        
         guard
-            let scriptString = try? String(contentsOf: mainScriptURL),
+            let scriptString = try? String(contentsOf: entryPointURL),
             let scriptData = scriptString.data(using: .utf8)
         else {
-            print("[ClusterLeader] Failed to read main.py from selected folder")
+            print("[ClusterLeader] Failed to read entry point file from selected folder")
             return
         }
 
@@ -471,7 +469,7 @@ final class ClusterLeader {
         let jobConfig = JobConfig(
             jobID: jobID,
             scriptBase64: scriptData.base64EncodedString(),
-            scriptName: "main.py",
+            scriptRelativePath: entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: ""),
             arguments: [],
             environment: [:],
             assets: (try? collectAssets(from: folderURL)) ?? []

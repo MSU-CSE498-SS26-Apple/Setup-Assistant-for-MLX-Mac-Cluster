@@ -16,11 +16,108 @@ struct LaunchView: View {
     @State private var selectedFolderURL: URL?
     @State private var showFileImporter = false
     
-    // stuff for UI error + status (DELETE IF DOESN'T WORK)
     @State private var showLaunchError = false
     @State private var launchErrorMessage = ""
     @State private var lastStatusLine: String = ""
-    // DELETE BLOCK IF NO WORK
+    
+    @State private var pythonFilesInFolder: [URL] = []
+    @State private var selectedEntryPoint: URL?
+    @State private var showPythonFileImporter = false
+
+    
+    private func handleFolderImport(result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            if let url = urls.first {
+                if url.startAccessingSecurityScopedResource() {
+                    guard let pythonFiles = try? scanForPythonFiles(in: url) else {
+                        launchErrorMessage = "The selected folder does not contain any Python files."
+                        showLaunchError = true
+                        return
+                    }
+                    pythonFilesInFolder = pythonFiles
+                    selectedFolderURL = url
+                    print("Selected folder:", url.lastPathComponent)
+                } else {
+                    launchErrorMessage = "Failed to access the selected folder. Try copying it somewhere like Desktop and selecting again."
+                    showLaunchError = true
+                    print("Failed to access security scoped resource")
+                }
+            }
+        case .failure(let error):
+            launchErrorMessage = "File selection failed: \(error.localizedDescription)"
+            showLaunchError = true
+            print("File selection failed:", error)
+        }
+    }
+
+    private func handleEntryPointImport(result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            if let url = urls.first, let base = selectedFolderURL {
+                if url.absoluteString.hasPrefix(base.absoluteString) {
+                    selectedEntryPoint = url
+                    print("Selected entry point:", url.lastPathComponent)
+                } else {
+                    launchErrorMessage = "Entry file must be in the selected folder"
+                    showLaunchError = true
+                }
+            }
+        case .failure(let error):
+            launchErrorMessage = "File selection failed: \(error.localizedDescription)"
+            showLaunchError = true
+            print("File selection failed:", error)
+        }
+    }
+    
+    private func scanForPythonFiles(in directory: URL) throws -> [URL] {
+        let fm = FileManager()
+        let urls = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        
+        return urls.filter{$0.pathExtension == "py"}
+    }
+
+    @ViewBuilder
+    private func entryPointPicker() -> some View {
+        VStack {
+            Text("Entry Point: ")
+            Menu(selectedEntryPoint?.lastPathComponent ?? "Select an entry point") {
+                ForEach(pythonFilesInFolder, id: \.self) { file in
+                    Button(action: { selectedEntryPoint = file }, label: {
+                        Text(file.lastPathComponent)
+                    })
+                }
+                Button {
+                    showPythonFileImporter = true
+                } label: {
+                    Text("Other...")
+                }
+            }
+            .fileImporter(
+                isPresented: $showPythonFileImporter,
+                allowedContentTypes: [.pythonScript],
+                allowsMultipleSelection: false,
+                onCompletion: handleEntryPointImport
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func selectedFolderBadge(_ url: URL) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundColor(.green)
+            Text(url.lastPathComponent)
+                .font(.subheadline)
+                .fontWeight(.medium)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.green.opacity(0.12))
+        )
+    }
 
     var body: some View {
         VStack(spacing: 30) {
@@ -29,7 +126,7 @@ struct LaunchView: View {
                 .font(.largeTitle)
                 .bold()
 
-            Text("Select a folder containing your Python job (must include main.py).")
+            Text("Select a folder containing your script")
                 .foregroundColor(.secondary)
 
             //  Upload Button
@@ -55,56 +152,13 @@ struct LaunchView: View {
             .fileImporter(
                 isPresented: $showFileImporter,
                 allowedContentTypes: [.folder],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first {
-                        if url.startAccessingSecurityScopedResource() {
-                            let mainPy = url.appendingPathComponent("main.py")
-                            guard FileManager.default.fileExists(atPath: mainPy.path) else {
-                                url.stopAccessingSecurityScopedResource()
-                                launchErrorMessage = "The selected folder does not contain a main.py file."
-                                showLaunchError = true
-                                print("No main.py found in selected folder")
-                                return
-                            }
-                            selectedFolderURL = url
-                            print("Selected folder:", url.lastPathComponent)
-                        } else {
-//                            print("Failed to access security scoped resource")
-                            // DELETE IF NO WORK AND UNCOMMENT LINE ABOVE
-                            launchErrorMessage = "Failed to access the selected folder. Try copying it somewhere like Desktop and selecting again."
-                            showLaunchError = true
-                            print("Failed to access security scoped resource")
-                            // DELETE IF NO WORK
-                        }
-                    }
-                case .failure(let error):
-//                    print("File selection failed:", error)
-                    // DELETE IF NO WORK AND UNCOMMENT LINE ABOVE
-                    launchErrorMessage = "File selection failed: \(error.localizedDescription)"
-                    showLaunchError = true
-                    print("File selection failed:", error)
-                    // DELETE IF NO WORK
-                }
-            }
+                allowsMultipleSelection: false,
+                onCompletion: handleFolderImport
+            )
             
             if let url = selectedFolderURL {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-
-                    Text(url.lastPathComponent)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.green.opacity(0.12))
-                )
+                selectedFolderBadge(url)
+                entryPointPicker()
             }
             
             // DELETE IF ERROR LOGGING DOESN'T WORK
@@ -115,8 +169,6 @@ struct LaunchView: View {
                     .padding(.top, 6)
             }
             // DELETE IF ERROR LOGGING DOESN'T WORK
-
-
 
             // Launch Button
             Button {
@@ -139,12 +191,20 @@ struct LaunchView: View {
                     print("No folder selected")
                     return
                 }
+                
+                guard let entryPointURL = selectedEntryPoint else {
+                    // DELETE IF NO WORK
+                    launchErrorMessage = "No entry point selected."
+                    showLaunchError = true
+                    // DELETE IF NO WORK
+
+                    print("No entry point selected")
+                    return
+                }
 
                 Task {
-                      await leader.launchCluster(folderURL: folderURL)
+                      await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
                   }
-
-
 
             } label: {
                 Text("Launch Job")
@@ -180,3 +240,4 @@ struct LaunchView: View {
         // DELETE IF ERROR LOGGING DOESN'T WORK
     }
 }
+

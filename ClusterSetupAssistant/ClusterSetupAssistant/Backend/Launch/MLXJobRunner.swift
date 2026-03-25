@@ -57,7 +57,7 @@ final class MLXJobRunner {
             try data.write(to: fileURL)
         }
         
-        let scriptURL = jobFolder.appendingPathComponent(launch.job.scriptName)
+        let scriptURL = jobFolder.appendingPathComponent(launch.job.scriptRelativePath)
         
         print("Launching MLX job:")
         print("  Job ID:", launch.job.jobID)
