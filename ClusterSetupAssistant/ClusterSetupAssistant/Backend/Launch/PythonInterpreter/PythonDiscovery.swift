@@ -20,10 +20,36 @@ public struct PythonInterpreter: Hashable, Identifiable {
     public let minor: Int
     public let patch: Int
     public let source: InterpreterSource
+    
+    public private(set) var mlxAvailable: Bool = false
+    public private(set) var mlxVersion: String?
+    public private(set) var mlxCheckCompleted: Bool = false
+
 
     public var displayName: String {
         "Python \(version) - \(installRoot)"
     }
+    
+    public func withMLXInfo(available: Bool, version: String?) -> PythonInterpreter {
+        var copy = self
+        copy.mlxAvailable = available
+        copy.mlxVersion = version
+        copy.mlxCheckCompleted = true
+        return copy
+    }
+    
+    public var mlxStatusText: String {
+        guard mlxCheckCompleted else { return "Checking MLX..." }
+        if mlxAvailable {
+            if let version = mlxVersion {
+                return "MLX \(version)"
+            }
+            return "MLX available"
+        } else {
+            return "MLX not installed"
+        }
+    }
+
 }
 
 public enum InterpreterSource: Hashable {
@@ -317,5 +343,79 @@ private extension PythonInterpreterDiscovery {
             }
         }
         return found
+    }
+}
+
+// MARK: - MLX Detection
+
+extension PythonInterpreterDiscovery {
+    
+    // Check if a specific Python interpreter has MLX installed
+    public func checkMLX(for interpreter: PythonInterpreter) -> (available: Bool, version: String?) {
+        return checkMLX(at: interpreter.resolvedExecutablePath)
+    }
+    
+    // Check MLX at a specific Python path
+    public func checkMLX(at path: String) -> (available: Bool, version: String?) {
+        print("[MLX Check] Checking MLX at path: \(path)")
+        
+        // Try mlx.core.__version__ (this works based on your test)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-c", "import mlx.core as mx; print(mx.__version__)"]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            
+//            print("[MLX Check] Process exit code: \(process.terminationStatus)")
+//            print("[MLX Check] Raw output: '\(output)'")
+            
+            if process.terminationStatus == 0 && !output.isEmpty {
+                // Check if output is a valid version number (contains digits and dots)
+                if output.range(of: #"^\d+\.\d+\.\d+"#, options: .regularExpression) != nil {
+                    print("[MLX Check] Found MLX version: \(output)")
+                    return (true, output)
+                } else if output.contains("MLX_AVAILABLE") {
+                    print("[MLX Check] MLX available but version format unrecognized")
+                    return (true, "installed")
+                }
+            }
+            
+            // check for error
+            let errorData = pipe.fileHandleForReading.readDataToEndOfFile()
+            let errorOutput = String(data: errorData, encoding: .utf8) ?? ""
+            if !errorOutput.isEmpty {
+                print("[MLX Check] Error output: \(errorOutput)")
+            }
+            
+        } catch {
+            print("[MLX Check] Failed to run process: \(error)")
+        }
+        
+        print("[MLX Check] MLX not found at path: \(path)")
+        return (false, nil)
+    }
+    
+    // check MLX for multiple interpreters
+    public func checkMLXForInterpreters(_ interpreters: [PythonInterpreter]) -> [PythonInterpreter] {
+        return interpreters.map { interpreter in
+            let (available, version) = checkMLX(at: interpreter.resolvedExecutablePath)
+            return interpreter.withMLXInfo(available: available, version: version)
+        }
+    }
+    
+    // discovery + MLX check
+    public func discoverWithMLX() -> [PythonInterpreter] {
+        let interpreters = discover()
+        return checkMLXForInterpreters(interpreters)
     }
 }
