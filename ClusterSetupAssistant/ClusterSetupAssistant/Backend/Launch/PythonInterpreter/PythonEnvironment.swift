@@ -58,8 +58,8 @@ final class PythonEnvironment {
         
         if selectedInterpreter == nil {
             selectedInterpreter = storedPythonPath.isEmpty ?
-                installations.first{ $0.mlxAvailable } :
-                installations.first{ $0.resolvedExecutablePath == storedPythonPath}
+                installations.first{ $0.mlxAvailable } ?? installations.first :
+                installations.first{ $0.resolvedExecutablePath == storedPythonPath} ?? installations.first
         }
     }
     

@@ -42,6 +42,13 @@ struct ClusterSetupAssistantApp: App {
     var pythonEnvironment = PythonEnvironment()
 
     init() {
+        
+//        // For wiping AppStorage data in dev
+//        #if DEBUG
+//        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+//        UserDefaults.standard.synchronize()
+//        #endif
+        
         RuntimeManager.shared = RuntimeManager(pythonEnvironment: pythonEnvironment)
     }
 

@@ -9,7 +9,7 @@ import Foundation
 
 // MARK: - Models
 
-public struct PythonInterpreter: Hashable, Identifiable {
+public struct PythonInterpreter: Hashable, Identifiable, Comparable {
     public var id: String { resolvedExecutablePath }
 
     public let resolvedExecutablePath: String
@@ -28,6 +28,12 @@ public struct PythonInterpreter: Hashable, Identifiable {
 
     public var displayName: String {
         "Python \(version) - \(installRoot)"
+    }
+    
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        if lhs.major != rhs.major { return lhs.major < rhs.major }
+        if lhs.minor != rhs.minor { return lhs.minor < rhs.minor }
+        return lhs.patch < rhs.patch
     }
     
     public func withMLXInfo(available: Bool, version: String?) -> PythonInterpreter {
@@ -95,12 +101,7 @@ public final class PythonInterpreterDiscovery {
         
         var seen = Set<String>()
         return results
-            .filter { seen.insert($0.resolvedExecutablePath).inserted }
-            .sorted {
-                if $0.major != $1.major { return $0.major > $1.major }
-                if $0.minor != $1.minor { return $0.minor > $1.minor }
-                return $0.patch > $1.patch
-            }
+            .filter { seen.insert($0.resolvedExecutablePath).inserted }.sorted().reversed()
     }
 }
 
@@ -416,6 +417,6 @@ extension PythonInterpreterDiscovery {
     // discovery + MLX check
     public func discoverWithMLX() -> [PythonInterpreter] {
         let interpreters = discover()
-        return checkMLXForInterpreters(interpreters)
+        return checkMLXForInterpreters(interpreters).sorted().reversed()
     }
 }
