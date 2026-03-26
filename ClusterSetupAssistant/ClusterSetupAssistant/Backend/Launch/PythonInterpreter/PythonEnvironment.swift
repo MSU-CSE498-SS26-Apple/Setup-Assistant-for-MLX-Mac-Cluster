@@ -15,6 +15,7 @@ final class PythonEnvironment {
 
     private(set) var installations: [PythonInterpreter] = []
     private(set) var isDiscovering = false
+    private(set) var isCheckingMLX = false
 
     var selectedInterpreter: PythonInterpreter? {
         didSet {
@@ -22,6 +23,15 @@ final class PythonEnvironment {
             onInterpreterChanged(interpreter)
         }
     }
+    
+    var hasMLXAvailable: Bool {
+        installations.contains { $0.mlxAvailable }
+    }
+        
+    var interpretersWithMLX: [PythonInterpreter] {
+        installations.filter { $0.mlxAvailable }
+    }
+
 
     init() {
         Task {
@@ -36,16 +46,46 @@ final class PythonEnvironment {
         isDiscovering = true
         defer { isDiscovering = false }
 
-        async let found = PythonInterpreterDiscovery().discover()
+        async let found = PythonInterpreterDiscovery().discoverWithMLX()
     
         installations = await found
+        await refreshMLXStatus()
         
         if selectedInterpreter == nil {
-            selectedInterpreter = installations.first
+            //selectedInterpreter = installations.first
+            selectedInterpreter = installations.first(where: { $0.mlxAvailable }) ?? installations.first
         }
     }
+    
+    @MainActor
+    func refreshMLXStatus() async {
+        isCheckingMLX = true
+        defer { isCheckingMLX = false }
+        
+        let discovery = PythonInterpreterDiscovery()
+        let updatedInterpreters = discovery.checkMLXForInterpreters(self.installations)
+
+        installations = updatedInterpreters
+        
+        if let selected = selectedInterpreter, !selected.mlxAvailable {
+            if let mlxInterpreter = installations.first(where: { $0.mlxAvailable }) {
+                selectedInterpreter = mlxInterpreter
+            }
+        }
+    }
+    
+    @MainActor
+    func checkMLXForInterpreter(_ interpreter: PythonInterpreter) async -> PythonInterpreter {
+        let discovery = PythonInterpreterDiscovery()
+        let (available, version) = discovery.checkMLX(at: interpreter.resolvedExecutablePath)
+        return interpreter.withMLXInfo(available: available, version: version)
+    }
+
 
     private func onInterpreterChanged(_ interpreter: PythonInterpreter) {
         print("Selected: \(interpreter.displayName)")
+        print("MLX Status: \(interpreter.mlxStatusText)")
     }
+    
+    
 }
