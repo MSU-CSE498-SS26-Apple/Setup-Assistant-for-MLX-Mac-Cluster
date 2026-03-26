@@ -7,9 +7,12 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 @Observable
 final class PythonEnvironment {
+    @ObservationIgnored
+    @AppStorage("selectedPython.path") private var storedPythonPath: String = ""
 
     // MARK: State
 
@@ -19,6 +22,8 @@ final class PythonEnvironment {
     var selectedInterpreter: PythonInterpreter? {
         didSet {
             guard let interpreter = selectedInterpreter else { return }
+            
+            storedPythonPath = interpreter.resolvedExecutablePath
             onInterpreterChanged(interpreter)
         }
     }
@@ -41,7 +46,7 @@ final class PythonEnvironment {
         installations = await found
         
         if selectedInterpreter == nil {
-            selectedInterpreter = installations.first
+            selectedInterpreter = storedPythonPath.isEmpty ? installations.first : installations.first{ $0.resolvedExecutablePath == storedPythonPath}
         }
     }
 
