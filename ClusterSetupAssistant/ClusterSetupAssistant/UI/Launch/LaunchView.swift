@@ -77,183 +77,354 @@ struct LaunchView: View {
         return urls.filter{$0.pathExtension == "py"}
     }
 
+    @State private var hasLaunched: Bool = false
+    @State private var isChangingScript: Bool = false
+    @State private var isFolderHovered: Bool = false
+    @State private var isLaunching: Bool = false
+
+    private var showFolderPicker: Bool {
+        !hasLaunched || isChangingScript
+    }
+
+    private var canLaunch: Bool {
+        if showFolderPicker {
+            return selectedFolderURL != nil && selectedEntryPoint != nil
+        }
+        return true
+    }
+
     @ViewBuilder
-    private func entryPointPicker() -> some View {
-        VStack {
-            Text("Entry Point: ")
-            Menu(selectedEntryPoint?.lastPathComponent ?? "Select an entry point") {
-                ForEach(pythonFilesInFolder, id: \.self) { file in
-                    Button(action: { selectedEntryPoint = file }, label: {
-                        Text(file.lastPathComponent)
-                    })
+    private func folderDropZone() -> some View {
+        Button {
+            showFileImporter = true
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(
+                        isFolderHovered ? Color.accentColor : Color.secondary.opacity(0.3),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(isFolderHovered
+                                  ? Color.accentColor.opacity(0.06)
+                                  : Color.primary.opacity(0.02))
+                    )
+                    .animation(.easeOut(duration: 0.15), value: isFolderHovered)
+
+                if let url = selectedFolderURL {
+                    // Folder chosen — show confirmation state
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.green.opacity(0.15))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.green)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(url.lastPathComponent)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.primary)
+                            Text("Tap to choose a different folder")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                } else {
+                    // Empty state
+                    VStack(spacing: 10) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 32, weight: .light))
+                            .foregroundColor(isFolderHovered ? .accentColor : .secondary)
+                            .animation(.easeOut(duration: 0.15), value: isFolderHovered)
+                        Text("Select Job Folder")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        Text("Choose a folder containing your Python script")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
                 }
+            }
+            .frame(height: 100)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in isFolderHovered = hovering }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false,
+            onCompletion: handleFolderImport
+        )
+    }
+
+    @ViewBuilder
+    private func entryPointRow() -> some View {
+        HStack(spacing: 0) {
+            // Label section
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                Text("Entry Point")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(width: 110, alignment: .leading)
+
+            Divider()
+                .frame(height: 20)
+                .padding(.horizontal, 12)
+
+            // Menu
+            Menu {
+                ForEach(pythonFilesInFolder, id: \.self) { file in
+                    Button(action: { selectedEntryPoint = file }) {
+                        Label(file.lastPathComponent, systemImage: "doc.text")
+                    }
+                }
+                Divider()
                 Button {
                     showPythonFileImporter = true
                 } label: {
-                    Text("Other...")
+                    Label("Browse…", systemImage: "folder")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(selectedEntryPoint?.lastPathComponent ?? "Choose a .py file")
+                        .font(.system(size: 13, weight: selectedEntryPoint == nil ? .regular : .medium))
+                        .foregroundColor(selectedEntryPoint == nil ? .secondary : .primary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
                 }
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             .fileImporter(
                 isPresented: $showPythonFileImporter,
                 allowedContentTypes: [.pythonScript],
                 allowsMultipleSelection: false,
                 onCompletion: handleEntryPointImport
             )
-        }
-    }
 
-    @ViewBuilder
-    private func selectedFolderBadge(_ url: URL) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(.green)
-            Text(url.lastPathComponent)
-                .font(.subheadline)
-                .fontWeight(.medium)
+            Spacer()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(Color.green.opacity(0.12))
+                .fill(Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         )
     }
 
-    @State private var hasLaunched: Bool = false
+    /// Compact summary card shown after a successful launch (re-launch mode).
+    @ViewBuilder
+    private func relaunchSummaryCard() -> some View {
+        if let folderURL = selectedFolderURL, let entryURL = selectedEntryPoint {
+            VStack(spacing: 0) {
+                // Folder row
+                HStack(spacing: 12) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Text(folderURL.lastPathComponent)
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
 
-    // Tracks whether the user wants to pick a different script after a launch.
-    @State private var isChangingScript: Bool = false
+                Divider().padding(.horizontal, 16)
 
-    private var showFolderPicker: Bool {
-        !hasLaunched || isChangingScript
+                // Script row
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Text(entryURL.lastPathComponent)
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
+
+                    // Change script button inline
+                    Button {
+                        isChangingScript = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("Change")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(.accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(Color.accentColor.opacity(0.1))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+        }
     }
 
+    // MARK: - Body
+
     var body: some View {
-        VStack(spacing: 30) {
+        VStack(spacing: 0) {
 
-            Text(hasLaunched && !isChangingScript ? "Launch Another Job" : "Ready to Launch MLX Job")
-                .font(.largeTitle)
-                .bold()
+            Spacer()
 
-            Text(hasLaunched && !isChangingScript
-                 ? "Tap \"Launch Again\" to re-run the same script on the same cluster."
-                 : "Select a folder containing your script")
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                Text(hasLaunched && !isChangingScript ? "Launch Another Job" : "Launch MLX Job")
+                    .font(.system(size: 22, weight: .semibold))
 
-            // ── Folder / script picker (hidden after a successful launch unless changing) ──
-            if showFolderPicker {
-                Button {
-                    showFileImporter = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "doc.badge.plus")
-                            .font(.title2)
-                        Text("Select Job Folder")
-                            .font(.headline)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.accentColor.opacity(0.15))
-                    )
-                }
-                .buttonStyle(.plain)
-                .fileImporter(
-                    isPresented: $showFileImporter,
-                    allowedContentTypes: [.folder],
-                    allowsMultipleSelection: false,
-                    onCompletion: handleFolderImport
-                )
-
-                if let url = selectedFolderURL {
-                    selectedFolderBadge(url)
-                    entryPointPicker()
-                }
-            } else {
-                // Show what we're about to re-run.
-                if let folderURL = selectedFolderURL, let entryURL = selectedEntryPoint {
-                    VStack(spacing: 8) {
-                        selectedFolderBadge(folderURL)
-                        HStack(spacing: 6) {
-                            Image(systemName: "doc.text")
-                                .foregroundColor(.accentColor)
-                            Text(entryURL.lastPathComponent)
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                        }
-                    }
-                }
-
-                Button {
-                    isChangingScript = true
-                } label: {
-                    Label("Change Script…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline)
-                        .foregroundColor(.accentColor)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if !lastStatusLine.isEmpty {
-                Text(lastStatusLine)
-                    .font(.subheadline)
+                Text(hasLaunched && !isChangingScript
+                     ? "Re-run the same script on the same cluster, or change the script below."
+                     : "Select a folder and entry point to distribute across your cluster.")
+                    .font(.system(size: 13))
                     .foregroundColor(.secondary)
-                    .padding(.top, 6)
+                    .multilineTextAlignment(.center)
             }
+            .padding(.bottom, 24)
+            .frame(maxWidth: 560)
 
-            Button {
-                guard let leader = leaderHolder.leader else {
-                    launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
-                    showLaunchError = true
-                    return
-                }
-
-                if hasLaunched && !isChangingScript {
-                    // Fast re-launch on the same cluster.
-                    Task {
-                        await leader.relaunchCluster()
+            VStack(spacing: 10) {
+                if showFolderPicker {
+                    folderDropZone()
+                    if selectedFolderURL != nil {
+                        entryPointRow()
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 } else {
-                    // First launch (or user picked a new script).
-                    guard let folderURL = selectedFolderURL else {
-                        launchErrorMessage = "No folder selected."
-                        showLaunchError = true
-                        return
-                    }
-                    guard let entryPointURL = selectedEntryPoint else {
-                        launchErrorMessage = "No entry point selected."
-                        showLaunchError = true
-                        return
-                    }
-                    Task {
-                        await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
-                        await MainActor.run {
-                            hasLaunched = true
-                            isChangingScript = false
-                        }
-                    }
+                    relaunchSummaryCard()
                 }
-            } label: {
-                Label(
-                    hasLaunched && !isChangingScript ? "Launch Again" : "Launch Job",
-                    systemImage: hasLaunched && !isChangingScript ? "play.fill" : "play.fill"
-                )
-                .frame(width: 200, height: 35)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(
-                // Disable until a folder+entry point are chosen (first launch or changing).
-                showFolderPicker && (selectedFolderURL == nil || selectedEntryPoint == nil)
-            )
+            .animation(.easeOut(duration: 0.2), value: selectedFolderURL != nil)
+            .padding(.horizontal, 32)
+            .frame(maxWidth: 560)
 
-            NavigationLink(destination: ClusterMonitorView()) {
-                Label("View Cluster Status", systemImage: "server.rack")
+            Group {
+                if !lastStatusLine.isEmpty {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                        Text(lastStatusLine)
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 32)
+                    .padding(.top, 12)
+                    .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.2), value: lastStatusLine)
 
+            Spacer()
+
+            VStack(spacing: 12) {
+                Divider()
+
+                HStack(spacing: 12) {
+                    NavigationLink(destination: ClusterMonitorView()) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "server.rack")
+                                .font(.system(size: 13))
+                            Text("Cluster Status")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.primary.opacity(0.05))
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    // Primary launch button
+                    Button {
+                        guard let leader = leaderHolder.leader else {
+                            launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
+                            showLaunchError = true
+                            return
+                        }
+
+                        if hasLaunched && !isChangingScript {
+                            Task {
+                                isLaunching = true
+                                await leader.relaunchCluster()
+                                isLaunching = false
+                            }
+                        } else {
+                            guard let folderURL = selectedFolderURL else {
+                                launchErrorMessage = "No folder selected."
+                                showLaunchError = true
+                                return
+                            }
+                            guard let entryPointURL = selectedEntryPoint else {
+                                launchErrorMessage = "No entry point selected."
+                                showLaunchError = true
+                                return
+                            }
+                            Task {
+                                isLaunching = true
+                                await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                await MainActor.run {
+                                    hasLaunched = true
+                                    isChangingScript = false
+                                    isLaunching = false
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isLaunching {
+                                ProgressView()
+                                    .scaleEffect(0.7)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text(hasLaunched && !isChangingScript ? "Launch Again" : "Launch Job")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .frame(width: 148, height: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canLaunch || isLaunching)
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 20)
+            }
         }
-        .frame(width: 700, height: 500)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -261,9 +432,10 @@ struct LaunchView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .mlxLaunchError)) { note in
             let nodeID = note.userInfo?["nodeID"] as? String ?? "unknown"
-            let msg = note.userInfo?["message"] as? String ?? "Unknown error"
+            let msg    = note.userInfo?["message"] as? String ?? "Unknown error"
             launchErrorMessage = "Node \(nodeID) failed: \(msg)"
             showLaunchError = true
+            isLaunching = false
         }
         .onReceive(NotificationCenter.default.publisher(for: .mlxStatusUpdate)) { note in
             let nodeID = note.userInfo?["nodeID"] as? String ?? "unknown"
