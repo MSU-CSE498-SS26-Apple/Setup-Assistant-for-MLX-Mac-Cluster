@@ -269,27 +269,6 @@ struct DiscoveryView: View {
         } message: {
             Text(errorState.errorMessage ?? "Unknown error occurred")
         }
-        
-        .onAppear {
-            // Register this device locally so the icon shows immediately
-            let selfInfo: [String: Any] = [
-                "node_id": localNodeID,
-                "device_name": SystemInfo.deviceName,
-                "model_name": SystemInfo.modelName,
-                "hostname": SystemInfo.hostName,
-                "chip_name": SystemInfo.chipName,
-                "unified_memory": SystemInfo.unifiedMemory,
-                "ip_addresses": [],
-                "role": "self",
-                "is_self": true
-            ]
-            ClusterState.shared.update(from: [
-                "type": "cluster_update",
-                "leader_node_id": "",
-                "total_peers": 1,
-                "peers": [selfInfo]
-            ])
-        }
     }
     
     func startLeader() {
