@@ -114,7 +114,7 @@ struct DashboardView: View {
                 Divider()
 
                 Button(action: {
-                    self.startLeader()
+//                    self.startLeader()
                     // Add new data
                     nodeState = .setupInProgress
                     openWindow(id: "setup")
