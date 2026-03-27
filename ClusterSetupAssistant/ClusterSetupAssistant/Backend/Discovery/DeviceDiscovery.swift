@@ -126,7 +126,14 @@ final class DiscoveryService {
 
             let listener = try NWListener(using: params)
 
-            let txtRecord = NWTXTRecord(["did": deviceID, "ldr": asLeader ? "1" : "0"])
+            let txtRecord = NWTXTRecord([
+                "did": deviceID,
+                "ldr": asLeader ? "1" : "0",
+                "model": SystemInfo.modelName,
+                "chip": SystemInfo.chipName,
+                "mem": SystemInfo.unifiedMemory,
+                "dname": SystemInfo.deviceName
+            ])
 
             listener.service = NWListener.Service(
                 name: serviceName,

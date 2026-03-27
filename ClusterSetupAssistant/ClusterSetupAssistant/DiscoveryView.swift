@@ -36,6 +36,7 @@ struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(DiscoveryService.self) var discoveryService
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -50,12 +51,8 @@ struct DiscoveryView: View {
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
-        // if we're connected as a peer, we're never allowed to continue
         if clusterState.isConnectedAsPeer { return clusterState.isLeader }
-        
-        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-        if nodeCount > 1 { return clusterState.isLeader }
-        return clusterState.leaderNodeID == nil || clusterState.isLeader
+        return true
     }
 
     private func calculateOffset(for idx: Int) -> CGFloat {
@@ -70,20 +67,15 @@ struct DiscoveryView: View {
     }
     
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
+        guard !peers.isEmpty else { return }
         DispatchQueue.main.async {
-            devices.devices = peers.compactMap { peer in
+            let clusterMapped = peers.compactMap { peer -> DeviceInfo? in
                 guard let hostname = peer["hostname"] as? String else { return nil }
-                
-                let tb = (peer["tbConnections"] as? String) ?? ""
-                let iface = (peer["ifaceMap"] as? String) ?? ""
-                
                 let macOSVersion = peer["macOS_version"] as? String ??
-                                    peer["os_version"] as? String ??
-                                    "Unknown"
-                
+                                   peer["os_version"] as? String ?? "Unknown"
                 return DeviceInfo(
-                    tbConnections: tb,
-                    ifaceMap: iface,
+                    tbConnections: (peer["tbConnections"] as? String) ?? "",
+                    ifaceMap: (peer["ifaceMap"] as? String) ?? "",
                     deviceName: peer["device_name"] as? String ?? "",
                     modelName: peer["model_name"] as? String ?? "",
                     hostname: hostname,
@@ -92,6 +84,15 @@ struct DiscoveryView: View {
                     macOSVersion: macOSVersion
                 )
             }
+            var merged = devices.devices
+            for device in clusterMapped {
+                if let idx = merged.firstIndex(where: { $0.hostname == device.hostname }) {
+                    merged[idx] = device
+                } else {
+                    merged.append(device)
+                }
+            }
+            devices.devices = merged
         }
     }
     
@@ -194,12 +195,55 @@ struct DiscoveryView: View {
                 .onReceive(clusterState.$totalPeers) { _ in
                     // just triggers UI refresh when ACK updates totalPeers
                 }
+                
+                .onChange(of: discoveryService.devices) { _, bonjourDevices in
+                    guard !areNodesFound.b else { return }
+
+                    let bonjourMapped = bonjourDevices.map { device in
+                        DeviceInfo(
+                            tbConnections: "",
+                            ifaceMap: "",
+                            deviceName: device.txt["dname"] ?? device.name,
+                            modelName: device.txt["model"] ?? "",
+                            hostname: device.name,
+                            chipName: device.txt["chip"] ?? "",
+                            unifiedMemory: device.txt["mem"] ?? "",
+                            macOSVersion: ""
+                        )
+                    }
+
+                    // Merge: keep existing entries, add any new ones, never remove self
+                    var merged = devices.devices
+                    for device in bonjourMapped {
+                        if !merged.contains(where: { $0.hostname == device.hostname }) {
+                            merged.append(device)
+                        }
+                    }
+                    devices.devices = merged
+                }
+                
+                .onAppear {
+                    guard !areNodesFound.b else { return }
+                    let self_device = DeviceInfo(
+                        tbConnections: "",
+                        ifaceMap: "",
+                        deviceName: SystemInfo.deviceName,
+                        modelName: SystemInfo.modelName,
+                        hostname: SystemInfo.hostName,
+                        chipName: SystemInfo.chipName,
+                        unifiedMemory: SystemInfo.unifiedMemory,
+                        macOSVersion: SystemInfo.operatingSystem
+                    )
+                    if !devices.devices.contains(where: { $0.hostname == self_device.hostname }) {
+                        devices.devices.insert(self_device, at: 0)
+                    }
+                }
 
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                 
                 // only show the warning when there are 2+ devices and we're not leader
                 if nodeCount > 1 && !clusterState.isLeader {
-                    Text("Only the leader can click Continue. Waiting for the leader…")
+                    Text("Continue launch process on other device")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 6)
@@ -216,19 +260,28 @@ struct DiscoveryView: View {
                     
                     Button {
                         if !areNodesFound.b {
-                            // block peer from advancing to graph screen
-                            guard canContinue else {
-                                print("[DiscoveryView] blocked Continue on discovery screen: not leader")
+                            guard !clusterState.isConnectedAsPeer else {
+                                print("[DiscoveryView] blocked Continue: already connected as peer")
                                 return
                             }
+
+                            discoveryService.becomeLeader(
+                                onConnection: { connection in
+                                    leaderholder.leader?.handleIncomingConnection(connection)
+                                },
+                                onReady: {
+                                    leaderholder.leader?.start()
+                                    leaderholder.leader?.name = Host.current().localizedName ?? "This Mac"
+                                }
+                            )
+
                             areNodesFound.b = true
                             buildGraphAndContinue()
                             return
                         }
 
                         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-                        
-                        // block peer from continuing in multi-device mode
+
                         if nodeCount > 1 && !clusterState.isLeader {
                             print("[DiscoveryView] blocked Continue: not leader")
                             return
@@ -238,9 +291,8 @@ struct DiscoveryView: View {
                             navigateToLaunch = true
                             return
                         }
-                        
+
                         buildGraphAndContinue()
-                        
                         navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
                     } label: {
                         Text("Continue")
