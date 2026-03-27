@@ -56,14 +56,14 @@ struct DeviceItem: View {
 
 extension View {
     @ViewBuilder
-    func glassEffectWithFallback() -> some View {
+    func glassEffectWithFallback(radius: CGFloat = .infinity) -> some View {
         if #available(macOS 26.0, *) {
             self
-                .glassEffect()
+                .glassEffect(in: RoundedRectangle(cornerRadius: radius))
         } else {
             self
                 .background(
-                    RoundedRectangle(cornerRadius: .infinity)
+                    RoundedRectangle(cornerRadius: radius)
                         .fill(.ultraThinMaterial)
                 )
         }
