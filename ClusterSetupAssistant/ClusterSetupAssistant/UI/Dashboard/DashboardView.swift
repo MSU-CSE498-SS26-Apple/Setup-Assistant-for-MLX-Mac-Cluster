@@ -1,12 +1,5 @@
 //
 //  DashboardView.swift
-//  ClusterSetupAssistant
-//
-//  Created by cse498 on 2/9/26.
-//
-
-//
-//  DashboardView.swift
 //  Dashboard
 //
 //  Created by Paul Lin on 2/4/26.
@@ -56,7 +49,6 @@ struct DashboardView: View {
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
     @State private var localNodeID = UUID().uuidString
-//    @StateObject private var clusterState = ClusterState.shared
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
@@ -149,8 +141,6 @@ struct DashboardView: View {
             .padding(.bottom, 10)
         }
         .frame(width: 290)
-//        .frame(width: 290 * 4, height: isSetup ? 120 * 4: 95)
-//        .scaleEffect(4.0)
         .onAppear {
             startIfNeeded()
         }
@@ -179,17 +169,8 @@ struct DashboardView: View {
             startPeer(leaderDevice)
             return
         }
-
-//        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-//            if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
-//                self.startPeer(leaderDevice)
-//            } else {
-//                self.startLeader()
-//            }
-//        }
     }
 
-    // UNCOMMENT BLOCK BELOW IF THIS STARTLEADER DOESN'T WORK
     func startLeader() {
         // if we're already connected as a peer, don't become a leader
         guard !ClusterState.shared.isConnectedAsPeer else {
@@ -215,26 +196,6 @@ struct DashboardView: View {
             }
         )
     }
-    // UNCOMMENT BLOCK BELOW IF THIS STARTLEADER DOESN'T WORK
-    
-//    func startLeader() {
-//        statusText = "No leader found. Becoming leader..."
-//        guard leader == nil else { return }
-//
-//        let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
-//        leader = newLeader
-//        leaderHolder.leader = newLeader
-//
-//        discoveryService.becomeLeader(
-//            onConnection: { connection in
-//                newLeader.handleIncomingConnection(connection)
-//            },
-//            onReady: {
-//                newLeader.start()
-//                newLeader.name = Host.current().localizedName ?? "This Mac"
-//            }
-//        )
-//    }
 
 
     func startPeer(_ leaderDevice: Device) {

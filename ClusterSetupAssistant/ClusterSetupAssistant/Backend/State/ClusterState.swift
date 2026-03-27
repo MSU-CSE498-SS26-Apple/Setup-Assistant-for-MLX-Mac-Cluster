@@ -60,23 +60,6 @@ final class ClusterState: ObservableObject {
         }
     }
     
-    //    func update(from json: [String: Any]) {
-    //        DispatchQueue.main.async {
-    //        self.totalPeers = json["total_peers"] as? Int ?? 0
-    //        self.peers = json["peers"] as? [[String: Any]] ?? []
-    //        }
-    //
-    //        // determine if this device is leader by locating our own entry
-    //        if let me = self.peers.first(where: { ($0["is_self"] as? Bool) == true }) {
-    //            self.isLeader = ((me["role"] as? String) == "leader")
-    //        } else {
-    //            // fallback for if we can't find ourselves, treat as peer
-    //            self.isLeader = false
-    //        }
-    //
-    //    }
-    
-    
     func updateThunderboltPorts(_ ports: [TBPort]) {
             DispatchQueue.main.async {
                 self.thunderboltPorts = ports

@@ -13,7 +13,7 @@ import os
 private let kServiceType = "_csa._tcp"
 private let kAppName     = "Cluster Setup Assistant"
 
-/// Represents a single peer discovered on the local network.
+// Represents a single peer discovered on the local network.
 struct Device: Identifiable, Hashable {
 
     let id: String
@@ -30,8 +30,8 @@ struct Device: Identifiable, Hashable {
     }
 }
 
-/// Advertises this device and discovers peers via Bonjour.
-/// Instantiating once at the app level and pass through the environment.
+// Advertises this device and discovers peers via Bonjour.
+// Instantiating once at the app level and pass through the environment.
 @Observable
 final class DiscoveryService {
 
@@ -121,7 +121,6 @@ final class DiscoveryService {
 
             let params = NWParameters.tcp
             params.prohibitedInterfaceTypes = [.wiredEthernet]
-            // params.requiredInterfaceType = .wiredEthernet
             params.includePeerToPeer = true
 
             let listener = try NWListener(using: params)

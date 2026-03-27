@@ -27,12 +27,6 @@ enum FinalGraph {
         print("graph model matrix:", matrix)
         
         let ringOrder = computeRingOrder(tbHosts: tbHosts)
-
-//        let reorderedNodes = ringOrder.compactMap { uuid in
-//            nodes.first { $0.hostUUID == uuid }
-//        }
-        
-        // trying smth new with the graph nodes
         let reorderedNodes: [HostInfo] = {
             var ordered = ringOrder.compactMap { uuid in
                 nodes.first { $0.hostUUID == uuid }
@@ -56,12 +50,6 @@ enum FinalGraph {
             return GraphEdge(from: newFrom, to: newTo, weight: edge.weight, type: edge.type)
         }
 
-//        return GraphModel(
-//            nodes: reorderedNodes,
-//            matrix: matrix,
-//            edges: edges,
-//            ipAssignments: ipAssignments
-//        )
         return GraphModel(
             nodes: reorderedNodes,
             matrix: matrix,

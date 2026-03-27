@@ -29,9 +29,7 @@ final class ClusterLeader {
     // Continuations resumed when a peer replies with thunderboltConfigured
     private var pendingTBConfirmations: [String: CheckedContinuation<String, Never>] = [:]
 
-    /// Cached cluster topology from the most recent successful launch.
-    /// Populated at the end of `launchCluster` so `relaunchCluster` can skip
-    /// all TB/graph setup and fire immediately.
+    // Cached cluster topology from the most recent successful launch
     private struct LastLaunchConfig {
         let peersList: [PeerInfo]
         let clusterConfig: ClusterConfig
@@ -79,7 +77,7 @@ final class ClusterLeader {
         broadcastClusterState()
     }
 
-    /// The connection handler passed to DiscoveryService.becomeLeader(onConnection:).
+    // The connection handler passed to DiscoveryService.becomeLeader(onConnection:).
     func handleIncomingConnection(_ connection: NWConnection) {
         print("[ClusterLeader] Incoming peer connection — starting and handling")
 
@@ -655,8 +653,6 @@ final class ClusterLeader {
                 }
             }
 
-            // Capture connections before entering the task group so child tasks
-            // don't need to reach back into self.connectedPeers.
             let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
                 peerConfigs.compactMap { peerID, configs in
                     guard let connection = connectedPeers.first(where: {

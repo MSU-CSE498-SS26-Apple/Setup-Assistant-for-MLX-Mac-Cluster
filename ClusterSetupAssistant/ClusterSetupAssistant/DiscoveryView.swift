@@ -267,20 +267,6 @@ struct DiscoveryView: View {
         }
     }
     
-//    private func buildGraphAndContinue() {
-//        do {
-//            let peers = ClusterState.shared.peers
-//            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-//            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-//            
-//            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
-//            GraphState.shared.update(graph: graph)
-//            
-//        } catch {
-//            GraphState.shared.fail(error)
-//        }
-//    }
-    
     private func buildGraphAndContinue() {
         do {
             let peers = ClusterState.shared.peers
