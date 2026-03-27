@@ -179,21 +179,63 @@ struct DashboardView: View {
             startPeer(leaderDevice)
             return
         }
+
+//        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+//            if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
+//                self.startPeer(leaderDevice)
+//            } else {
+//                self.startLeader()
+//            }
+//        }
     }
 
+    // UNCOMMENT BLOCK BELOW IF THIS STARTLEADER DOESN'T WORK
     func startLeader() {
+        // if we're already connected as a peer, don't become a leader
         guard !ClusterState.shared.isConnectedAsPeer else {
             print("[DashboardView] Already a peer — skipping startLeader, just opening window")
             return
         }
 
+        statusText = "No leader found. Becoming leader..."
         guard leader == nil else { return }
 
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
         leader = newLeader
         leaderHolder.leader = newLeader
         discoveryService.leader = newLeader
+
+        discoveryService.becomeLeader(
+            onConnection: { connection in
+                newLeader.handleIncomingConnection(connection)
+            },
+            onReady: {
+                newLeader.start()
+                newLeader.name = Host.current().localizedName ?? "This Mac"
+            }
+        )
     }
+    // UNCOMMENT BLOCK BELOW IF THIS STARTLEADER DOESN'T WORK
+    
+//    func startLeader() {
+//        statusText = "No leader found. Becoming leader..."
+//        guard leader == nil else { return }
+//
+//        let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
+//        leader = newLeader
+//        leaderHolder.leader = newLeader
+//
+//        discoveryService.becomeLeader(
+//            onConnection: { connection in
+//                newLeader.handleIncomingConnection(connection)
+//            },
+//            onReady: {
+//                newLeader.start()
+//                newLeader.name = Host.current().localizedName ?? "This Mac"
+//            }
+//        )
+//    }
+
 
     func startPeer(_ leaderDevice: Device) {
 
