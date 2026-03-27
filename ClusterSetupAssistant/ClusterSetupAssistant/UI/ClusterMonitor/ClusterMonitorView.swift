@@ -91,8 +91,25 @@ struct NodeInfoSection: View {
 
             VStack(spacing: 12) {
                 StatRow(title: "GPU", value: node.isLocal ? gpuStats.gpuString : node.gpuString)
+
+                if node.isLocal {
+                    TelemetryChart(data: gpuStats.gpuHistory, color: .blue)
+                        .frame(height: 60)
+                } else {
+                    TelemetryChart(data: [], color: .green)
+                        .frame(height: 60)
+                }
+
                 StatRow(title: "Memory", value: node.isLocal ? memoryStats.memoryUsageString : node.memString)
-                StatRow(title: "Bandwidth", value: node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)
+                StatRow(title: "Memory Bandwidth", value: node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)
+
+                if node.isLocal {
+                    TelemetryChart(data: memoryStats.bandwidthHistory, color: .purple)
+                        .frame(height: 60)
+                } else {
+                    TelemetryChart(data: [], color: .green)
+                        .frame(height: 60)
+                }
                 
                 let tempWarning = node.isLocal ? (thermals.thermalState == .serious || thermals.thermalState == .critical) : node.thermalIsWarning
                 StatRow(title: "Temp", value: node.isLocal ? thermals.thermalStateString : node.thermalString, isWarning: tempWarning)

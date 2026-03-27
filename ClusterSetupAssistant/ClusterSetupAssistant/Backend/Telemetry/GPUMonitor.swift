@@ -16,6 +16,8 @@ import IOKit
     var gpuUtilization: Double = 0.0
     var gpuString: String = "0.0%"
 
+    var gpuHistory: [TelemetryPoint] = []
+
     private var timer: Timer?
 
     func startMonitor() {
@@ -44,6 +46,14 @@ import IOKit
                 if let utilization = performanceStats["Device Utilization %"] as? NSNumber {
                     self.gpuUtilization = utilization.doubleValue
                     self.gpuString = "\(utilization.intValue)%"
+
+                    // Adding data point to history tracker
+                    let newPoint = TelemetryPoint(timestamp: Date(), value: self.gpuUtilization)
+                    self.gpuHistory.append(newPoint)
+
+                    if self.gpuHistory.count > 60 {
+                        self.gpuHistory.removeFirst()
+                    }
                 }
             }
             IOObjectRelease(service)
