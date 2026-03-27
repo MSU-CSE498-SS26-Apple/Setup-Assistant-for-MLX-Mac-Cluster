@@ -34,7 +34,21 @@ struct TelemetryChart: View {
             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
         .chartYScale(domain: 0...100)
+        // This extra stuff is to add the markings on the y axis
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0, 100]) { value in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                    .foregroundStyle(Color.primary.opacity(0.15))
+
+                AxisValueLabel {
+                    if let doubleValue = value.as(Double.self) {
+                        Text("\(Int(doubleValue))%")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.secondary.opacity(0.7))
+                    }
+                }
+            }
+        }
     }
 }

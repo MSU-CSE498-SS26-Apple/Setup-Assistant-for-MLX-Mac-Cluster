@@ -100,6 +100,8 @@ struct NodeInfoSection: View {
                         .frame(height: 60)
                 }
 
+                Divider().background(Color.primary.opacity(0.2))
+
                 StatRow(title: "Memory", value: node.isLocal ? memoryStats.memoryUsageString : node.memString)
                 StatRow(title: "Memory Bandwidth", value: node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)
 
@@ -111,18 +113,19 @@ struct NodeInfoSection: View {
                         .frame(height: 60)
                 }
                 
+                Divider().background(Color.primary.opacity(0.2))
+
                 let tempWarning = node.isLocal ? (thermals.thermalState == .serious || thermals.thermalState == .critical) : node.thermalIsWarning
                 StatRow(title: "Temp", value: node.isLocal ? thermals.thermalStateString : node.thermalString, isWarning: tempWarning)
-                
-                Divider().background(Color.primary.opacity(0.2))
                 
                 StatRow(title: "Send", value: node.isLocal ? throughput.sendRateString : node.sendRateString)
                 StatRow(title: "Receive", value: node.isLocal ? throughput.receiveRateString : node.receiveRateString)
             }
         }
-        .padding(10)
-        .background(Color.gray.opacity(0.08))
-        .cornerRadius(8)
+        .padding(20)
+        // .background(Color.gray.opacity(0.08))
+        // .cornerRadius(8)
+        .glassEffectWithFallback(radius: 16)
         
     }
 }
@@ -137,7 +140,7 @@ struct ClusterMonitorView: View {
     @State private var gpuStats = GPUMonitor.shared
     
     let columns = [
-            GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 24)
+            GridItem(.adaptive(minimum: 260, maximum: 320), spacing: 24)
         ]
     
     // This segment grabs the data for all the nodes
