@@ -139,13 +139,13 @@ struct DiscoveryView: View {
                                     hasConnections
                                     ? "Ring Topology Detected"
                                     : (devices.devices.count <= 1
-                                       ? "No Thunderbolt connections detected.\nSingle-device mode is OK for testing — click Continue."
+                                       ? "No Thunderbolt connections detected.\nSingle-device mode — click Continue."
                                        : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
                                       )
                                 )
                                 .font(hasConnections ? .largeTitle : .title3)
                                 .multilineTextAlignment(.center)
-                                .foregroundColor(hasConnections ? .primary : .red)
+                                .foregroundColor(hasConnections ? .primary : .black)
                                 .frame(height: 60)
                                 .bold()
                                 
