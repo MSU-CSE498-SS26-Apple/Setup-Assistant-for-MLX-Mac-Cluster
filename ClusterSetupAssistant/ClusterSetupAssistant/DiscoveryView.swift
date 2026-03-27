@@ -44,18 +44,19 @@ struct DiscoveryView: View {
     
     @Environment(AreNodesFound.self) private var areNodesFound
     
+    @Environment(DiscoveryService.self) private var discoveryService
+    @State private var localNodeID = UUID().uuidString
+    
     let colors: [Color] = [.blue, .purple, .teal, .green]
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
-        // if we're connected as a peer, we're never allowed to continue
         if clusterState.isConnectedAsPeer { return clusterState.isLeader }
-        
         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-        if nodeCount > 1 { return clusterState.isLeader }
-        return clusterState.leaderNodeID == nil || clusterState.isLeader
+        if nodeCount > 1 { return clusterState.isLeader || leaderholder.leader == nil }
+        return true
     }
 
     private func calculateOffset(for idx: Int) -> CGFloat {
@@ -198,7 +199,7 @@ struct DiscoveryView: View {
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                 
                 // only show the warning when there are 2+ devices and we're not leader
-                if nodeCount > 1 && !clusterState.isLeader {
+                if nodeCount > 1 && !clusterState.isLeader && leaderholder.leader != nil {
                     Text("Only the leader can click Continue. Waiting for the leader…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -221,6 +222,7 @@ struct DiscoveryView: View {
                                 print("[DiscoveryView] blocked Continue on discovery screen: not leader")
                                 return
                             }
+                            startLeader()
                             areNodesFound.b = true
                             buildGraphAndContinue()
                             return
@@ -233,6 +235,8 @@ struct DiscoveryView: View {
                             print("[DiscoveryView] blocked Continue: not leader")
                             return
                         }
+                        
+                        startLeader()
 
                         if nodeCount <= 1 {
                             navigateToLaunch = true
@@ -265,6 +269,31 @@ struct DiscoveryView: View {
         } message: {
             Text(errorState.errorMessage ?? "Unknown error occurred")
         }
+    }
+    
+    func startLeader() {
+        guard !ClusterState.shared.isConnectedAsPeer else {
+            print("[DiscoveryView] Already a peer — skipping startLeader")
+            return
+        }
+        guard leaderholder.leader == nil else {
+            print("[DiscoveryView] Leader already exists — skipping")
+            return
+        }
+
+        let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
+        leaderholder.leader = newLeader
+        discoveryService.leader = newLeader
+
+        discoveryService.becomeLeader(
+            onConnection: { connection in
+                newLeader.handleIncomingConnection(connection)
+            },
+            onReady: {
+                newLeader.start()
+                newLeader.name = Host.current().localizedName ?? "This Mac"
+            }
+        )
     }
     
     private func buildGraphAndContinue() {
