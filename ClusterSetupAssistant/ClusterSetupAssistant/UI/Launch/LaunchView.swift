@@ -119,107 +119,141 @@ struct LaunchView: View {
         )
     }
 
+    @State private var hasLaunched: Bool = false
+
+    // Tracks whether the user wants to pick a different script after a launch.
+    @State private var isChangingScript: Bool = false
+
+    private var showFolderPicker: Bool {
+        !hasLaunched || isChangingScript
+    }
+
     var body: some View {
         VStack(spacing: 30) {
 
-            Text("Ready to Launch MLX Job")
+            Text(hasLaunched && !isChangingScript ? "Launch Another Job" : "Ready to Launch MLX Job")
                 .font(.largeTitle)
                 .bold()
 
-            Text("Select a folder containing your script")
+            Text(hasLaunched && !isChangingScript
+                 ? "Tap \"Launch Again\" to re-run the same script on the same cluster."
+                 : "Select a folder containing your script")
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
 
-            //  Upload Button
-            Button {
-                showFileImporter = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "doc.badge.plus")
-                        .font(.title2)
-
-                    Text("Select Job Folder")
-                        .font(.headline)
+            // ── Folder / script picker (hidden after a successful launch unless changing) ──
+            if showFolderPicker {
+                Button {
+                    showFileImporter = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.badge.plus")
+                            .font(.title2)
+                        Text("Select Job Folder")
+                            .font(.headline)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.accentColor.opacity(0.15))
+                    )
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.accentColor.opacity(0.15))
+                .buttonStyle(.plain)
+                .fileImporter(
+                    isPresented: $showFileImporter,
+                    allowedContentTypes: [.folder],
+                    allowsMultipleSelection: false,
+                    onCompletion: handleFolderImport
                 )
-            }
-            .buttonStyle(.plain)
 
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.folder],
-                allowsMultipleSelection: false,
-                onCompletion: handleFolderImport
-            )
-            
-            if let url = selectedFolderURL {
-                selectedFolderBadge(url)
-                entryPointPicker()
+                if let url = selectedFolderURL {
+                    selectedFolderBadge(url)
+                    entryPointPicker()
+                }
+            } else {
+                // Show what we're about to re-run.
+                if let folderURL = selectedFolderURL, let entryURL = selectedEntryPoint {
+                    VStack(spacing: 8) {
+                        selectedFolderBadge(folderURL)
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.text")
+                                .foregroundColor(.accentColor)
+                            Text(entryURL.lastPathComponent)
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                        }
+                    }
+                }
+
+                Button {
+                    isChangingScript = true
+                } label: {
+                    Label("Change Script…", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline)
+                        .foregroundColor(.accentColor)
+                }
+                .buttonStyle(.plain)
             }
-            
-            // DELETE IF ERROR LOGGING DOESN'T WORK
+
             if !lastStatusLine.isEmpty {
                 Text(lastStatusLine)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.top, 6)
             }
-            // DELETE IF ERROR LOGGING DOESN'T WORK
 
-            // Launch Button
             Button {
                 guard let leader = leaderHolder.leader else {
-                    // DELETE IF NO WORK
                     launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
                     showLaunchError = true
-                    // DELETE IF NO WORK
-                    
-                    print("No leader available")
                     return
                 }
 
-                guard let folderURL = selectedFolderURL else {
-                    // DELETE IF NO WORK
-                    launchErrorMessage = "No folder selected."
-                    showLaunchError = true
-                    // DELETE IF NO WORK
-
-                    print("No folder selected")
-                    return
+                if hasLaunched && !isChangingScript {
+                    // Fast re-launch on the same cluster.
+                    Task {
+                        await leader.relaunchCluster()
+                    }
+                } else {
+                    // First launch (or user picked a new script).
+                    guard let folderURL = selectedFolderURL else {
+                        launchErrorMessage = "No folder selected."
+                        showLaunchError = true
+                        return
+                    }
+                    guard let entryPointURL = selectedEntryPoint else {
+                        launchErrorMessage = "No entry point selected."
+                        showLaunchError = true
+                        return
+                    }
+                    Task {
+                        await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                        await MainActor.run {
+                            hasLaunched = true
+                            isChangingScript = false
+                        }
+                    }
                 }
-                
-                guard let entryPointURL = selectedEntryPoint else {
-                    // DELETE IF NO WORK
-                    launchErrorMessage = "No entry point selected."
-                    showLaunchError = true
-                    // DELETE IF NO WORK
-
-                    print("No entry point selected")
-                    return
-                }
-
-                Task {
-                      await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
-                  }
-
             } label: {
-                Text("Launch Job")
-                    .frame(width: 200, height: 35)
+                Label(
+                    hasLaunched && !isChangingScript ? "Launch Again" : "Launch Job",
+                    systemImage: hasLaunched && !isChangingScript ? "play.fill" : "play.fill"
+                )
+                .frame(width: 200, height: 35)
             }
             .buttonStyle(.borderedProminent)
-            
+            .disabled(
+                // Disable until a folder+entry point are chosen (first launch or changing).
+                showFolderPicker && (selectedFolderURL == nil || selectedEntryPoint == nil)
+            )
+
             NavigationLink(destination: ClusterMonitorView()) {
                 Label("View Cluster Status", systemImage: "server.rack")
             }
 
         }
         .frame(width: 700, height: 500)
-        
-        // DELETE IF ERROR LOGGING DOESN'T WORK
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -234,10 +268,8 @@ struct LaunchView: View {
         .onReceive(NotificationCenter.default.publisher(for: .mlxStatusUpdate)) { note in
             let nodeID = note.userInfo?["nodeID"] as? String ?? "unknown"
             let status = note.userInfo?["status"] as? String ?? ""
-            let msg = note.userInfo?["message"] as? String ?? ""
+            let msg    = note.userInfo?["message"] as? String ?? ""
             lastStatusLine = "\(nodeID): \(status) \(msg)"
         }
-        // DELETE IF ERROR LOGGING DOESN'T WORK
     }
 }
-

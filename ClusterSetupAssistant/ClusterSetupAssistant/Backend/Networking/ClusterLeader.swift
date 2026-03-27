@@ -29,6 +29,17 @@ final class ClusterLeader {
     // Continuations resumed when a peer replies with thunderboltConfigured
     private var pendingTBConfirmations: [String: CheckedContinuation<String, Never>] = [:]
 
+    /// Cached cluster topology from the most recent successful launch.
+    /// Populated at the end of `launchCluster` so `relaunchCluster` can skip
+    /// all TB/graph setup and fire immediately.
+    private struct LastLaunchConfig {
+        let peersList: [PeerInfo]
+        let clusterConfig: ClusterConfig
+        let folderURL: URL
+        let entryPointURL: URL
+    }
+    private var lastLaunchConfig: LastLaunchConfig?
+
     init(nodeID: String, devices: Devices) {
         self.nodeID = nodeID
         self.devices = devices
@@ -62,7 +73,7 @@ final class ClusterLeader {
         // Timer to update Thunderbolt and telemetry data
         self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
-            self.refreshSelfInfo() 
+            self.refreshSelfInfo()
         }
 
         broadcastClusterState()
@@ -855,10 +866,113 @@ final class ClusterLeader {
         }
 
         print("[\(ts())] [Launch] All peers processed")
+
+        // Cache the resolved topology so subsequent launches can skip TB/graph setup.
+        lastLaunchConfig = LastLaunchConfig(
+            peersList: peersList,
+            clusterConfig: clusterConfig,
+            folderURL: folderURL,
+            entryPointURL: entryPointURL
+        )
+
         folderURL.stopAccessingSecurityScopedResource()
         print("[\(ts())] [ClusterLeader] Distributed launch complete.")
         print("[ClusterLeader] Distributed launch complete.")
     } // end launchCluster
+
+    
+    var canRelaunch: Bool { lastLaunchConfig != nil }
+
+    func relaunchCluster(folderURL: URL? = nil, entryPointURL: URL? = nil) async {
+        guard let cached = lastLaunchConfig else {
+            print("[ClusterLeader] relaunchCluster() called but no cached config — use launchCluster() first")
+            return
+        }
+
+        let effectiveFolderURL     = folderURL     ?? cached.folderURL
+        let effectiveEntryPointURL = entryPointURL ?? cached.entryPointURL
+
+        // Re-acquire security-scoped access if needed (best-effort; no-op if already open).
+        _ = effectiveFolderURL.startAccessingSecurityScopedResource()
+        defer { effectiveFolderURL.stopAccessingSecurityScopedResource() }
+
+        guard
+            let scriptString = try? String(contentsOf: effectiveEntryPointURL),
+            let scriptData   = scriptString.data(using: .utf8)
+        else {
+            print("[ClusterLeader] relaunchCluster: failed to read entry point")
+            ErrorState.shared.reportError("Could not read script file for re-launch.")
+            return
+        }
+
+        let jobID = UUID().uuidString
+        print("[\(ts())] [Relaunch] New job ID: \(jobID)")
+
+        let jobConfig = JobConfig(
+            jobID: jobID,
+            scriptBase64: scriptData.base64EncodedString(),
+            scriptRelativePath: effectiveEntryPointURL.path
+                .replacingOccurrences(of: effectiveFolderURL.path + "/", with: ""),
+            arguments: [],
+            environment: [:],
+            assets: (try? collectAssets(from: effectiveFolderURL)) ?? []
+        )
+
+        let peersList      = cached.peersList
+        let clusterConfig  = cached.clusterConfig
+
+        for peer in peersList {
+            print("[\(ts())] [Relaunch] Dispatching to \(peer.hostname) rank=\(peer.rank)")
+
+            let launchMessage = MLXLaunchMessage(
+                type: .launch,
+                protocolVersion: 1,
+                job: jobConfig,
+                cluster: clusterConfig,
+                node: NodeConfig(
+                    rank: peer.rank,
+                    nodeID: peer.nodeID,
+                    hostname: peer.hostname
+                ),
+                peers: peersList
+            )
+
+            if peer.nodeID == self.nodeID {
+                print("[\(ts())] [Relaunch] Launching locally")
+                do {
+                    try RuntimeManager.shared.launch(launchMessage)
+                } catch {
+                    print("[\(ts())] [Relaunch] Local launch failed:", error)
+                    ErrorState.shared.reportError("Local re-launch failed: \(error.localizedDescription)")
+                }
+            } else {
+                if let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                })?.connection {
+                    do {
+                        let data = try JSONEncoder().encode(launchMessage)
+                        sendRawData(data, over: connection)
+                        print("[\(ts())] [Relaunch] Sent to \(peer.hostname)")
+                    } catch {
+                        print("[\(ts())] [Relaunch] Serialize failed for \(peer.hostname):", error)
+                    }
+                } else {
+                    print("[\(ts())] [Relaunch] No connection for \(peer.hostname) — skipping")
+                    ErrorState.shared.reportError("Lost connection to \(peer.hostname). Try a full re-launch.")
+                }
+            }
+        }
+
+        // Update the cache with possibly-new folder / entry point URLs.
+        lastLaunchConfig = LastLaunchConfig(
+            peersList: peersList,
+            clusterConfig: clusterConfig,
+            folderURL: effectiveFolderURL,
+            entryPointURL: effectiveEntryPointURL
+        )
+
+        print("[\(ts())] [ClusterLeader] Re-launch complete.")
+    }
 
     private func collectAssets(from folder: URL) throws -> [AssetFile] {
         var assets: [AssetFile] = []
