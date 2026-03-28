@@ -1,5 +1,5 @@
 //
-//  ThroughputMonitor.swift
+//  MemoryMonitor.swift
 //
 //  Created by Madhur Varshney on 3/15/26
 //
@@ -19,6 +19,8 @@ import Metal
     var memoryUsageString: String = "0.0 GB"
     var bandwidthPercentString: String = "0%"
 
+    var bandwidthHistory: [TelemetryPoint] = []
+
     private var timer: Timer?
 
     // Using Page ins and outs as a proxy for tracking bandwidth utilization
@@ -27,6 +29,11 @@ import Metal
     private var isFirstTick = true
 
     private let metalDevice = MTLCreateSystemDefaultDevice()
+
+    private let totalMemoryGB: Int = {
+        let bytes = ProcessInfo.processInfo.physicalMemory
+        return Int((Double(bytes) / 1_073_741_824.0).rounded())
+    }()
 
     func startMonitor() {
         if timer != nil { return }
@@ -43,7 +50,7 @@ import Metal
         timer = nil
     }
 
-    // Consolodating both function calls here to avoid repetition
+    // Consolidating both function calls here to avoid repetition
     private func updateMetrics() {
         updateMLXMemory()
         updateBandwidth()
@@ -113,7 +120,7 @@ import Metal
         let usedBytes = activeBytes + wiredBytes
 
         self.memoryUsage = Double(usedBytes) / 1_073_741_824.0 // Converting to Gigabytes
-        self.memoryUsageString = String(format: "%.1f GB", self.memoryUsage)
+        self.memoryUsageString = String(format: "%.1f / %d GB", self.memoryUsage, self.totalMemoryGB)
     }
 
     private func updateBandwidth() {
@@ -145,6 +152,13 @@ import Metal
         self.memoryBandwidthPercent = min(max(rawProxy, 0.0), 100.0)
         
         self.bandwidthPercentString = String(format: "%.0f%%", self.memoryBandwidthPercent)
+
+        let newPoint = TelemetryPoint(timestamp: Date(), value: self.memoryBandwidthPercent)
+        self.bandwidthHistory.append(newPoint)
+        
+        if self.bandwidthHistory.count > 60 { 
+            self.bandwidthHistory.removeFirst() 
+        }
 
         lastPageIns = currentFaults
     }
