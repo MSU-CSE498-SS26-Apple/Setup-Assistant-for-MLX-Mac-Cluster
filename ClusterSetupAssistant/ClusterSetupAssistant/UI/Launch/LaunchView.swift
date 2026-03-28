@@ -344,6 +344,23 @@ struct LaunchView: View {
 
             Spacer()
 
+            // Picker for performance profiles
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Performance Profile")
+                    .font(.headline)
+                
+                Picker("Select Profile", selection: $selectedProfile) {
+                    ForEach(MemoryProfile.allCases) { profile in
+                        Text(profile.rawValue).tag(profile)
+                    }
+                }
+                .pickerStyle(.segmented)
+                
+                Text(descriptionFor(selectedProfile))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             VStack(spacing: 12) {
                 Divider()
 
