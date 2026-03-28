@@ -163,3 +163,20 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
 
     return ips
 }
+
+func extract_interface() -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+    process.arguments = ["-listallhardwareports"]
+
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+
+    try? process.run()
+
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+
+    return String(data: data, encoding: .utf8)!
+}

@@ -30,8 +30,4 @@ final class RuntimeManager {
     func currentJobID() -> String? {
         return jobRunner.runningJobID
     }
-
-    private func runtimeError(_ message: String) -> NSError {
-        NSError(domain: "RuntimeManager", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
-    }
 }

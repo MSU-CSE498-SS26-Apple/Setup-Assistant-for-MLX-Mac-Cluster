@@ -12,8 +12,6 @@ final class ClusterPeer {
     private let connection: NWConnection
     private let nodeID: String
 
-    var clusterData: [String: Any] = [:]
-
     private var tbMonitor: ThunderboltMonitor?
     
     private var didSendHello = false

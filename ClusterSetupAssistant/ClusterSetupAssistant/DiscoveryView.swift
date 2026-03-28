@@ -47,8 +47,6 @@ struct DiscoveryView: View {
     @Environment(DiscoveryService.self) private var discoveryService
     @State private var localNodeID = UUID().uuidString
     
-    let colors: [Color] = [.blue, .purple, .teal, .green]
-    
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
@@ -57,17 +55,6 @@ struct DiscoveryView: View {
         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
         if nodeCount > 1 { return clusterState.isLeader || leaderholder.leader == nil }
         return true
-    }
-
-    private func calculateOffset(for idx: Int) -> CGFloat {
-        guard let selected = selectedIndex else { return 0 }
-        if idx < selected {
-            return -100
-        } else if idx > selected {
-            return 100
-        } else {
-            return 0
-        }
     }
     
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {

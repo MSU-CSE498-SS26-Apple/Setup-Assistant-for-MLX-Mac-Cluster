@@ -327,12 +327,6 @@ final class ClusterLeader {
         ]
     }
 
-    private func getLeaderIP() -> String {
-        let worldSize = connectedPeers.count
-        if worldSize <= 1 { return "127.0.0.1" }
-        return "10.200.0.1"
-    }
-
     private func getLocalIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return [] }
@@ -396,33 +390,6 @@ final class ClusterLeader {
         broadcastClusterState()
     }
 
-    private func discoverActualIP() -> String? {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0 else { return nil }
-        defer { freeifaddrs(ifaddr) }
-
-        var fallback: String?
-        var ptr = ifaddr
-
-        while ptr != nil {
-            defer { ptr = ptr?.pointee.ifa_next }
-            guard let interface = ptr?.pointee else { continue }
-            guard interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-
-            let name = String(cString: interface.ifa_name)
-            guard name != "lo0" else { continue }
-
-            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-                        &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-
-            let ip = String(cString: hostname)
-            if ip.hasPrefix("169.254.") { return ip }
-            if fallback == nil { fallback = ip }
-        }
-
-        return fallback
-    }
 
     private func sendRawData(_ data: Data, over connection: NWConnection) {
         var length = UInt32(data.count).bigEndian
@@ -430,20 +397,6 @@ final class ClusterLeader {
         connection.send(content: header + data, completion: .contentProcessed { error in
             if let error { print("[ClusterLeader] Send error:", error) }
         })
-    }
-
-    private func sendLaunchMessage(_ message: MLXLaunchMessage, over connection: NWConnection?) {
-        do {
-            let data = try JSONEncoder().encode(message)
-            if let connection {
-                sendRawData(data, over: connection)
-            } else {
-                print("[ClusterLeader] Leader launching locally with rank \(message.node.rank)")
-                try RuntimeManager.shared.launch(message)
-            }
-        } catch {
-            print("[ClusterLeader] Failed to launch:", error)
-        }
     }
 
     func launchCluster(folderURL: URL, entryPointURL: URL) async {
