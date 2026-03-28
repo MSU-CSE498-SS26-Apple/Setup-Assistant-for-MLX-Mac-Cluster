@@ -371,6 +371,8 @@ struct LaunchView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Spacer()
+
             VStack(spacing: 12) {
                 Divider()
 
