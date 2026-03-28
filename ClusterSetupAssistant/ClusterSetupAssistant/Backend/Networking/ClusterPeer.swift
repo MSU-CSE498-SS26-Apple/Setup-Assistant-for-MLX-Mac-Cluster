@@ -8,6 +8,8 @@ import Foundation
 import Network
 
 final class ClusterPeer {
+    
+    // MARK: - Properties
 
     private let connection: NWConnection
     private let nodeID: String
@@ -16,11 +18,23 @@ final class ClusterPeer {
     
     private var didSendHello = false
     private var didReceiveAck = false
+    
+    // MARK: - Lifecycle
 
     init(connection: NWConnection, nodeID: String) {
         self.connection = connection
         self.nodeID = nodeID
     }
+    
+    // MARK: - Messaging (Send)
+    
+    private func sendPeerReady() {
+        sendJSON([
+            "type": "peer_ready",
+            "node_id": nodeID
+        ], over: self.connection)
+    }
+    
 
     // Send updated TB + interface info to leader, using the latest known ports
     private func sendPeerUpdate(ports: [TBPort]) {
@@ -57,6 +71,8 @@ final class ClusterPeer {
 
         sendJSON(msg, over: self.connection)
     }
+    
+    // MARK: - Device Info
 
     // Gather device info for initial hello
     private func getDeviceInfo(ports: [TBPort]) -> [String: Any] {
@@ -148,6 +164,9 @@ final class ClusterPeer {
     // For the telemetry timer updates
     private var latestTBPorts: [TBPort] = []
     private var telemetryTimer: Timer?
+    
+    
+    // MARK: - Connection & Startup
 
     func start() {
         print("ClusterPeer starting")
@@ -220,6 +239,8 @@ final class ClusterPeer {
             }
         }
     }
+    
+    // MARK: - Messaging (Receive)
 
     func handleMessage(_ json: [String: Any]) {
         guard let type = json["type"] as? String else { return }
@@ -362,12 +383,4 @@ final class ClusterPeer {
             print("Unknown message type:", type)
         }
     }
-
-    private func sendPeerReady() {
-        sendJSON([
-            "type": "peer_ready",
-            "node_id": nodeID
-        ], over: self.connection)
-    }
-    
 }
