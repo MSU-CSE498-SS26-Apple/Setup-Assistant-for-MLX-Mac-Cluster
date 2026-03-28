@@ -70,10 +70,6 @@ final class MLXJobRunner {
         }
         
         var envExports: [String] = []
-
-        // Performance profiles stuff
-        let totalMem = ClusterState.shared.totalMemory 
-        envExports.append(contentsOf: profile.getEnvironmentVariables(totalMemoryGB: totalMem))
         
         if launch.cluster.worldSize > 1 {
             print("Launching in distributed ring mode")
@@ -103,7 +99,7 @@ final class MLXJobRunner {
         
         \(envExports.joined(separator: "\n"))
         
-        echo " MLX Job Starting with Profile: \(profile.rawValue)"
+        echo " MLX Job Starting"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
         sleep $(( \(launch.node.rank) * 1 ))
