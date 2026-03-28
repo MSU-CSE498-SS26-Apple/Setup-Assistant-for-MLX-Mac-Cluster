@@ -1,5 +1,5 @@
 //
-//  ThroughputMonitor.swift
+//  MemoryMonitor.swift
 //
 //  Created by Madhur Varshney on 3/15/26
 //

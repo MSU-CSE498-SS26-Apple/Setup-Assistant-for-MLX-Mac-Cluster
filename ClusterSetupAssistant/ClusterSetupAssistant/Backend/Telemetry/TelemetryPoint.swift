@@ -1,5 +1,5 @@
 //
-//  ThroughputMonitor.swift
+//  TelemetryPoint.swift
 //
 //  Created by Madhur Varshney on 3/26/26
 //

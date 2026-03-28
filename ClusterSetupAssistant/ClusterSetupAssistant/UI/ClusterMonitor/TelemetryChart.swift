@@ -1,5 +1,5 @@
 //
-//  ClusterMonitorView.swift
+//  TelemetryChart.swift
 //  ClusterSetupAssistant
 //
 //  Created by Madhur Varshney on 3/26/26.
