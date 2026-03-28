@@ -932,7 +932,6 @@ final class ClusterLeader {
             arguments: [],
             environment: [:],
             assets: (try? collectAssets(from: effectiveFolderURL)) ?? [],
-            performanceProfile: profile.rawValue,
             performanceProfile: effectiveProfile.rawValue
         )
 
@@ -958,7 +957,7 @@ final class ClusterLeader {
             if peer.nodeID == self.nodeID {
                 print("[\(ts())] [Relaunch] Launching locally")
                 do {
-                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
+                    try RuntimeManager.shared.launch(launchMessage, profile: effectiveProfile)
                 } catch {
                     print("[\(ts())] [Relaunch] Local launch failed:", error)
                     ErrorState.shared.reportError("Local re-launch failed: \(error.localizedDescription)")
