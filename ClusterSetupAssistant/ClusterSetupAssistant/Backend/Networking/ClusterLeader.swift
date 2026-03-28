@@ -886,7 +886,7 @@ final class ClusterLeader {
             peersList: peersList,
             clusterConfig: clusterConfig,
             folderURL: folderURL,
-            entryPointURL: entryPointURL
+            entryPointURL: entryPointURL,
             profile: profile
         )
 
