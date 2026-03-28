@@ -478,7 +478,8 @@ final class ClusterLeader {
             scriptRelativePath: entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: ""),
             arguments: [],
             environment: [:],
-            assets: (try? collectAssets(from: folderURL)) ?? []
+            assets: (try? collectAssets(from: folderURL)) ?? [],
+            performanceProfile: profile.rawValue
         )
 
         // Use graph nodes as our execution order (ring topology)
@@ -847,7 +848,7 @@ final class ClusterLeader {
                 print("[\(ts())] [Launch] This is me — launching locally")
                 do {
                     print("[\(ts())] [Launch] Calling jobRunner.start()")
-                    try RuntimeManager.shared.launch(launchMessage)
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                     print("[\(ts())] [Launch] jobRunner.start() returned — Terminal should be open")
                 } catch {
                     print("[\(ts())] [Launch] Local launch failed:", error)
@@ -927,7 +928,8 @@ final class ClusterLeader {
                 .replacingOccurrences(of: effectiveFolderURL.path + "/", with: ""),
             arguments: [],
             environment: [:],
-            assets: (try? collectAssets(from: effectiveFolderURL)) ?? []
+            assets: (try? collectAssets(from: effectiveFolderURL)) ?? [],
+            performanceProfile: profile.rawValue
         )
 
         let peersList      = cached.peersList
@@ -952,7 +954,7 @@ final class ClusterLeader {
             if peer.nodeID == self.nodeID {
                 print("[\(ts())] [Relaunch] Launching locally")
                 do {
-                    try RuntimeManager.shared.launch(launchMessage)
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                 } catch {
                     print("[\(ts())] [Relaunch] Local launch failed:", error)
                     ErrorState.shared.reportError("Local re-launch failed: \(error.localizedDescription)")
@@ -980,7 +982,8 @@ final class ClusterLeader {
             peersList: peersList,
             clusterConfig: clusterConfig,
             folderURL: effectiveFolderURL,
-            entryPointURL: effectiveEntryPointURL
+            entryPointURL: effectiveEntryPointURL,
+            let profile: MemoryProfile
         )
 
         print("[\(ts())] [ClusterLeader] Re-launch complete.")
