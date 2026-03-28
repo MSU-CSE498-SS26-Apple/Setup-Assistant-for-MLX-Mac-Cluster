@@ -40,6 +40,7 @@ final class ClusterLeader {
         let clusterConfig: ClusterConfig
         let folderURL: URL
         let entryPointURL: URL
+        let profile: MemoryProfile
     }
     private var lastLaunchConfig: LastLaunchConfig?
     
@@ -437,7 +438,7 @@ final class ClusterLeader {
     
     // MARK: - Launch
 
-    func launchCluster(folderURL: URL, entryPointURL: URL) async {
+    func launchCluster(folderURL: URL, entryPointURL: URL, profile: MemoryProfile) async {
 
         try? await Task.sleep(for: .seconds(1))
 
@@ -886,6 +887,7 @@ final class ClusterLeader {
             clusterConfig: clusterConfig,
             folderURL: folderURL,
             entryPointURL: entryPointURL
+            profile: profile
         )
 
         folderURL.stopAccessingSecurityScopedResource()
@@ -896,7 +898,7 @@ final class ClusterLeader {
     
     var canRelaunch: Bool { lastLaunchConfig != nil }
 
-    func relaunchCluster(folderURL: URL? = nil, entryPointURL: URL? = nil) async {
+    func relaunchCluster(folderURL: URL? = nil, entryPointURL: URL? = nil, profile: MemoryProfile? = nil) async {
         guard let cached = lastLaunchConfig else {
             print("[ClusterLeader] relaunchCluster() called but no cached config — use launchCluster() first")
             return
@@ -904,6 +906,7 @@ final class ClusterLeader {
 
         let effectiveFolderURL     = folderURL     ?? cached.folderURL
         let effectiveEntryPointURL = entryPointURL ?? cached.entryPointURL
+        let effectiveProfile = profile ?? cached.profile
 
         // Re-acquire security-scoped access if needed (best-effort; no-op if already open).
         _ = effectiveFolderURL.startAccessingSecurityScopedResource()
@@ -929,7 +932,8 @@ final class ClusterLeader {
             arguments: [],
             environment: [:],
             assets: (try? collectAssets(from: effectiveFolderURL)) ?? [],
-            performanceProfile: profile.rawValue
+            performanceProfile: profile.rawValue,
+            performanceProfile: effectiveProfile.rawValue
         )
 
         let peersList      = cached.peersList
@@ -983,7 +987,7 @@ final class ClusterLeader {
             clusterConfig: clusterConfig,
             folderURL: effectiveFolderURL,
             entryPointURL: effectiveEntryPointURL,
-            let profile: MemoryProfile
+            profile: effectiveProfile
         )
 
         print("[\(ts())] [ClusterLeader] Re-launch complete.")

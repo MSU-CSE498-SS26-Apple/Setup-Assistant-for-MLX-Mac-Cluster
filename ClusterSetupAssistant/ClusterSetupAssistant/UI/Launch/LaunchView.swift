@@ -24,6 +24,16 @@ struct LaunchView: View {
     @State private var selectedEntryPoint: URL?
     @State private var showPythonFileImporter = false
 
+    @State private var selectedProfile: MemoryProfile = .balanced
+
+    private func descriptionFor(_ profile: MemoryProfile) -> String {
+        switch profile {
+        case .highPerformance: return "Uses up to 90% of total memory."
+        case .balanced: return "Uses up to 70% of total memory."
+        case .conserve: return "Uses up to 40% of total memory."
+        }
+    }
+
     
     private func handleFolderImport(result: Result<[URL], Error>) {
         switch result {
@@ -395,7 +405,7 @@ struct LaunchView: View {
                         if hasLaunched && !isChangingScript {
                             Task {
                                 isLaunching = true
-                                await leader.relaunchCluster()
+                                await leader.relaunchCluster(profile: selectedProfile)
                                 isLaunching = false
                             }
                         } else {
@@ -411,7 +421,7 @@ struct LaunchView: View {
                             }
                             Task {
                                 isLaunching = true
-                                await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL, profile: selectedProfile)
                                 await MainActor.run {
                                     hasLaunched = true
                                     isChangingScript = false
