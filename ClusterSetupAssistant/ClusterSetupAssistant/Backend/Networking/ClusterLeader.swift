@@ -506,13 +506,22 @@ final class ClusterLeader {
 
         let isSingleNode = graph.nodes.count == 1
         let ringNodes = graph.nodes
+        
+        // configure TB interfaces (needed when peer initiated the launch)
+        if !isSingleNode {
+            await configureThunderbolt(for: graph, ringNodes: ringNodes)
+        }
 
+        // refresh IPs after TB configuration
         var peersList: [PeerInfo] = []
         for (rank, node) in ringNodes.enumerated() {
+            let freshIPs = connectedPeers.first(where: {
+                $0.info["node_id"] as? String == node.hostUUID
+            })?.info["ip_addresses"] as? [String] ?? (node.ip.isEmpty ? [] : [node.ip])
             peersList.append(PeerInfo(
                 nodeID: node.hostUUID,
                 hostname: node.name,
-                ipAddresses: node.ip.isEmpty ? [] : [node.ip],
+                ipAddresses: freshIPs,
                 rank: rank
             ))
         }
@@ -559,6 +568,178 @@ final class ClusterLeader {
         }
 
         print("[ClusterLeader] launchWithJobConfig complete")
+    }
+    
+    private func configureThunderbolt(for graph: GraphModel, ringNodes: [HostInfo]) async {
+        var leaderConfigs: [(interface: String, ip: String, peerIP: String)] = []
+        var peerConfigs: [String: [(interface: String, ip: String, peerIP: String)]] = [:]
+        var configuredLeaderInterfaces = Set<String>()
+
+        for edge in graph.edges {
+            let nodeA = ringNodes[edge.from]
+            let nodeB = ringNodes[edge.to]
+            let edgeKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+
+            if nodeA.hostUUID == self.nodeID {
+                let reverseKey = "\(nodeB.hostUUID)-\(nodeA.hostUUID)"
+                if let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey],
+                   configuredLeaderInterfaces.insert(assignment.interface).inserted {
+                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
+                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                }
+            }
+
+            if nodeB.hostUUID == self.nodeID {
+                let reverseKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                if let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey],
+                   configuredLeaderInterfaces.insert(assignment.interface).inserted {
+                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
+                    leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
+                }
+            }
+
+            if nodeA.hostUUID != self.nodeID {
+                let reverseKey = "\(nodeB.hostUUID)-\(nodeA.hostUUID)"
+                if let assignment = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey] {
+                    let peerIP = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey]?.ip ?? ""
+                    peerConfigs[nodeA.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                }
+            }
+
+            if nodeB.hostUUID != self.nodeID {
+                let reverseKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
+                if let assignment = graph.ipAssignments?[nodeB.hostUUID]?[edgeKey]
+                                 ?? graph.ipAssignments?[nodeB.hostUUID]?[reverseKey] {
+                    let peerIP = graph.ipAssignments?[nodeA.hostUUID]?[edgeKey]?.ip
+                              ?? graph.ipAssignments?[nodeA.hostUUID]?[reverseKey]?.ip ?? ""
+                    peerConfigs[nodeB.hostUUID, default: []].append((assignment.interface, assignment.ip, peerIP))
+                }
+            }
+        }
+
+        let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
+        let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
+
+        let leaderScript = """
+        PEER_IPS="\(peerIPs)"
+        for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+          SKIP=0
+          for peer_ip in $PEER_IPS; do
+            if [ "$route" = "$peer_ip" ]; then SKIP=1; break; fi
+          done
+          if [ $SKIP -eq 1 ]; then continue; fi
+          /sbin/route delete $route 2>/dev/null || true
+        done
+        \(leaderBridgeCleanup)
+        /sbin/ifconfig bridge0 destroy 2>/dev/null || true
+        sleep 0.5
+        """ + leaderConfigs.map { c in """
+
+        /sbin/ifconfig \(c.interface) -alias 2>/dev/null || true
+        /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+        COUNT=0
+        while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
+          sleep 0.2; COUNT=$((COUNT+1))
+          if [ $COUNT -gt 25 ]; then break; fi
+        done
+        /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
+        COUNT=0
+        while true; do
+          if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+            /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+          else
+            /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+          fi
+          sleep 0.2; COUNT=$((COUNT+1))
+          if [ $COUNT -gt 10 ]; then break; fi
+        done
+        echo "[TB] READY \(c.interface)"
+        """ }.joined(separator: "\n")
+
+        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+
+        for config in leaderConfigs {
+            if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                connectedPeers[idx].info["ip_addresses"] = [config.ip]
+            }
+            if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == self.nodeID }) {
+                GraphState.shared.graph?.nodes[index].ip = config.ip
+            }
+        }
+
+        let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
+            peerConfigs.compactMap { peerID, configs in
+                guard let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peerID
+                })?.connection else { return nil }
+
+                let peerControlIP = (connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peerID
+                })?.info["ip_addresses"] as? [String])?.first ?? ""
+
+                let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
+
+                let script = """
+                CONTROL_IP="\(peerControlIP)"
+                for route in $(netstat -rn | grep '192\\.168' | awk '{print $1}'); do
+                  if [ "$route" = "$CONTROL_IP" ]; then continue; fi
+                  /sbin/route delete $route 2>/dev/null || true
+                done
+                \(bridgeCleanup)
+                /sbin/ifconfig bridge0 destroy 2>/dev/null || true
+                sleep 0.5
+                """ + configs.map { c in """
+
+                /sbin/ifconfig \(c.interface) -alias 2>/dev/null || true
+                /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
+                COUNT=0
+                while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
+                  sleep 0.2; COUNT=$((COUNT+1))
+                  if [ $COUNT -gt 25 ]; then break; fi
+                done
+                /sbin/route add -net 192.168.0.0/30 -interface \(c.interface) 2>/dev/null || true
+                COUNT=0
+                while true; do
+                  if /sbin/route -n get \(c.peerIP) >/dev/null 2>&1; then
+                    /sbin/route change \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                  else
+                    /sbin/route add \(c.peerIP) -interface \(c.interface) 2>/dev/null && break
+                  fi
+                  sleep 0.2; COUNT=$((COUNT+1))
+                  if [ $COUNT -gt 10 ]; then break; fi
+                done
+                echo "[TB] READY \(c.interface)"
+                """ }.joined(separator: "\n")
+
+                return (peerID, connection, script)
+            }
+
+        let peersNeedingConfig = Set(peerConfigs.keys)
+
+        await withTaskGroup(of: Void.self) { group in
+            for peerID in peersNeedingConfig {
+                group.addTask {
+                    let ip: String = await withCheckedContinuation { continuation in
+                        DispatchQueue.main.async {
+                            self.pendingTBConfirmations[peerID] = continuation
+                        }
+                    }
+                    print("[ClusterLeader] TB confirmed for", peerID, "ip:", ip)
+                }
+            }
+            for entry in scriptsToSend {
+                sendJSON(["type": "configureThunderbolt", "script": entry.script], over: entry.connection)
+            }
+        }
+
+        try? await Task.sleep(for: .milliseconds(500))
+        print("[ClusterLeader] configureThunderbolt complete")
     }
 
     func launchCluster(folderURL: URL, entryPointURL: URL) async {
