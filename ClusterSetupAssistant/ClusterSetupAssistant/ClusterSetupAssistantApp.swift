@@ -53,8 +53,8 @@ struct ClusterSetupAssistantApp: App {
 
     var body: some Scene {
         MenuBarExtra(
-            "Menu Bar Example",
-            systemImage: "rectangle.3.group"
+            "Cluster Setup Assistant",
+            image: .menuIcon
         ) {
             DashboardView()
                 .environment(devices)
@@ -72,10 +72,11 @@ struct ClusterSetupAssistantApp: App {
                 .environment(discoveryService)
                 .frame(width: 900, height: 550)
         }
-            .windowStyle(.hiddenTitleBar)
-            .restorationBehavior(.disabled)
-            .commands {
-                PythonCommands(pythonEnvironment: pythonEnvironment)
-            }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .commands {
+            PythonCommands(pythonEnvironment: pythonEnvironment)
+        }
     }
 }
