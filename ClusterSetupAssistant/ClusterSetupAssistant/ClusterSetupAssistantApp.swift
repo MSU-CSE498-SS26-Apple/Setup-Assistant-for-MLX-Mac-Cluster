@@ -27,7 +27,6 @@ struct DeviceInfo : Identifiable {
     }
 }
 
-
 @Observable class AreNodesFound {
     var b: Bool = false
 }

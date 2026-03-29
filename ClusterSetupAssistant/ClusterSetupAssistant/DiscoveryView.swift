@@ -10,28 +10,6 @@
 import SwiftUI
 import Network
 
-struct StageItem<Content: View>: View {
-    let itemWidth: CGFloat
-    let content: Content
-
-    init(itemWidth: CGFloat, @ViewBuilder content: () -> Content) {
-        self.itemWidth = itemWidth
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .frame(width: itemWidth)
-            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
-                let smooth = sin(min(abs(phase.value), 1) * .pi / 2)
-                return view
-                    .scaleEffect(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
-                    .offset(y: phase.isIdentity ? 0 : smooth * 22)
-                    .opacity(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
-            }
-    }
-}
-
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
@@ -115,7 +93,7 @@ struct DiscoveryView: View {
                         
                         Spacer()
                             .frame(height: 55 - 30)
-                        DiscoveredDevicesView(selectedIndex: $selectedIndex)
+                        DiscoveredDevicesView()
                         
                         Spacer()
                             .frame(height: 30 - 20)
@@ -445,7 +423,7 @@ struct DiscoveryView: View {
 
 struct DiscoveredDevicesView: View {
     @Environment(Devices.self) private var devices
-    @Binding var selectedIndex: Int?
+    @State private var selectedIndex: Int? = 0
     
     private let itemWidth: CGFloat = 150
     
@@ -461,49 +439,54 @@ struct DiscoveredDevicesView: View {
     }
     
     var body: some View {
-        GeometryReader { scrollGeo in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 36) {
-                    ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
-                        StageItem(itemWidth: itemWidth) {
-                            VStack(spacing: 10) {
-                                DeviceItem(
-                                    modelName: d.modelName,
-                                    chipName: d.chipName,
-                                    unifiedMemory: d.unifiedMemory,
-                                    isExpanded: selectedIndex == idx
-                                )
-                                .onHover { _ in
-                                    selectedIndex = selectedIndex == idx ? nil : idx
-                                }
-                                Text(d.deviceName)
-                                    .frame(width: itemWidth)
-                                    .font(.system(size: 11 * 1.2))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 25) {
+                ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
+                    VStack(spacing: 10) {
+                        DeviceItem(
+                            modelName: d.modelName,
+                            chipName: d.chipName,
+                            unifiedMemory: d.unifiedMemory,
+                            isExpanded: selectedIndex == idx
+                        )
+                        .id(idx)
+                        .onTapGesture {
+                            withAnimation {
+                                selectedIndex = idx
                             }
                         }
-                        .offset(x: calculateOffset(for: idx))
-                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
+                        Text(d.deviceName)
+                            .frame(width: itemWidth)
+                            .font(.system(size: 11 * 1.2))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                 }
-                .frame(height: 150 + 40 + 30 + 20)
-                .padding(.horizontal, scrollGeo.size.width / 2 - itemWidth / 2)
             }
-            .frame(maxWidth: .infinity)
-            .defaultScrollAnchor(.center)
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .black, location: 0.3),
-                        .init(color: .black, location: 0.7),
-                        .init(color: .clear, location: 1.0),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+            .scrollTargetLayout()
         }
+        .contentMargins(.horizontal, 350, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $selectedIndex, anchor: .center)
+        .frame(width: 950)
+        //        .onChange(of: devices.count) { oldCount, newCount in
+        //            if newCount > oldCount {
+        //                withAnimation {
+        //                    selectedIndex = newCount - 1
+        //                }
+        //            }
+        //        }
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.3),
+                    .init(color: .black, location: 0.7),
+                    .init(color: .clear, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 }
