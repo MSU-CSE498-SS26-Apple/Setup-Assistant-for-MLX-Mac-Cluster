@@ -33,6 +33,7 @@ final class ClusterLeader {
     private var tbMonitor: ThunderboltMonitor?
     private var latestTBPorts: [TBPort] = []
     private var pendingTBConfirmations: [String: CheckedContinuation<String, Never>] = [:]
+    private var thunderboltConfigured = false
 
     // Relaunch Cache
     private struct LastLaunchConfig {
@@ -508,8 +509,9 @@ final class ClusterLeader {
         let ringNodes = graph.nodes
         
         // configure TB interfaces (needed when peer initiated the launch)
-        if !isSingleNode {
+        if !isSingleNode && !thunderboltConfigured {
             await configureThunderbolt(for: graph, ringNodes: ringNodes)
+            thunderboltConfigured = true
         }
 
         // refresh IPs after TB configuration
@@ -1082,6 +1084,7 @@ final class ClusterLeader {
             }
 
             print("[ClusterLeader] All peers confirmed TB configuration — proceeding to launch")
+            thunderboltConfigured = true
 
             try? await Task.sleep(for: .milliseconds(500))
 
