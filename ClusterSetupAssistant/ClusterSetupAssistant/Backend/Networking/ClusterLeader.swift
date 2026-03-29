@@ -286,6 +286,19 @@ final class ClusterLeader {
 
                 print("[ClusterLeader] Received launch_request from peer")
 
+                // build graph if leader doesn't have one yet (peer clicked continue)
+                if GraphState.shared.graph == nil {
+                    let peers = ClusterState.shared.peers
+                    let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
+                    let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
+                    if let graph = try? FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts) {
+                        DispatchQueue.main.sync {
+                            GraphState.shared.update(graph: graph)
+                        }
+                        print("[ClusterLeader] Built graph on demand for peer-initiated launch")
+                    }
+                }
+
                 let jobID = UUID().uuidString
                 let assets = rawAssets.compactMap { dict -> AssetFile? in
                     guard let path = dict["relativePath"],
