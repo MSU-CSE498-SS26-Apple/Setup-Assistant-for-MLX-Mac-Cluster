@@ -536,6 +536,18 @@ struct DashboardView: View {
                 }
             }
             
+            // Storage check
+            let total_memory = clusterState.totalMemory
+            if total_memory < 16 {
+                // Add storage related warnings here if needed
+                warningList.append(
+                    WarningTip(
+                        type: .info,
+                        message: "Your current cluster's combined RAM is \(clusterState.totalMemory) GB. Consider upgrading to a cluster with a larger unified RAM if you wish to run larger models."
+                    )
+                )
+            }
+            
             await MainActor.run {
                 warningsAndTips = warningList
             }
