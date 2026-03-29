@@ -292,9 +292,7 @@ final class ClusterLeader {
                     let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
                     let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
                     if let graph = try? FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts) {
-                        DispatchQueue.main.sync {
-                            GraphState.shared.update(graph: graph)
-                        }
+                        GraphState.shared.update(graph: graph)
                         print("[ClusterLeader] Built graph on demand for peer-initiated launch")
                     }
                 }
