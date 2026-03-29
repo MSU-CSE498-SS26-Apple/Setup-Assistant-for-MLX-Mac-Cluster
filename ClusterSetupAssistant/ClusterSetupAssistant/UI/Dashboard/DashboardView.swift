@@ -106,6 +106,8 @@ struct DashboardView: View {
 
     @State private var IsSetupHovering = false
     @State private var isWarningsHovering = false
+    @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
+    @State private var isCheckingBackend = false
     
     var body: some View {
         ZStack {
@@ -500,6 +502,27 @@ struct DashboardView: View {
                         )
                     }
                     
+                    // check mlx backend
+                    if mlxBackendInfo == nil || isCheckingBackend == false {
+                        isCheckingBackend = true
+                        let backendInfo = await checkMLXBackend(for: selectedInterpreter)
+                        mlxBackendInfo = backendInfo
+                        isCheckingBackend = false
+                    }
+                    
+                    if let backend = mlxBackendInfo {
+                        if !backend.metalAvailable {
+                            warningList.append(
+                                WarningTip(
+                                    type: .info,
+                                    message: "Metal backend is not available, MLX is running on CPU. For better performance, use an Apple Silicon Mac with Metal GPU support."
+                                )
+                            )
+                        }
+                    }
+                    
+                    
+                    
 //                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
 //
 //                    if !compatibility.compatible {
@@ -693,5 +716,54 @@ struct DashboardView: View {
 //        }
 //    }
 
+    // Add this to DashboardView
+    private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
+        print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
+        
+        let script = """
+        import mlx.core as mx
+        try:
+            metal_available = mx.metal.is_available()
+            device_info = mx.device_info()
+            device_name = device_info.get('device_name', 'unknown')
+            print(f"METAL_AVAILABLE:{metal_available}")
+            print(f"DEVICE_NAME:{device_name}")
+        except Exception as e:
+            print(f"ERROR:{e}")
+        """
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: interpreter.resolvedExecutablePath)
+        process.arguments = ["-c", script]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        
+        var metalAvailable = false
+        var deviceName: String? = nil
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            for line in lines {
+                if line.hasPrefix("METAL_AVAILABLE:") {
+                    let value = line.replacingOccurrences(of: "METAL_AVAILABLE:", with: "")
+                    metalAvailable = value.lowercased() == "true"
+                } else if line.hasPrefix("DEVICE_NAME:") {
+                    deviceName = line.replacingOccurrences(of: "DEVICE_NAME:", with: "")
+                }
+            }
+        } catch {
+            print("[MLX Backend] Failed: \(error)")
+        }
+        
+        return (metalAvailable, deviceName)
+    }
 
 }
