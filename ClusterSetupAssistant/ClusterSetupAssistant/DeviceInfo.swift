@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct DeviceItem: View {
+    /// Internal model name eg.: Mac16,1
     let modelName: String
     /// Apple silicon chip name
     let chipName: String
@@ -18,7 +19,7 @@ struct DeviceItem: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             HStack(alignment: .center) {
-                Image("mac-studio-2025")
+                Image(nsImage: NSImage(named: MacIdentifier.identifier[modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 100, height: 100)
@@ -27,7 +28,7 @@ struct DeviceItem: View {
                 if isExpanded {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(MacIdentifier.identifier[modelName]?[1] ?? "Mac")
-                            .font(.headline)
+                            .font(.title3)
                             .fontWeight(.bold)
 
                         Text(chipName)
@@ -44,7 +45,8 @@ struct DeviceItem: View {
                         .frame(width: 100)
                 }
             }
-                .padding(25)
+            .padding(.vertical, 25)
+            .padding(.horizontal, 40)
                 .glassEffectWithFallback()
                 .animation(.easeInOut(duration: 0.25), value: isExpanded)
 //
