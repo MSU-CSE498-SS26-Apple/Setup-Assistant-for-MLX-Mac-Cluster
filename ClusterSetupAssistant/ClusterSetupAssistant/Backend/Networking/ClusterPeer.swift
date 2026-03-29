@@ -28,6 +28,44 @@ final class ClusterPeer {
     
     // MARK: - Messaging (Send)
     
+    func requestLaunch(folderURL: URL, entryPointURL: URL) {
+        guard
+            let scriptString = try? String(contentsOf: entryPointURL),
+            let scriptData = scriptString.data(using: .utf8)
+        else {
+            print("[ClusterPeer] requestLaunch: failed to read script")
+            return
+        }
+
+        let scriptBase64 = scriptData.base64EncodedString()
+        let scriptRelativePath = entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+
+        var assets: [[String: String]] = []
+        if let enumerator = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: nil) {
+            for case let fileURL as URL in enumerator {
+                if fileURL.hasDirectoryPath { continue }
+                if let data = try? Data(contentsOf: fileURL) {
+                    let relative = fileURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+                    assets.append([
+                        "relativePath": relative,
+                        "base64Data": data.base64EncodedString()
+                    ])
+                }
+            }
+        }
+
+        sendJSON([
+            "type": "launch_request",
+            "script_base64": scriptBase64,
+            "script_relative_path": scriptRelativePath,
+            "folder_name": folderURL.lastPathComponent,
+            "assets": assets
+        ], over: connection)
+
+        print("[ClusterPeer] Sent launch_request to leader")
+        folderURL.stopAccessingSecurityScopedResource()
+    }
+    
     func requestContinue() {
         sendJSON([
             "type": "request_continue",

@@ -154,6 +154,13 @@ struct DashboardView: View {
             guard let nodeID = note.userInfo?["node_id"] as? String else { return }
             peer?.requestContinue()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .requestLaunch)) { note in
+            guard
+                let folderURL = note.userInfo?["folderURL"] as? URL,
+                let entryPointURL = note.userInfo?["entryPointURL"] as? URL
+            else { return }
+            peer?.requestLaunch(folderURL: folderURL, entryPointURL: entryPointURL)
+        }
     }
     
     

@@ -276,6 +276,35 @@ final class ClusterLeader {
                 guard let nodeID = json["node_id"] as? String else { return }
                 print("[ClusterLeader] Received request_continue from \(nodeID)")
                 self.broadcastContinuePressed(by: nodeID)
+            
+            case "launch_request":
+                guard
+                    let scriptBase64 = json["script_base64"] as? String,
+                    let scriptRelativePath = json["script_relative_path"] as? String,
+                    let rawAssets = json["assets"] as? [[String: String]]
+                else { return }
+
+                print("[ClusterLeader] Received launch_request from peer")
+
+                let jobID = UUID().uuidString
+                let assets = rawAssets.compactMap { dict -> AssetFile? in
+                    guard let path = dict["relativePath"],
+                          let data = dict["base64Data"] else { return nil }
+                    return AssetFile(relativePath: path, base64Data: data)
+                }
+
+                let jobConfig = JobConfig(
+                    jobID: jobID,
+                    scriptBase64: scriptBase64,
+                    scriptRelativePath: scriptRelativePath,
+                    arguments: [],
+                    environment: [:],
+                    assets: assets
+                )
+
+                Task {
+                    await self.launchWithJobConfig(jobConfig)
+                }
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
@@ -456,6 +485,70 @@ final class ClusterLeader {
     }
     
     // MARK: - Launch
+    
+    func launchWithJobConfig(_ jobConfig: JobConfig) async {
+        guard let graph = GraphState.shared.graph,
+              graph.nodes.count >= 1 else {
+            print("[ClusterLeader] launchWithJobConfig: graph unavailable")
+            return
+        }
+
+        let isSingleNode = graph.nodes.count == 1
+        let ringNodes = graph.nodes
+
+        var peersList: [PeerInfo] = []
+        for (rank, node) in ringNodes.enumerated() {
+            peersList.append(PeerInfo(
+                nodeID: node.hostUUID,
+                hostname: node.name,
+                ipAddresses: node.ip.isEmpty ? [] : [node.ip],
+                rank: rank
+            ))
+        }
+
+        guard let _ = peersList.first(where: { $0.nodeID == self.nodeID }) else {
+            print("[ClusterLeader] Could not determine my rank")
+            return
+        }
+
+        let clusterConfig = ClusterConfig(
+            worldSize: peersList.count,
+            masterAddr: peersList.first?.ipAddresses.first ?? "127.0.0.1",
+            masterPort: 32323
+        )
+
+        for peer in peersList {
+            let launchMessage = MLXLaunchMessage(
+                type: .launch,
+                protocolVersion: 1,
+                job: jobConfig,
+                cluster: clusterConfig,
+                node: NodeConfig(rank: peer.rank, nodeID: peer.nodeID, hostname: peer.hostname),
+                peers: peersList
+            )
+
+            if peer.nodeID == self.nodeID {
+                do {
+                    try RuntimeManager.shared.launch(launchMessage)
+                } catch {
+                    print("[ClusterLeader] launchWithJobConfig local launch failed:", error)
+                }
+            } else {
+                if let connection = connectedPeers.first(where: {
+                    $0.info["node_id"] as? String == peer.nodeID
+                })?.connection {
+                    do {
+                        let data = try JSONEncoder().encode(launchMessage)
+                        sendRawData(data, over: connection)
+                    } catch {
+                        print("[ClusterLeader] launchWithJobConfig serialize failed:", error)
+                    }
+                }
+            }
+        }
+
+        print("[ClusterLeader] launchWithJobConfig complete")
+    }
 
     func launchCluster(folderURL: URL, entryPointURL: URL) async {
 

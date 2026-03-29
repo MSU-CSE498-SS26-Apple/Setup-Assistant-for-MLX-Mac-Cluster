@@ -369,17 +369,27 @@ struct LaunchView: View {
 
                     // Primary launch button
                     Button {
-                        guard let leader = leaderHolder.leader else {
-                            launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
-                            showLaunchError = true
-                            return
-                        }
-
                         if hasLaunched && !isChangingScript {
-                            Task {
+                            // Relaunch
+                            if let leader = leaderHolder.leader {
+                                Task {
+                                    isLaunching = true
+                                    await leader.relaunchCluster()
+                                    await MainActor.run { isLaunching = false }
+                                }
+                            } else {
+                                // Peer relaunch — notify DashboardView
+                                guard let folderURL = selectedFolderURL,
+                                      let entryPointURL = selectedEntryPoint else { return }
                                 isLaunching = true
-                                await leader.relaunchCluster()
-                                isLaunching = false
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = false
+                                }
                             }
                         } else {
                             guard let folderURL = selectedFolderURL else {
@@ -392,10 +402,28 @@ struct LaunchView: View {
                                 showLaunchError = true
                                 return
                             }
-                            Task {
+
+                            if let leader = leaderHolder.leader {
+                                // This device is the TCP leader — launch directly
+                                Task {
+                                    isLaunching = true
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await MainActor.run {
+                                        hasLaunched = true
+                                        isChangingScript = false
+                                        isLaunching = false
+                                    }
+                                }
+                            } else {
+                                // This device is a peer — forward to leader
                                 isLaunching = true
-                                await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
-                                await MainActor.run {
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = true
                                     hasLaunched = true
                                     isChangingScript = false
                                     isLaunching = false
