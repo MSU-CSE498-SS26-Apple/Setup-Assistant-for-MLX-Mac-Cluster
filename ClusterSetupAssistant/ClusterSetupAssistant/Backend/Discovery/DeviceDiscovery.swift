@@ -235,7 +235,7 @@ final class DiscoveryService {
 
     private func updateDevices(from results: Set<NWBrowser.Result>) {
 
-        var updatedSet = self.deviceSet
+        var updatedSet = Set<Device>()
 
         for result in results {
 
