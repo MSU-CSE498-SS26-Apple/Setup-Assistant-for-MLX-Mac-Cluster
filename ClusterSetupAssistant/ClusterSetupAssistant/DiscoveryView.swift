@@ -460,6 +460,7 @@ struct DiscoveredDevicesView: View {
                             .font(.system(size: 11 * 1.2))
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .animation(.easeInOut(duration: 0.25), value: selectedIndex == idx)
                     }
                 }
             }

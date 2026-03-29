@@ -46,7 +46,7 @@ struct DeviceItem: View {
                 }
             }
             .padding(.vertical, 25)
-            .padding(.horizontal, 40)
+            .padding(.horizontal, isExpanded ? 40 : 25)
                 .glassEffectWithFallback()
                 .animation(.easeInOut(duration: 0.25), value: isExpanded)
 //
