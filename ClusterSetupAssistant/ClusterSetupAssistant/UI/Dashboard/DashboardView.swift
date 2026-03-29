@@ -150,6 +150,10 @@ struct DashboardView: View {
                 startPeer(leaderDevice)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .requestContinue)) { note in
+            guard let nodeID = note.userInfo?["node_id"] as? String else { return }
+            peer?.requestContinue()
+        }
     }
     
     

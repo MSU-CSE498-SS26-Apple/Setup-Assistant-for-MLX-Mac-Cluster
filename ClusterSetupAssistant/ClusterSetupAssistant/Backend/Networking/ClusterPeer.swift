@@ -28,6 +28,13 @@ final class ClusterPeer {
     
     // MARK: - Messaging (Send)
     
+    func requestContinue() {
+        sendJSON([
+            "type": "request_continue",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
     private func sendPeerReady() {
         sendJSON([
             "type": "peer_ready",
@@ -376,6 +383,13 @@ final class ClusterPeer {
                     }
                 } catch {
                     print("[ClusterPeer] TB config failed:", error)
+                }
+            }
+            
+        case "continue_pressed":
+            if let nodeID = json["node_id"] as? String {
+                DispatchQueue.main.async {
+                    ClusterState.shared.continuePressedByNode = nodeID
                 }
             }
 

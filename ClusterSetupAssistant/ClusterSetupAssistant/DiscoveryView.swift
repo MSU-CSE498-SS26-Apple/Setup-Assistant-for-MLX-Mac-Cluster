@@ -51,10 +51,23 @@ struct DiscoveryView: View {
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
-        if clusterState.isConnectedAsPeer { return clusterState.isLeader }
-        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-        if nodeCount > 1 { return clusterState.isLeader || leaderholder.leader == nil }
+        if let pressedBy = clusterState.continuePressedByNode {
+            return clusterState.localNodeID == pressedBy
+        }
         return true
+    }
+    
+    private func handleContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.broadcastContinuePressed(by: myID)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestContinue,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+        }
     }
     
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
@@ -185,9 +198,9 @@ struct DiscoveryView: View {
 
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                 
-                // only show the warning when there are 2+ devices and we're not leader
-                if nodeCount > 1 && !clusterState.isLeader && leaderholder.leader != nil {
-                    Text("Only the leader can click Continue. Waiting for the leader…")
+                if clusterState.continuePressedByNode != nil &&
+                   clusterState.continuePressedByNode != clusterState.localNodeID {
+                    Text("Another device is setting up the cluster…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 6)
@@ -203,12 +216,11 @@ struct DiscoveryView: View {
                     .controlSize(.large)
                     
                     Button {
+                        guard canContinue else { return }
+
+                        handleContinuePressed()
+
                         if !areNodesFound.b {
-                            // block peer from advancing to graph screen
-                            guard canContinue else {
-                                print("[DiscoveryView] blocked Continue on discovery screen: not leader")
-                                return
-                            }
                             startLeader()
                             areNodesFound.b = true
                             buildGraphAndContinue()
@@ -216,22 +228,14 @@ struct DiscoveryView: View {
                         }
 
                         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-                        
-                        // block peer from continuing in multi-device mode
-                        if nodeCount > 1 && !clusterState.isLeader {
-                            print("[DiscoveryView] blocked Continue: not leader")
-                            return
-                        }
-                        
                         startLeader()
 
                         if nodeCount <= 1 {
                             navigateToLaunch = true
                             return
                         }
-                        
+
                         buildGraphAndContinue()
-                        
                         navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
                     } label: {
                         Text("Continue")

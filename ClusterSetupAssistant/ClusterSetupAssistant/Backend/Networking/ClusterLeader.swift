@@ -271,6 +271,11 @@ final class ClusterLeader {
                 if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == uuid }) {
                     GraphState.shared.graph?.nodes[index].ip = ip
                 }
+                
+            case "request_continue":
+                guard let nodeID = json["node_id"] as? String else { return }
+                print("[ClusterLeader] Received request_continue from \(nodeID)")
+                self.broadcastContinuePressed(by: nodeID)
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
@@ -279,6 +284,21 @@ final class ClusterLeader {
     }
     
     // MARK: - Messaging
+    
+    func broadcastContinuePressed(by nodeID: String) {
+        let message: [String: Any] = [
+            "type": "continue_pressed",
+            "node_id": nodeID
+        ]
+        for (connection, _) in connectedPeers {
+            guard let connection else { continue }
+            sendJSON(message, over: connection)
+        }
+        DispatchQueue.main.async {
+            ClusterState.shared.continuePressedByNode = nodeID
+        }
+        print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
+    }
 
     private func broadcastClusterState() {
         let clusterData: [String: Any] = [

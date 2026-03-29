@@ -20,6 +20,7 @@ final class ClusterState: ObservableObject {
     @Published var isConnectedAsPeer: Bool = false
     @Published var totalMemory: Int = 0
     @Published var thunderboltPorts: [TBPort] = []
+    @Published var continuePressedByNode: String? = nil
 
     // This keeps track of each node's telemetry data so live charts can be displayed for other nodes
     @Published var telemetryHistory: [String: [String: [TelemetryPoint]]] = [:]
