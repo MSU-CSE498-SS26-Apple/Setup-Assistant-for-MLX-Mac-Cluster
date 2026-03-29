@@ -62,6 +62,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(areNodesFound)
                 .environment(leaderHolder)
                 .environment(discoveryService)
+                .environment(pythonEnvironment)
         }
             .menuBarExtraStyle(.window)
         
@@ -71,6 +72,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(areNodesFound)
                 .environment(leaderHolder)
                 .environment(discoveryService)
+                .environment(pythonEnvironment)
                 .frame(width: 900, height: 550)
         }
             .windowStyle(.hiddenTitleBar)
