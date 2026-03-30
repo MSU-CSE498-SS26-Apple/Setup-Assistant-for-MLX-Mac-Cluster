@@ -274,8 +274,6 @@ final class ClusterPeer {
                 self.tbMonitor = nil
                 DispatchQueue.main.async {
                     ClusterState.shared.isConnectedAsPeer = false
-                    ClusterState.shared.peers = []
-                    ClusterState.shared.totalPeers = 0
                 }
 
             case .ready:
