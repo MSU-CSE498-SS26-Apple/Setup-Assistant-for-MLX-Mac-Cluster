@@ -46,6 +46,12 @@ struct PythonCommands: Commands {
                 }
                 .pickerStyle(.inline)
             }
+            
+            Divider()
+            
+            Button("Refresh Interpreters") {
+                let _ = pythonEnvironment.refreshIfNeeded()
+            }
         }
     }
 }
