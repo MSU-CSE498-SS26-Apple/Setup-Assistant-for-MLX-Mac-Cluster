@@ -36,6 +36,11 @@ struct LaunchView: View {
                         return
                     }
                     pythonFilesInFolder = pythonFiles
+                    
+                    if let mainFile = pythonFilesInFolder.first(where: {$0.lastPathComponent == "main.py"}) {
+                        selectedEntryPoint = mainFile
+                    }
+                    
                     selectedFolderURL = url
                     print("Selected folder:", url.lastPathComponent)
                 } else {
