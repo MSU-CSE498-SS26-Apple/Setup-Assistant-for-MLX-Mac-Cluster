@@ -243,6 +243,22 @@ struct DiscoveryView: View {
                 }
 
                 HStack {
+                    // back button graph to discovery
+                    if areNodesFound.b {
+                        Button {
+                            areNodesFound.b = false
+                        } label: {
+                            HStack {
+                                Image(systemName: "chevron.left")
+                                Text("Back")
+                            }
+                                .frame(width: 100, height: 25)
+                        }
+                        .controlSize(.large)
+                        .foregroundColor(.blue)
+                    }
+                    
+                    
                     Button {
                         dismissWindow(id: "setup")
                     } label: {
