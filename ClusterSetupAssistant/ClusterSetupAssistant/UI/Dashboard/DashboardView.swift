@@ -109,6 +109,25 @@ struct DashboardView: View {
     @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
     @State private var isCheckingBackend = false
     
+    private var refreshWarning: String {
+        // another device has joined
+        let devicePart = devices.devices
+            .map { $0.hostname }
+            .sorted()
+            .joined(separator: "|")
+        
+        // another interpreter added
+        let interpreterPart = pythonEnvironment.installations
+            .map { "\($0.resolvedExecutablePath)-\($0.mlxAvailable)" }
+            .sorted()
+            .joined(separator: "|")
+        
+        // different interpreter selected
+        let selectedPart = pythonEnvironment.selectedInterpreter?.resolvedExecutablePath ?? "none"
+        
+        return devicePart + "||" + interpreterPart + "||" + selectedPart
+    }
+    
     var body: some View {
         ZStack {
             switch panelMode {
@@ -121,10 +140,14 @@ struct DashboardView: View {
             }
         }
         .animation(.default, value: panelMode)
-        .onChange(of: devices.devices.map { $0.hostname }) { _, _ in
-                // trigger refresh of warningsAndTips
-                updateWarningsAndTips()
-            }
+//        .onChange(of: devices.devices.map { $0.hostname }) { _, _ in
+//                // trigger refresh of warningsAndTips
+//                updateWarningsAndTips()
+//            }
+        .onChange(of: refreshWarning) { _, _ in
+            updateWarningsAndTips()
+        }
+        
     }
 
 

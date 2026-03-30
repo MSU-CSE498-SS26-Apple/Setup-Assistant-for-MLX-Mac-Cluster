@@ -49,7 +49,7 @@ struct PythonCommands: Commands {
             
             Divider()
             
-            Button("Refresh Interpreters") {
+            Button("Refresh Interpreters and MLX installations") {
                 let _ = pythonEnvironment.refreshIfNeeded()
             }
         }
