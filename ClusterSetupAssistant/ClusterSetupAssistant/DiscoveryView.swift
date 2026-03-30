@@ -131,6 +131,31 @@ struct DiscoveryView: View {
                         Spacer()
                             .frame(height: 30 - 20)
                         
+                        if pythonEnvironment.installations.isEmpty {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text("There are no Python interpreters available on this device.")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                            }
+                                .foregroundStyle(.red)
+                                                    
+                        } else {
+                            // no mlx on any interpreter
+                            if !pythonEnvironment.hasMLXAvailable {
+                                HStack {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                    Text("MLX is not installed on any Python interpreters.")
+                                        .font(.caption)
+                                        .fontWeight(.medium)
+                                }
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        
+                        Spacer()
+
+
                         Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
