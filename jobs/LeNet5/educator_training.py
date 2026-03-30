@@ -89,6 +89,12 @@ def main():
     if rank == 0:
         model     = LeNet5Conv1()
         model.load_weights(f"{model_folder}conv1_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        # just adding more noise
+        model.update({k: v + 0.1 * mx.random.normal(v.shape) for k, v in model.parameters().items()})
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
 
         input_data = load_and_preprocess_images(image_paths)
@@ -127,6 +133,12 @@ def main():
     elif rank == 1:
         model     = LeNet5Conv2()
         model.load_weights(f"{model_folder}conv2_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        # just adding more noise
+        model.update({k: v + 0.1 * mx.random.normal(v.shape) for k, v in model.parameters().items()})
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
 
         for epoch in range(NUM_EPOCHS):
@@ -170,6 +182,12 @@ def main():
     elif rank == 2:
         model     = LeNet5FC()
         model.load_weights(f"{model_folder}fc_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        # just adding more noise
+        model.update({k: v + 0.1 * mx.random.normal(v.shape) for k, v in model.parameters().items()})
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
         targets   = mx.array(labels)
 
