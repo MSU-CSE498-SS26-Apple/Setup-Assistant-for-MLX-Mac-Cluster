@@ -44,6 +44,12 @@ struct PythonCommands: Commands {
                 }
                 .pickerStyle(.inline)
             }
+            
+            Divider()
+            
+            Button("Refresh Interpreters and MLX installations") {
+                let _ = pythonEnvironment.refreshIfNeeded()
+            }
         }
     }
 }

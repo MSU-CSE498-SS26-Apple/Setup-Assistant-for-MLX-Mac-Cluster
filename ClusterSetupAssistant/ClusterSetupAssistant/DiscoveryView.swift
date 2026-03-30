@@ -14,6 +14,7 @@ struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -34,6 +35,38 @@ struct DiscoveryView: View {
         }
         return true
     }
+    
+    private var incompatibleDevices: [DeviceInfo] {
+            let minimumMajor = 26
+            let minimumMinor = 2
+            
+            return devices.devices.filter { device in
+                let versionString = device.macOSVersion
+                
+                // Remove prefix
+                var cleanVersion = versionString
+                if cleanVersion.hasPrefix("Version ") {
+                    cleanVersion = String(cleanVersion.dropFirst("Version ".count))
+                }
+                
+                cleanVersion = cleanVersion.components(separatedBy: " (").first ?? cleanVersion
+                
+                let components = cleanVersion.split(separator: ".").map(String.init)
+                
+                guard components.count >= 2,
+                      let major = Int(components[0]),
+                      let minor = Int(components[1]) else {
+                    print("Failed to parse version: \(versionString) -> \(cleanVersion)")
+                    return true
+                }
+                
+                //print("Device: \(device.deviceName), parsed version: \(major).\(minor), incompatible: \(major < minimumMajor || (major == minimumMajor && minor < minimumMinor))")
+                
+                if major < minimumMajor { return true }
+                if major == minimumMajor && minor < minimumMinor { return true }
+                return false
+            }
+        }
     
     private func handleContinuePressed() {
         let myID = clusterState.localNodeID ?? localNodeID
@@ -98,6 +131,31 @@ struct DiscoveryView: View {
                         Spacer()
                             .frame(height: 30 - 20)
                         
+                        if pythonEnvironment.installations.isEmpty {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text("There are no Python interpreters available on this device.")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                            }
+                                .foregroundStyle(.red)
+                                                    
+                        } else {
+                            // no mlx on any interpreter
+                            if !pythonEnvironment.hasMLXAvailable {
+                                HStack {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                    Text("MLX is not installed on any Python interpreters.")
+                                        .font(.caption)
+                                        .fontWeight(.medium)
+                                }
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        
+                        Spacer()
+
+
                         Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
@@ -185,6 +243,22 @@ struct DiscoveryView: View {
                 }
 
                 HStack {
+                    // back button graph to discovery
+                    if areNodesFound.b {
+                        Button {
+                            areNodesFound.b = false
+                        } label: {
+                            HStack {
+                                Image(systemName: "chevron.left")
+                                Text("Back")
+                            }
+                                .frame(width: 100, height: 25)
+                        }
+                        .controlSize(.large)
+                        .foregroundColor(.blue)
+                    }
+                    
+                    
                     Button {
                         dismissWindow(id: "setup")
                     } label: {
