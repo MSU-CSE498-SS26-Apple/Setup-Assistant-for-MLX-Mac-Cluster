@@ -14,6 +14,7 @@ struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -34,6 +35,38 @@ struct DiscoveryView: View {
         }
         return true
     }
+    
+    private var incompatibleDevices: [DeviceInfo] {
+            let minimumMajor = 26
+            let minimumMinor = 2
+            
+            return devices.devices.filter { device in
+                let versionString = device.macOSVersion
+                
+                // Remove prefix
+                var cleanVersion = versionString
+                if cleanVersion.hasPrefix("Version ") {
+                    cleanVersion = String(cleanVersion.dropFirst("Version ".count))
+                }
+                
+                cleanVersion = cleanVersion.components(separatedBy: " (").first ?? cleanVersion
+                
+                let components = cleanVersion.split(separator: ".").map(String.init)
+                
+                guard components.count >= 2,
+                      let major = Int(components[0]),
+                      let minor = Int(components[1]) else {
+                    print("Failed to parse version: \(versionString) -> \(cleanVersion)")
+                    return true
+                }
+                
+                //print("Device: \(device.deviceName), parsed version: \(major).\(minor), incompatible: \(major < minimumMajor || (major == minimumMajor && minor < minimumMinor))")
+                
+                if major < minimumMajor { return true }
+                if major == minimumMajor && minor < minimumMinor { return true }
+                return false
+            }
+        }
     
     private func handleContinuePressed() {
         let myID = clusterState.localNodeID ?? localNodeID
