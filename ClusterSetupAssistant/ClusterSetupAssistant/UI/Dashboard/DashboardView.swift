@@ -49,7 +49,7 @@ enum PanelMode {
 }
 
 struct WarningTip: Identifiable {
-    let id = UUID()
+    let id: String
     let type: TipType
     let message: String
 
@@ -74,6 +74,42 @@ struct WarningTip: Identifiable {
     }
 }
 
+extension WarningTip.TipType {
+    var backgroundColor: Color {
+        switch self {
+        case .warning: return Color.orange.opacity(0.15)
+        case .tip: return Color.blue.opacity(0.15)
+        case .info: return Color.gray.opacity(0.15)
+        }
+    }
+}
+
+// reusable ignore button
+struct IgnoreButton: View {
+    let tipID: String
+    let onIgnore: (String) -> Void
+    
+    @State private var ignoreIsHovering = false
+    
+    var body: some View {
+        Button {
+            withAnimation {
+                onIgnore(tipID)
+            }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.caption)
+                .foregroundColor(ignoreIsHovering ? .red : .secondary)
+                .padding(4)
+                .background(ignoreIsHovering ? Color.red.opacity(0.2) : Color.clear)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            ignoreIsHovering = hovering
+        }
+    }
+}
 
 struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
@@ -108,6 +144,7 @@ struct DashboardView: View {
     @State private var isWarningsHovering = false
     @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
     @State private var isCheckingBackend = false
+    @State private var ignoredWarnings: Set<String> = []
     
     private var refreshWarning: String {
         // another device has joined
@@ -299,11 +336,26 @@ struct DashboardView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(warningsAndTips) { tip in
-                            HStack(spacing: 8) {
+                            HStack(spacing: 10) {
                                 Image(systemName: tip.type.iconName)
                                     .foregroundColor(tip.type.color)
+                                
                                 Text(tip.message)
+                                    .font(.callout)
+                                    .foregroundStyle(.primary)
+                                
+                                Spacer()
+                                
+                                IgnoreButton(tipID: tip.id) { id in
+                                    ignoredWarnings.insert(id)
+                                    warningsAndTips.removeAll { $0.id == id }
+                                }
                             }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(tip.type.backgroundColor)
+                            )
                         }
                     }
                 }
@@ -442,6 +494,7 @@ struct DashboardView: View {
                     let deviceName = outdatedDevices.first?.deviceName ?? "A device"
                     warningList.append(
                         WarningTip(
+                            id: "outdated_macOS_\(deviceName)",
                             type: .warning,
                             message: "\(deviceName) needs macOS 26.3.1 update"
                         )
@@ -454,6 +507,7 @@ struct DashboardView: View {
                         let remainingCount = outdatedDevices.count - 3
                         warningList.append(
                             WarningTip(
+                                id: "outdated_macOS_\(namesString)",
                                 type: .warning,
                                 message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS 26.4 update"
                             )
@@ -461,6 +515,7 @@ struct DashboardView: View {
                     } else {
                         warningList.append(
                             WarningTip(
+                                id: "outdated_macOS_\(namesString)",
                                 type: .warning,
                                 message: "Multiple devices need macOS 26.3.1 update: \(namesString)"
                             )
@@ -507,6 +562,7 @@ struct DashboardView: View {
                 if !selectedInterpreter.mlxAvailable {
                     warningList.append(
                         WarningTip(
+                            id: "no_MLX_\(selectedInterpreter.displayName)",
                             type: .warning,
                             message: "MLX is not installed in the selected Python interpreter. Run: pip install mlx"
                         )
@@ -519,6 +575,7 @@ struct DashboardView: View {
                     if let latest = latestMLXVersion, mlxVersion != latest {
                         warningList.append(
                             WarningTip(
+                                id: "outdated_MLX_\(selectedInterpreter.displayName)",
                                 type: .tip,
                                 message: "MLX \(mlxVersion) is installed. Latest is \(latest). Run: pip install --upgrade mlx"
                             )
@@ -537,6 +594,7 @@ struct DashboardView: View {
                         if !backend.metalAvailable {
                             warningList.append(
                                 WarningTip(
+                                    id: "no_metal_\(selectedInterpreter.displayName)",
                                     type: .info,
                                     message: "Metal backend is not available, MLX is running on CPU. For better performance, use an Apple Silicon Mac with Metal GPU support."
                                 )
@@ -565,6 +623,7 @@ struct DashboardView: View {
                 // Add storage related warnings here if needed
                 warningList.append(
                     WarningTip(
+                        id: "small_RAM_\(clusterState.totalMemory)",
                         type: .info,
                         message: "Your current cluster's combined RAM is \(clusterState.totalMemory) GB. Consider upgrading to a cluster with a larger unified RAM if you wish to run larger models."
                     )
@@ -572,7 +631,7 @@ struct DashboardView: View {
             }
             
             await MainActor.run {
-                warningsAndTips = warningList
+                warningsAndTips = warningList.filter { !ignoredWarnings.contains($0.id) }
             }
         }
     }
