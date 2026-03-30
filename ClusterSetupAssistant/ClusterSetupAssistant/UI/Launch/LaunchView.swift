@@ -328,24 +328,6 @@ struct LaunchView: View {
             .padding(.horizontal, 32)
 //            .frame(maxWidth: 560)
 
-            Group {
-                if !lastStatusLine.isEmpty {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color.accentColor)
-//                            .frame(width: 6, height: 6)
-                        Text(lastStatusLine)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 32)
-                    .padding(.top, 12)
-                    .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: lastStatusLine)
-
             Spacer()
 
             VStack(spacing: 12) {
@@ -449,7 +431,7 @@ struct LaunchView: View {
                 .padding(.bottom, 20)
             }
         }
-//        .frame(maxWidth: .infinity, maxHeight: .infinity)
+     //   .frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
