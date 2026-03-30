@@ -156,6 +156,7 @@ struct LaunchView: View {
                 }
             }
         }
+        .frame(height: 170)
         .buttonStyle(.plain)
         .onHover { hovering in isFolderHovered = hovering }
         .fileImporter(
