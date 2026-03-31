@@ -6,6 +6,7 @@
 
 import Network
 import Foundation
+import ServiceManagement
 
 private func ts() -> String {
     let f = DateFormatter()
@@ -47,9 +48,33 @@ final class ClusterLeader {
     // Telemetry
     private var telemetryTimer: Timer?
     
+    
+    // xpc
+    static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
+    static var helperServicePlist: String { helperServiceName + ".plist" }
+    
+    private let helperConnection: NSXPCConnection
+    
+    
     // MARK: - Lifecycle
 
     init(nodeID: String, devices: Devices) {
+        // Register root helper for ip commands
+        let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
+        do {
+            try daemonService.register()
+        } catch {
+            print("[XPC] Daemon registration failed:", error)
+        }
+        
+        // XPC — helper (privileged commands)
+        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
+        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
+        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
+        helperConn.resume()
+        self.helperConnection = helperConn
+        
         self.nodeID = nodeID
         self.devices = devices
     }
@@ -664,8 +689,16 @@ final class ClusterLeader {
         echo "[TB] READY \(c.interface)"
         """ }.joined(separator: "\n")
 
-        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
-
+//        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+        
+        guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+            print("[XPC] Failed to get helper proxy")
+            return
+        }
+        proxy.runCommand(cmd: leaderScript) { result in
+            print("[XPC] Command output:", result)
+        }
+        
         for config in leaderConfigs {
             if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
                 connectedPeers[idx].info["ip_addresses"] = [config.ip]
@@ -975,8 +1008,16 @@ final class ClusterLeader {
             }.joined(separator: "\n")
 
             // Execute script with admin privileges
-            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+//            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
 
+            guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+                print("[XPC] Failed to get helper proxy")
+                return
+            }
+            proxy.runCommand(cmd: leaderScript) { result in
+                print("[XPC] Command output:", result)
+            }
+            
             // Update leader's IP in cluster state
             for config in leaderConfigs {
                 print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
