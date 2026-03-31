@@ -9,40 +9,6 @@ import SwiftUI
 import Network
 import Foundation
 
-enum NodeState {
-    case notSetup
-    case setupInProgress
-    case ready
-    case running
-
-    var color: Color {
-        switch self {
-        case .notSetup: return .red
-        case .setupInProgress: return .yellow
-        case .ready: return .green
-        case .running: return .blue
-        }
-    }
-
-    var statusText: String {
-        switch self {
-        case .notSetup: return "Not Setup"
-        case .setupInProgress: return "Setup In Progress"
-        case .ready: return "Ready"
-        case .running: return "Running"
-        }
-    }
-
-    var jobText: String {
-        switch self {
-        case .notSetup: return ""
-        case .setupInProgress: return ""
-        case .ready: return "No Job Running on Cluster"
-        case .running: return "Qwen/Qwen-3b-Instruct-2507"
-        }
-    }
-}
-
 enum PanelMode {
     case main
     case warnings
@@ -130,14 +96,14 @@ struct DashboardView: View {
     
     @Environment(\.openWindow) private var openWindow
     
-    @State var nodeState: NodeState = .running
+    @State var nodeState = NodeState()
     @State private var panelMode: PanelMode = .main
     @State private var warningsAndTips: [WarningTip] = []
     
     @ObservedObject private var clusterState = ClusterState.shared
 
     var isSetup: Bool {
-        nodeState != .notSetup && nodeState != .setupInProgress
+        nodeState.state != .notSetup && nodeState.state != .setupInProgress
     }
 
     @State private var IsSetupHovering = false
@@ -201,12 +167,12 @@ struct DashboardView: View {
 
                         Spacer()
 
-                        Text(nodeState.statusText)
+                        Text(nodeState.state.statusText)
                             .font(.callout)
                             .foregroundColor(.secondary)
 
                         Circle()
-                            .fill(nodeState.color)
+                            .fill(nodeState.state.color)
                             .frame(width: 6, height: 6)
                     }
 
@@ -222,7 +188,7 @@ struct DashboardView: View {
                     Divider()
 
                     HStack {
-                        Text(nodeState.jobText)
+                        Text(nodeState.state.jobText)
                             .font(.callout)
                             .foregroundColor(.secondary)
                         Spacer()
@@ -268,7 +234,7 @@ struct DashboardView: View {
                 Button(action: {
                     self.startLeader()
                     // Add new data
-                    nodeState = .setupInProgress
+                    nodeState.state = .setupInProgress
                     openWindow(id: "setup")
                 }) {
                     HStack {
