@@ -171,6 +171,12 @@ struct DiscoveryView: View {
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
+                                        .onAppear{
+                                            if clusterState.isLeader {
+                                                leaderholder.leader?.leaderViewChanged(to: .graph)
+                                            }
+                                        }
+
                                 }
                                 Spacer().frame(height: 40)
                                 
