@@ -116,6 +116,7 @@ struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
     @Environment(DiscoveryService.self) private var discoveryService: DiscoveryService
     @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager: NavigationManager
     
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
@@ -460,6 +461,8 @@ struct DashboardView: View {
                     connection: connection,
                     nodeID: localNodeID
                 )
+                
+                newPeer.setNavigationManager(navigationManager)
 
                 self.peer = newPeer
                 newPeer.start()

@@ -20,6 +20,8 @@ final class ClusterPeer {
     private var didSendHello = false
     private var didReceiveAck = false
     
+    private weak var navigationManager: NavigationManager?
+    
     // xpc
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
@@ -461,9 +463,26 @@ final class ClusterPeer {
                     ClusterState.shared.continuePressedByNode = nodeID
                 }
             }
+            
+        case "view_change":
+            guard let viewRaw = json["view"] as? String,
+                  let view = NavigationManager.ViewType(rawValue: viewRaw) else { return }
+            
+            print("[Peer] Leader changed view to: \(view.rawValue)")
+            
+            DispatchQueue.main.async {
+                self.navigationManager?.navigateTo(view)
+            }
+
 
         default:
             print("Unknown message type:", type)
         }
     }
+    
+    // MARK: View Change
+    func setNavigationManager(_ manager: NavigationManager) {
+        self.navigationManager = manager
+    }
+
 }

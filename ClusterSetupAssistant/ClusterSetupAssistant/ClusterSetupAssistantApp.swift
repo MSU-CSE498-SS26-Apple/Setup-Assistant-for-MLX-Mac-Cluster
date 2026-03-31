@@ -39,6 +39,7 @@ struct ClusterSetupAssistantApp: App {
     var discoveryService = DiscoveryService()
     
     var pythonEnvironment = PythonEnvironment()
+    var navigationManager = NavigationManager()
 
     init() {
         
@@ -62,6 +63,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(leaderHolder)
                 .environment(discoveryService)
                 .environment(pythonEnvironment)
+                .environment(navigationManager)
         }
             .menuBarExtraStyle(.window)
         
@@ -72,6 +74,7 @@ struct ClusterSetupAssistantApp: App {
                 .environment(leaderHolder)
                 .environment(discoveryService)
                 .environment(pythonEnvironment)
+                .environment(navigationManager)
                 .frame(width: 900, height: 550)
         }
         .windowResizability(.contentSize)

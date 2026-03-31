@@ -15,6 +15,7 @@ struct DiscoveryView: View {
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
     @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -28,6 +29,7 @@ struct DiscoveryView: View {
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
+    @State private var navigateToGraph = false
     
     private var canContinue: Bool {
         if let pressedBy = clusterState.continuePressedByNode {
@@ -300,8 +302,41 @@ struct DiscoveryView: View {
                 }
                 .frame(height: 80)
             }
+            .navigationDestination(isPresented: $navigateToGraph) {
+                if !clusterState.isLeader{
+                    PeerGraphView()
+                }
+            }
             .navigationDestination(isPresented: $navigateToLaunch) {
-                LaunchView()
+                if clusterState.isLeader{
+                    LaunchView()
+                        .onAppear{
+                            if clusterState.isLeader {
+                                leaderholder.leader?.leaderViewChanged(to: .launch)
+                            }
+                        }
+                } else {
+                    PeerLaunchView()
+                }
+
+            }
+        }
+        .onChange(of: navigationManager.navigateToLaunch) { oldValue, newValue in
+            print("[DiscoveryView] navigateToLaunch changed to: \(newValue), isLeader: \(clusterState.isLeader)")
+            if newValue {
+                navigateToLaunch = true
+                print("navigating to: PeerLaunchView")
+            } else {
+                navigateToLaunch = false
+            }
+        }
+        .onChange(of: navigationManager.navigateToGraph) { oldValue, newValue in
+            print("[DiscoveryView] navigateToGraph changed to: \(newValue), isLeader: \(clusterState.isLeader)")
+            if newValue {
+                navigateToGraph = true
+                print("navigating to: PeerGraphView")
+            } else {
+                navigateToGraph = false
             }
         }
         .sheet(isPresented: $firstLaunch) {
@@ -563,5 +598,95 @@ struct DiscoveredDevicesView: View {
                 endPoint: .trailing
             )
         )
+    }
+}
+
+struct PeerLaunchView: View {
+    @Environment(LeaderHolder.self) private var leaderholder
+    @ObservedObject private var clusterState = ClusterState.shared
+    
+    var body: some View {
+        VStack(spacing: 30) {
+            Spacer()
+            
+            Image(systemName: "applescript.fill")
+                .font(.system(size: 70))
+                .foregroundColor(.blue)
+                .symbolEffect(.pulse)
+            
+            Text("Ready to Launch MLX Job")
+                .font(.largeTitle)
+                .bold()
+            
+            VStack(spacing: 12) {
+                Text("The cluster leader is preparing the launch")
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                
+                Text("Continue on the Cluster Leader")
+                    .font(.headline)
+                    .foregroundColor(.blue)
+            }
+            .multilineTextAlignment(.center)
+            
+            Spacer()
+                .frame(height: 150)
+        }
+        .frame(width: 700, height: 500)
+        .padding()
+    }
+}
+
+
+struct PeerGraphView: View {
+    @Environment(LeaderHolder.self) private var leaderholder
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
+    
+    var body: some View {
+        VStack(spacing: 30) {
+            Spacer()
+            
+            Image(systemName: "chart.xyaxis.line")
+                .font(.system(size: 70))
+                .foregroundColor(.blue)
+                .symbolEffect(.pulse)
+            
+            Text("Cluster Topology Ready")
+                .font(.largeTitle)
+                .bold()
+            
+            VStack(spacing: 12) {
+                Text("The cluster leader is confirming the  cluster topology")
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                
+                Text("Continue on the Cluster Leader")
+                    .font(.headline)
+                    .foregroundColor(.blue)
+            }
+            .multilineTextAlignment(.center)
+            
+            if let graph = graphState.graph {
+                let nodeCount = graph.nodes.count
+                
+                VStack(spacing: 8) {
+                    HStack(spacing: 20) {
+                        Label("\(nodeCount) Nodes", systemImage: "square.stack.3d.up")
+                            .font(.title3)
+                    }
+                    .foregroundColor(.secondary)
+                    .padding(.top, 16)
+                }
+            }
+            
+            Spacer()
+                .frame(height: 125)
+        }
+        .frame(width: 700, height: 500)
+        .padding()
+        .onAppear {
+            print("[PeerGraphView] Peer is viewing cluster topology")
+        }
     }
 }

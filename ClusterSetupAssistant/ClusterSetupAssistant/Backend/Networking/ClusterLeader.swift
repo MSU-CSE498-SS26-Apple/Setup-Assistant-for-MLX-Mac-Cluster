@@ -55,6 +55,9 @@ final class ClusterLeader {
     
     private let helperConnection: NSXPCConnection
     
+    // screen sync
+    private weak var navigationManager: NavigationManager?
+    
     
     // MARK: - Lifecycle
 
@@ -1393,5 +1396,65 @@ final class ClusterLeader {
 
         return pairs
     }
+    
+    // MARK: Broadcasting View Change
+    
+    func setNavigationManager(_ manager: NavigationManager) {
+        self.navigationManager = manager
+    }
+    
+    func broadcastViewChange(to view: NavigationManager.ViewType) {
+        let message: [String: Any] = [
+            "type": "view_change",
+            "view": view.rawValue,
+            "timestamp": Date().timeIntervalSince1970
+        ]
+        
+        print("[ClusterLeader] Broadcasting view change to: \(view.rawValue)")
+        
+        for (connection, _) in connectedPeers {
+            guard let connection else { continue }
+            sendJSON(message, over: connection)
+        }
+    }
+    
+    func leaderViewChanged(to view: NavigationManager.ViewType) {
+        // Update leader navigation manager
+        navigationManager?.navigateTo(view)
+        
+        if view == .graph {
+            sendGraphToPeers()
+        }
+
+        broadcastViewChange(to: view)
+    }
+    
+    func sendGraphToPeers() {
+        guard let graph = GraphState.shared.graph else {
+            print("[ClusterLeader] Cannot send graph - graph is nil")
+            return
+        }
+        
+        do {
+            let data = try JSONEncoder().encode(graph)
+            let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            
+            var message = json
+            message["type"] = "graph_update"
+            
+            print("[ClusterLeader] Sending graph_update to \(connectedPeers.count) peers")
+            print("[ClusterLeader] Graph has \(graph.nodes.count) nodes and \(graph.edges.count) edges")
+            
+            for (connection, _) in connectedPeers {
+                if let connection {
+                    sendJSON(message, over: connection)
+                }
+            }
+        } catch {
+            print("[ClusterLeader] Failed to send graph_update: \(error)")
+        }
+    }
+
+
 
 } // end ClusterLeader
