@@ -172,21 +172,37 @@ struct DiscoveryView: View {
                                 }
                                 Spacer().frame(height: 40)
                                 
-                                Text(
-                                    hasConnections
-                                    ? "Ring Topology Detected"
-                                    : (devices.devices.count <= 1
-                                       ? "No Thunderbolt connections detected.\nSingle-device mode — click Continue."
-                                       : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
-                                      )
-                                )
-                                .font(hasConnections ? .largeTitle : .title3)
-                                .multilineTextAlignment(.center)
-                                .foregroundColor(hasConnections ? .primary : .black)
-                                .frame(height: 60)
-                                .bold()
-                                
-                                Spacer().frame(height: 10)
+                                if hasConnections {
+                                    Text("Ring Topology Detected")
+                                        .font(.largeTitle)
+                                        .bold()
+                                        .frame(height: 60)
+                                } else if devices.devices.count <= 1 {
+                                    VStack(spacing: 4) {
+                                        Text("Single-Device Mode")
+                                            .font(.title2)
+                                            .bold()
+                                        Text("MLX will run locally on this Mac.")
+                                            .font(.body)
+                                            .foregroundStyle(.secondary)
+                                        Text("Connect another Mac via Thunderbolt to enable distributed training.")
+                                            .font(.body)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 100)
+                                } else {
+                                    VStack(spacing: 4) {
+                                        Text("No Thunderbolt Connections Detected")
+                                            .font(.title2)
+                                            .bold()
+                                        Text("Connect Thunderbolt cables between devices")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 60)
+                                }
                                 
                             } else {
                                 ProgressView("Building topology…")
@@ -209,11 +225,6 @@ struct DiscoveryView: View {
                 ZStack {
                     if !areNodesFound.b {
                         Text("Click continue once all your devices are connected.")
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity)
-                    } else {
-                        Text("Click continue to proceed with set up.")
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
