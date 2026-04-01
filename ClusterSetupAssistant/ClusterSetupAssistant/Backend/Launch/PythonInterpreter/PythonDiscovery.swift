@@ -377,14 +377,8 @@ extension PythonInterpreterDiscovery {
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             
             if process.terminationStatus == 0 && !output.isEmpty {
-                // Check if output is version number
-                if output.range(of: #"^\d+\.\d+\.\d+"#, options: .regularExpression) != nil {
-                    print("[MLX Check] Found MLX version: \(output)")
-                    return (true, output)
-                } else if output.contains("MLX_AVAILABLE") {
-                    print("[MLX Check] MLX available but version format unrecognized")
-                    return (true, "installed")
-                }
+                print("[MLX Check] Found MLX version: \(output)")
+                return (true, output)
             }
             
             // check for error
