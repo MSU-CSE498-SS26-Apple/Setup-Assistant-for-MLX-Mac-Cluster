@@ -9,6 +9,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LaunchView: View {
+    @Environment(\.dismiss) private var dismiss
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
@@ -335,6 +336,18 @@ struct LaunchView: View {
                 Divider()
 
                 HStack(spacing: 12) {
+                    Button(action: {
+                        dismiss()
+                    }) {
+                        HStack {
+                            Image(systemName: "chevron.left")
+                            Text("Back")
+                        }
+                        .frame(height: 25)
+                    }
+                    .controlSize(.large)
+                    .foregroundColor(.blue)
+                    
                     NavigationLink(destination: ClusterMonitorView()) {
                         HStack(spacing: 6) {
                             Image(systemName: "server.rack")
@@ -432,7 +445,8 @@ struct LaunchView: View {
                 .padding(.bottom, 20)
             }
         }
-     //   .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationBarBackButtonHidden(true)
+        //.frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
