@@ -360,7 +360,6 @@ extension PythonInterpreterDiscovery {
     public func checkMLX(at path: String) -> (available: Bool, version: String?) {
         print("[MLX Check] Checking MLX at path: \(path)")
         
-        // Try mlx.core.__version__ (this works based on your test)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["-c", "import mlx.core as mx; print(mx.__version__)"]
@@ -377,11 +376,8 @@ extension PythonInterpreterDiscovery {
             let output = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             
-//            print("[MLX Check] Process exit code: \(process.terminationStatus)")
-//            print("[MLX Check] Raw output: '\(output)'")
-            
             if process.terminationStatus == 0 && !output.isEmpty {
-                // Check if output is a valid version number (contains digits and dots)
+                // Check if output is version number
                 if output.range(of: #"^\d+\.\d+\.\d+"#, options: .regularExpression) != nil {
                     print("[MLX Check] Found MLX version: \(output)")
                     return (true, output)
