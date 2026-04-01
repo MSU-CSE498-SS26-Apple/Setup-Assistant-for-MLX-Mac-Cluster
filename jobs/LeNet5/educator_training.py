@@ -21,6 +21,16 @@ labels = [1, 8, 5, 5]
 NUM_EPOCHS = 5
 
 
+def add_noise(params, scale=0.1):
+    if isinstance(params, mx.array):
+        return params + scale * mx.random.normal(params.shape)
+    elif isinstance(params, dict):
+        return {k: add_noise(v, scale) for k, v in params.items()}
+    elif isinstance(params, list):
+        return [add_noise(v, scale) for v in params]
+    return params
+
+
 class LeNet5Conv1(nn.Module):
     def __init__(self):
         super().__init__()
@@ -89,6 +99,11 @@ def main():
     if rank == 0:
         model     = LeNet5Conv1()
         model.load_weights(f"{model_folder}conv1_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        model.update(add_noise(model.parameters()))
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
 
         input_data = load_and_preprocess_images(image_paths)
@@ -110,7 +125,6 @@ def main():
             mx.eval(grads_received)
 
             # backward pass using received gradients
-            # backward pass using received gradients
             def rank0_loss(m):
                 return mx.sum(m(input_data) * grads_received)
 
@@ -127,6 +141,11 @@ def main():
     elif rank == 1:
         model     = LeNet5Conv2()
         model.load_weights(f"{model_folder}conv2_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        model.update(add_noise(model.parameters()))
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
 
         for epoch in range(NUM_EPOCHS):
@@ -170,6 +189,11 @@ def main():
     elif rank == 2:
         model     = LeNet5FC()
         model.load_weights(f"{model_folder}fc_weights.safetensors")
+
+        # randomize weights slightly to reduce initial accuracy and show training improvement
+        model.update(add_noise(model.parameters()))
+        mx.eval(model.parameters())
+
         optimizer = optim.SGD(learning_rate=0.01)
         targets   = mx.array(labels)
 

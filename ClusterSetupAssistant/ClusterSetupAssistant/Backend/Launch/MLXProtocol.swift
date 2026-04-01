@@ -99,4 +99,6 @@ enum MLXJobStatus: String, Codable {
 extension Notification.Name {
     static let mlxStatusUpdate = Notification.Name("mlxStatusUpdate")
     static let mlxLaunchError = Notification.Name("mlxLaunchError")
+    static let requestContinue = Notification.Name("requestContinue")
+    static let requestLaunch = Notification.Name("requestLaunch")
 }

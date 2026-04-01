@@ -6,6 +6,7 @@
 
 import Foundation
 import Network
+import ServiceManagement
 
 final class ClusterPeer {
     
@@ -19,14 +20,81 @@ final class ClusterPeer {
     private var didSendHello = false
     private var didReceiveAck = false
     
+    // xpc
+    static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
+    static var helperServicePlist: String { helperServiceName + ".plist" }
+    
+    private let helperConnection: NSXPCConnection
+    
     // MARK: - Lifecycle
 
     init(connection: NWConnection, nodeID: String) {
+        // Register root helper for ip commands
+        let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
+        do {
+            try daemonService.register()
+        } catch {
+            print("[XPC] Daemon registration failed:", error)
+        }
+        
+        // XPC — helper (privileged commands)
+        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
+        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
+        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
+        helperConn.resume()
+        self.helperConnection = helperConn
+        
         self.connection = connection
         self.nodeID = nodeID
     }
     
     // MARK: - Messaging (Send)
+    
+    func requestLaunch(folderURL: URL, entryPointURL: URL) {
+        guard
+            let scriptString = try? String(contentsOf: entryPointURL),
+            let scriptData = scriptString.data(using: .utf8)
+        else {
+            print("[ClusterPeer] requestLaunch: failed to read script")
+            return
+        }
+
+        let scriptBase64 = scriptData.base64EncodedString()
+        let scriptRelativePath = entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+
+        var assets: [[String: String]] = []
+        if let enumerator = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: nil) {
+            for case let fileURL as URL in enumerator {
+                if fileURL.hasDirectoryPath { continue }
+                if let data = try? Data(contentsOf: fileURL) {
+                    let relative = fileURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+                    assets.append([
+                        "relativePath": relative,
+                        "base64Data": data.base64EncodedString()
+                    ])
+                }
+            }
+        }
+
+        sendJSON([
+            "type": "launch_request",
+            "script_base64": scriptBase64,
+            "script_relative_path": scriptRelativePath,
+            "folder_name": folderURL.lastPathComponent,
+            "assets": assets
+        ], over: connection)
+
+        print("[ClusterPeer] Sent launch_request to leader")
+        folderURL.stopAccessingSecurityScopedResource()
+    }
+    
+    func requestContinue() {
+        sendJSON([
+            "type": "request_continue",
+            "node_id": nodeID
+        ], over: connection)
+    }
     
     private func sendPeerReady() {
         sendJSON([
@@ -369,7 +437,15 @@ final class ClusterPeer {
 
             Task.detached(priority: .userInitiated) {
                 do {
-                    try await ThunderboltPreflight.shared.runAdminScript(script)
+//                    try await ThunderboltPreflight.shared.runAdminScript(script)
+                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+                        print("[XPC] Failed to get helper proxy")
+                        return
+                    }
+                    proxy.runCommand(cmd: script) { result in
+                        print("[XPC] Command output:", result)
+                    }
+                    
                     print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
                     await MainActor.run {
                         sendJSON([
@@ -380,6 +456,13 @@ final class ClusterPeer {
                     }
                 } catch {
                     print("[ClusterPeer] TB config failed:", error)
+                }
+            }
+            
+        case "continue_pressed":
+            if let nodeID = json["node_id"] as? String {
+                DispatchQueue.main.async {
+                    ClusterState.shared.continuePressedByNode = nodeID
                 }
             }
 

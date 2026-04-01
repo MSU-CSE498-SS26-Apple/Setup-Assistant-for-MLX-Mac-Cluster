@@ -93,5 +93,12 @@ final class PythonEnvironment {
         print("MLX Status: \(interpreter.mlxStatusText)")
     }
     
+    func refreshIfNeeded() {
+        guard !isDiscovering else { return }
+        
+        Task {
+            await discoverInterpreters()
+        }
+    }
     
 }

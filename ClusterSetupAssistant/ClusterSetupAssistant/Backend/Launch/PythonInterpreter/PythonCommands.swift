@@ -23,11 +23,9 @@ struct PythonCommands: Commands {
                         HStack {
                             if interpreter.mlxCheckCompleted {
                                 if interpreter.mlxAvailable {
-                                    Image(systemName: "checkmark.circle.fill")
+                                    Image(.mlx)
                                 }
-                                else {
-                                    Image(systemName: "xmark.circle.fill")
-                                }
+                                Image(systemName: "exclamationmark.circle")
                             }
                             
                             Spacer()
@@ -45,6 +43,12 @@ struct PythonCommands: Commands {
                     }
                 }
                 .pickerStyle(.inline)
+            }
+            
+            Divider()
+            
+            Button("Refresh Interpreters and MLX installations") {
+                let _ = pythonEnvironment.refreshIfNeeded()
             }
         }
     }

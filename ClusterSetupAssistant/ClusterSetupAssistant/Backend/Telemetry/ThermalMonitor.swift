@@ -1,5 +1,5 @@
 //
-//  ThroughputMonitor.swift
+//  ThermalMonitor.swift
 //
 //  Created by Madhur Varshney on 3/13/26
 //

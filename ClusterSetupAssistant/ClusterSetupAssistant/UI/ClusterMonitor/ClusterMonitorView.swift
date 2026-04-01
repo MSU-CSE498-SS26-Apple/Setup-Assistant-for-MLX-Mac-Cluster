@@ -23,6 +23,10 @@ struct ClusterNode: Identifiable {
     var thermalIsWarning: Bool = false
     var sendRateString: String = "0 KB/s"
     var receiveRateString: String = "0 KB/s"
+
+    // History arrays from cluster state
+    var gpuHistory: [TelemetryPoint] = []
+    var bandwidthHistory: [TelemetryPoint] = []
 }
 
 // Row element for the info cards
@@ -52,7 +56,7 @@ struct StatRow: View {
 }
 
 // The sub-view that's going to show the info for each node
-struct NodeInfoSection: View {
+struct NodeCardView: View {
     let node: ClusterNode
 
     let throughput: ThroughputMonitor
@@ -91,21 +95,31 @@ struct NodeInfoSection: View {
 
             VStack(spacing: 12) {
                 StatRow(title: "GPU", value: node.isLocal ? gpuStats.gpuString : node.gpuString)
+
+                TelemetryChart(data: node.gpuHistory, color: .blue)
+                    .frame(height: 60)
+
+                Divider().background(Color.primary.opacity(0.2))
+
                 StatRow(title: "Memory", value: node.isLocal ? memoryStats.memoryUsageString : node.memString)
-                StatRow(title: "Bandwidth", value: node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)
-                
-                let tempWarning = node.isLocal ? (thermals.thermalState == .serious || thermals.thermalState == .critical) : node.thermalIsWarning
-                StatRow(title: "Temp", value: node.isLocal ? thermals.thermalStateString : node.thermalString, isWarning: tempWarning)
+                StatRow(title: "Memory Bandwidth", value: node.isLocal ? memoryStats.bandwidthPercentString : node.bandwidthString)
+
+                TelemetryChart(data: node.bandwidthHistory, color: .purple)
+                    .frame(height: 60)
                 
                 Divider().background(Color.primary.opacity(0.2))
+
+                let tempWarning = node.isLocal ? (thermals.thermalState == .serious || thermals.thermalState == .critical) : node.thermalIsWarning
+                StatRow(title: "Temp", value: node.isLocal ? thermals.thermalStateString : node.thermalString, isWarning: tempWarning)
                 
                 StatRow(title: "Send", value: node.isLocal ? throughput.sendRateString : node.sendRateString)
                 StatRow(title: "Receive", value: node.isLocal ? throughput.receiveRateString : node.receiveRateString)
             }
         }
-        .padding(10)
-        .background(Color.gray.opacity(0.08))
-        .cornerRadius(8)
+        .padding(20)
+        // .background(Color.gray.opacity(0.08))
+        // .cornerRadius(8)
+        .glassEffectWithFallback(radius: 16)
         
     }
 }
@@ -120,7 +134,7 @@ struct ClusterMonitorView: View {
     @State private var gpuStats = GPUMonitor.shared
     
     let columns = [
-            GridItem(.adaptive(minimum: 300, maximum: 400), spacing: 24)
+            GridItem(.adaptive(minimum: 260, maximum: 320), spacing: 24)
         ]
     
     // This segment grabs the data for all the nodes
@@ -149,6 +163,8 @@ struct ClusterMonitorView: View {
 
             let telemetry = peerDict["telemetry"] as? [String: Any] ?? [:]
 
+            let history = clusterState.telemetryHistory[id] ?? [:]
+            
             nodes.append(ClusterNode(
                 id: id,
                 name: name,
@@ -160,7 +176,9 @@ struct ClusterMonitorView: View {
                 thermalString: telemetry["thermals"] as? String ?? "Stable",
                 thermalIsWarning: telemetry["thermal_warning"] as? Bool ?? false,
                 sendRateString: telemetry["send_rate"] as? String ?? "0 KB/s",
-                receiveRateString: telemetry["receive_rate"] as? String ?? "0 KB/s"
+                receiveRateString: telemetry["receive_rate"] as? String ?? "0 KB/s",
+                gpuHistory: history["gpu"] ?? [],
+                bandwidthHistory: history["bw"] ?? []
             ))
         }
 
@@ -186,7 +204,7 @@ struct ClusterMonitorView: View {
                     
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(clusterNodes) { node in
-                            NodeInfoSection(node: node,
+                            NodeCardView(node: node,
                                          throughput: throughput,
                                          thermals: thermals,
                                          memoryStats: memoryStats,

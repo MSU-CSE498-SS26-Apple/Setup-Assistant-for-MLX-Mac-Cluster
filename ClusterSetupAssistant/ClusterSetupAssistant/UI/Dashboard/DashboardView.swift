@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Network
+import Foundation
 
 enum NodeState {
     case notSetup
@@ -42,9 +43,79 @@ enum NodeState {
     }
 }
 
+
+enum PanelMode {
+    case main
+    case warnings
+}
+
+struct WarningTip: Identifiable {
+    let id: String
+    let type: TipType
+    let message: String
+
+    enum TipType {
+        case warning, tip, info
+
+        var iconName: String {
+            switch self {
+            case .warning: return "exclamationmark.triangle.fill"
+            case .tip: return "lightbulb.fill"
+            case .info: return "info.circle.fill"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .warning: return .orange
+            case .tip: return .blue
+            case .info: return .gray
+            }
+        }
+    }
+}
+
+extension WarningTip.TipType {
+    var backgroundColor: Color {
+        switch self {
+        case .warning: return Color.orange.opacity(0.15)
+        case .tip: return Color.blue.opacity(0.15)
+        case .info: return Color.gray.opacity(0.15)
+        }
+    }
+}
+
+// reusable ignore button
+struct IgnoreButton: View {
+    let tipID: String
+    let onIgnore: (String) -> Void
+    
+    @State private var ignoreIsHovering = false
+    
+    var body: some View {
+        Button {
+            withAnimation {
+                onIgnore(tipID)
+            }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.caption)
+                .foregroundColor(ignoreIsHovering ? .red : .secondary)
+                .padding(4)
+                .background(ignoreIsHovering ? Color.red.opacity(0.2) : Color.clear)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            ignoreIsHovering = hovering
+        }
+    }
+}
+
 struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
     @Environment(DiscoveryService.self) private var discoveryService: DiscoveryService
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
     
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
@@ -60,7 +131,9 @@ struct DashboardView: View {
     
     @Environment(\.openWindow) private var openWindow
     
-    @State var nodeState: NodeState = .running
+    @State var nodeState: NodeState = .ready
+    @State private var panelMode: PanelMode = .main
+    @State private var warningsAndTips: [WarningTip] = []
     
     @ObservedObject private var clusterState = ClusterState.shared
 
@@ -68,11 +141,57 @@ struct DashboardView: View {
         nodeState != .notSetup && nodeState != .setupInProgress
     }
 
-    @State private var isHovering = false
+    @State private var IsSetupHovering = false
+    @State private var isWarningsHovering = false
+    @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
+    @State private var isCheckingBackend = false
+    @State private var ignoredWarnings: Set<String> = []
+    
+    private var refreshWarning: String {
+        // another device has joined
+        let devicePart = devices.devices
+            .map { $0.hostname }
+            .sorted()
+            .joined(separator: "|")
+        
+        // another interpreter added
+        let interpreterPart = pythonEnvironment.installations
+            .map { "\($0.resolvedExecutablePath)-\($0.mlxAvailable)" }
+            .sorted()
+            .joined(separator: "|")
+        
+        // different interpreter selected
+        let selectedPart = pythonEnvironment.selectedInterpreter?.resolvedExecutablePath ?? "none"
+        
+        return devicePart + "||" + interpreterPart + "||" + selectedPart
+    }
+    
+    var body: some View {
+        ZStack {
+            switch panelMode {
+            case .main:
+                dashboardMain
+                    .transition(.move(edge: .leading))
+            case .warnings:
+                warningsPanel
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.default, value: panelMode)
+//        .onChange(of: devices.devices.map { $0.hostname }) { _, _ in
+//                // trigger refresh of warningsAndTips
+//                updateWarningsAndTips()
+//            }
+        .onChange(of: refreshWarning) { _, _ in
+            updateWarningsAndTips()
+        }
+        
+    }
+
 
     
     
-    var body: some View {
+    var dashboardMain: some View {
         VStack {
             VStack (spacing: 6) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -112,7 +231,41 @@ struct DashboardView: View {
                 }
                 
                 Divider()
+                
+                // Warnings & Tips button
+                Button(action: {
+                    withAnimation {
+                        panelMode = .warnings
+                    }
+                }) {
+                    HStack {
+                        if (warningsAndTips.isEmpty) {
+                            Text("Warnings & Tips")
+                        } else {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .foregroundColor(.orange)
+                                Text("Warnings & Tips")
+                                    .foregroundColor(.orange)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .frame(width: 260, height: 15)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
 
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(isWarningsHovering ? Color.gray.opacity(0.15) : Color.clear)
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isWarningsHovering = hovering
+                }
+
+                // Cluster Settings button
                 Button(action: {
                     self.startLeader()
                     // Add new data
@@ -129,12 +282,12 @@ struct DashboardView: View {
 
                         .background(
                             RoundedRectangle(cornerRadius: 6)
-                                .fill(isHovering ? Color.gray.opacity(0.15) : Color.clear)
+                                .fill(IsSetupHovering ? Color.gray.opacity(0.15) : Color.clear)
                         )
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in
-                    isHovering = hovering
+                    IsSetupHovering = hovering
                 }
             }
             .frame(width: 260)
@@ -150,7 +303,81 @@ struct DashboardView: View {
                 startPeer(leaderDevice)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .requestContinue)) { note in
+            guard let nodeID = note.userInfo?["node_id"] as? String else { return }
+            peer?.requestContinue()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .requestLaunch)) { note in
+            guard
+                let folderURL = note.userInfo?["folderURL"] as? URL,
+                let entryPointURL = note.userInfo?["entryPointURL"] as? URL
+            else { return }
+            peer?.requestLaunch(folderURL: folderURL, entryPointURL: entryPointURL)
+        }
     }
+    
+    var warningsPanel: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Button {
+                        withAnimation {
+                            panelMode = .main
+                        }
+                    } label: {
+                        Image(systemName: "chevron.left")
+                    }
+
+                    Text("Warnings & Tips")
+                        .font(.headline)
+                    Spacer()
+                }
+
+                Divider()
+
+                if warningsAndTips.isEmpty {
+                    VStack {
+                        Spacer()
+                        Text("No Warnings")
+                            .font(.title2)
+                            .bold()
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(warningsAndTips) { tip in
+                            HStack(spacing: 10) {
+                                Image(systemName: tip.type.iconName)
+                                    .foregroundColor(tip.type.color)
+                                
+                                Text(tip.message)
+                                    .font(.callout)
+                                    .foregroundStyle(.primary)
+                                
+                                Spacer()
+                                
+                                IgnoreButton(tipID: tip.id) { id in
+                                    ignoredWarnings.insert(id)
+                                    warningsAndTips.removeAll { $0.id == id }
+                                }
+                            }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(tip.type.backgroundColor)
+                            )
+                        }
+                    }
+                }
+
+                Spacer()
+            }
+            .padding()
+            .frame(width: 290, height: 300) // expand height if needed
+        }
+
     
     
     func startIfNeeded() {
@@ -259,6 +486,390 @@ struct DashboardView: View {
         }
 
         connection.start(queue: .main)
+    }
+    
+    private func updateWarningsAndTips() {
+        Task {
+            var warningList: [WarningTip] = []
+            // sample tips
+    //        var warningList: [WarningTip] = [
+    //            WarningTip(type: .tip, message: "Make sure all devices are on the same network"),
+    //            WarningTip(type: .tip, message: "Thunderbolt connections provide the best performance"),
+    //            WarningTip(type: .warning, message: "Bluetooth and Wi-Fi should be enabled"),
+    //        ]
+            
+            // macOS check
+            let outdatedDevices = findOutdatedMacOSDevices()
+            
+            if !outdatedDevices.isEmpty {
+                if outdatedDevices.count == 1 {
+                    let deviceName = outdatedDevices.first?.deviceName ?? "A device"
+                    warningList.append(
+                        WarningTip(
+                            id: "outdated_macOS_\(deviceName)",
+                            type: .warning,
+                            message: "\(deviceName) needs macOS 26.3.1 update"
+                        )
+                    )
+                } else {
+                    let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
+                    let namesString = displayNames.joined(separator: ", ")
+                    
+                    if outdatedDevices.count > 3 {
+                        let remainingCount = outdatedDevices.count - 3
+                        warningList.append(
+                            WarningTip(
+                                id: "outdated_macOS_\(namesString)",
+                                type: .warning,
+                                message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS 26.4 update"
+                            )
+                        )
+                    } else {
+                        warningList.append(
+                            WarningTip(
+                                id: "outdated_macOS_\(namesString)",
+                                type: .warning,
+                                message: "Multiple devices need macOS 26.3.1 update: \(namesString)"
+                            )
+                        )
+                    }
+                }
+            }
+            
+            // MLX Checks
+            
+//            /// Highest MLX version is not latest
+//            let latestMLXVersion = await getLatestMLXVersion()
+//            let (highestInstalledVersion, interpretersWithHighest) = findHighestInstalledMLXVersion()
+//
+//            if let latest = latestMLXVersion, let installed = highestInstalledVersion {
+//                if installed != latest {
+//                    if interpretersWithHighest.count == 1 {
+//                        warningList.append(
+//                            WarningTip(
+//                                type: .warning,
+//                                message: "MLX \(installed) is installed. Latest is \(latest). Run: pip install --upgrade mlx"
+//                            )
+//                        )
+//                    } else {
+//                        warningList.append(
+//                            WarningTip(
+//                                type: .warning,
+//                                message: "MLX \(installed) is installed in \(interpretersWithHighest.count) interpreters. Latest is \(latest). Run: pip install --upgrade mlx"
+//                            )
+//                        )
+//                    }
+//                }
+//            }
+//
+//            await MainActor.run {
+//                warningsAndTips = warningList
+//            }
+//
+            
+            // Only check selected interpreter
+            if let selectedInterpreter = pythonEnvironment.selectedInterpreter {
+                
+                // Check if MLX is installed
+                if !selectedInterpreter.mlxAvailable {
+                    warningList.append(
+                        WarningTip(
+                            id: "no_MLX_\(selectedInterpreter.displayName)",
+                            type: .warning,
+                            message: "MLX is not installed in the selected Python interpreter. Run: pip install mlx"
+                        )
+                    )
+                } else if let mlxVersion = selectedInterpreter.mlxVersion, mlxVersion != "installed" {
+                    
+                    // Check if MLX version is latest
+                    let latestMLXVersion = await getLatestMLXVersion()
+                    
+                    if let latest = latestMLXVersion, mlxVersion != latest {
+                        warningList.append(
+                            WarningTip(
+                                id: "outdated_MLX_\(selectedInterpreter.displayName)",
+                                type: .tip,
+                                message: "MLX \(mlxVersion) is installed. Latest is \(latest). Run: pip install --upgrade mlx"
+                            )
+                        )
+                    }
+                    
+                    // check mlx backend
+                    if mlxBackendInfo == nil || isCheckingBackend == false {
+                        isCheckingBackend = true
+                        let backendInfo = await checkMLXBackend(for: selectedInterpreter)
+                        mlxBackendInfo = backendInfo
+                        isCheckingBackend = false
+                    }
+                    
+                    if let backend = mlxBackendInfo {
+                        if !backend.metalAvailable {
+                            warningList.append(
+                                WarningTip(
+                                    id: "no_metal_\(selectedInterpreter.displayName)",
+                                    type: .info,
+                                    message: "Metal backend is not available, MLX is running on CPU. For better performance, use an Apple Silicon Mac with Metal GPU support."
+                                )
+                            )
+                        }
+                    }
+                    
+                    
+                    
+//                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
+//
+//                    if !compatibility.compatible {
+//                        warningList.append(
+//                            WarningTip(
+//                                type: .warning,
+//                                message: compatibility.reason
+//                            )
+//                        )
+//                    }
+                }
+            }
+            
+            // Storage check
+            let total_memory = clusterState.totalMemory
+            if total_memory < 16 {
+                // Add storage related warnings here if needed
+                warningList.append(
+                    WarningTip(
+                        id: "small_RAM_\(clusterState.totalMemory)",
+                        type: .info,
+                        message: "Your current cluster's combined RAM is \(clusterState.totalMemory) GB. Consider upgrading to a cluster with a larger unified RAM if you wish to run larger models."
+                    )
+                )
+            }
+            
+            await MainActor.run {
+                warningsAndTips = warningList.filter { !ignoredWarnings.contains($0.id) }
+            }
+        }
+    }
+
+    // compatible but not latest macOS
+    private func findOutdatedMacOSDevices() -> [DeviceInfo] {
+        let minimumVersion = (major: 26, minor: 2, patch: 0)
+        let latestVersion = (major: 26, minor: 4, patch: 0)
+        
+        return devices.devices.filter { device in
+            let versionString = device.macOSVersion
+            
+            var cleanVersion = versionString
+            if cleanVersion.hasPrefix("Version ") {
+                cleanVersion = String(cleanVersion.dropFirst("Version ".count))
+            }
+            cleanVersion = cleanVersion.components(separatedBy: " (").first ?? cleanVersion
+            
+            let components = cleanVersion.split(separator: ".").map(String.init)
+            
+            guard components.count >= 2,
+                  let major = Int(components[0]),
+                  let minor = Int(components[1]) else {
+                return false
+            }
+            
+            let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
+            
+            let meetsMinimum = (major > minimumVersion.major) ||
+                              (major == minimumVersion.major && minor > minimumVersion.minor) ||
+                              (major == minimumVersion.major && minor == minimumVersion.minor && patch >= minimumVersion.patch)
+            
+            let belowLatest = (major < latestVersion.major) ||
+                             (major == latestVersion.major && minor < latestVersion.minor) ||
+                             (major == latestVersion.major && minor == latestVersion.minor && patch < latestVersion.patch)
+            
+            return meetsMinimum && belowLatest
+        }
+    }
+    
+    private func getLatestMLXVersion() async -> String? {
+        let urlString = "https://pypi.org/pypi/mlx/json"
+        guard let url = URL(string: urlString) else {
+            print("Invalid URL")
+            return nil
+        }
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let info = json["info"] as? [String: Any],
+               let version = info["version"] as? String {
+                print("Latest MLX version: \(version)")
+                return version
+            }
+        } catch {
+            print("Failed to fetch latest MLX version: \(error)")
+        }
+        
+        return nil
+    }
+    
+    private func findHighestInstalledMLXVersion() -> (version: String?, interpreters: [PythonInterpreter]) {
+        
+        // testing
+        // return ("0.30.0",[])
+        
+        var highestVersion: (major: Int, minor: Int, patch: Int)?
+        var interpretersWithHighest: [PythonInterpreter] = []
+        
+        for interpreter in pythonEnvironment.installations {
+            guard interpreter.mlxAvailable,
+                  let versionString = interpreter.mlxVersion,
+                  versionString != "installed" else {
+                continue
+            }
+            
+            let components = versionString.split(separator: ".").map(String.init)
+            
+            guard components.count >= 2,
+                  let major = Int(components[0]),
+                  let minor = Int(components[1]) else {
+                continue
+            }
+            
+            let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
+            
+            // get highest
+            if let currentHighest = highestVersion {
+                if major > currentHighest.major {
+                    highestVersion = (major, minor, patch)
+                    interpretersWithHighest = [interpreter]
+                } else if major == currentHighest.major && minor > currentHighest.minor {
+                    highestVersion = (major, minor, patch)
+                    interpretersWithHighest = [interpreter]
+                } else if major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch {
+                    highestVersion = (major, minor, patch)
+                    interpretersWithHighest = [interpreter]
+                } else if major == currentHighest.major && minor == currentHighest.minor && patch == currentHighest.patch {
+                    interpretersWithHighest.append(interpreter)
+                }
+            } else {
+                highestVersion = (major, minor, patch)
+                interpretersWithHighest = [interpreter]
+            }
+        }
+        
+        let versionString = highestVersion.map { "\($0.major).\($0.minor).\($0.patch)" }
+        return (versionString, interpretersWithHighest)
+        
+        
+    }
+    
+//    func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
+//        // Parse MLX version
+//        let components = mlxVersion.split(separator: ".").map(String.init)
+//        guard components.count >= 2,
+//              let major = Int(components[0]),
+//              let minor = Int(components[1]) else {
+//            return nil
+//        }
+//
+//        // MLX 0.31.x and 0.30.x require Python 3.10-3.12 [citation:4]
+//        if major == 0 && minor >= 30 {
+//            return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
+//        }
+//        // MLX 0.20.x - 0.29.x works with Python 3.9-3.11
+//        else if major == 0 && minor >= 20 {
+//            return (min: "3.9", recommended: "3.10 or 3.11", max: "3.11")
+//        }
+//        // Older MLX versions (0.10.x - 0.19.x)
+//        else if major == 0 && minor >= 10 {
+//            return (min: "3.8", recommended: "3.9 or 3.10", max: "3.10")
+//        }
+//        // Very old MLX versions (0.1.x - 0.9.x)
+//        else if major == 0 {
+//            return (min: "3.8", recommended: "3.8 or 3.9", max: "3.9")
+//        }
+//
+//        // Default fallback based on official docs [citation:4]
+//        return (min: "3.10", recommended: "3.11", max: "3.12")
+//    }
+//
+//    func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
+//        guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
+//            return (false, "Could not determine compatibility")
+//        }
+//
+//        let minComponents = bestVersion.min.split(separator: ".").map(String.init)
+//        let maxComponents = bestVersion.max.split(separator: ".").map(String.init)
+//
+//        guard minComponents.count >= 2,
+//              maxComponents.count >= 2,
+//              let minMajor = Int(minComponents[0]),
+//              let minMinor = Int(minComponents[1]),
+//              let maxMajor = Int(maxComponents[0]),
+//              let maxMinor = Int(maxComponents[1]) else {
+//            return (false, "Could not parse version requirements")
+//        }
+//
+//        let pythonMajor = interpreter.major
+//        let pythonMinor = interpreter.minor
+//
+//        let isMinCompatible = (pythonMajor > minMajor) ||
+//                              (pythonMajor == minMajor && pythonMinor >= minMinor)
+//        let isMaxCompatible = (pythonMajor < maxMajor) ||
+//                              (pythonMajor == maxMajor && pythonMinor <= maxMinor)
+//
+//        if isMinCompatible && isMaxCompatible {
+//            return (true, "Compatible - Python \(interpreter.version) works with MLX \(mlxVersion)")
+//        } else if pythonMajor < minMajor || (pythonMajor == minMajor && pythonMinor < minMinor) {
+//            return (false, "Python \(interpreter.version) is too old. MLX \(mlxVersion) requires Python \(bestVersion.min)+")
+//        } else {
+//            return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
+//        }
+//    }
+
+    // Add this to DashboardView
+    private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
+        print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
+        
+        let script = """
+        import mlx.core as mx
+        try:
+            metal_available = mx.metal.is_available()
+            device_info = mx.device_info()
+            device_name = device_info.get('device_name', 'unknown')
+            print(f"METAL_AVAILABLE:{metal_available}")
+            print(f"DEVICE_NAME:{device_name}")
+        except Exception as e:
+            print(f"ERROR:{e}")
+        """
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: interpreter.resolvedExecutablePath)
+        process.arguments = ["-c", script]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        
+        var metalAvailable = false
+        var deviceName: String? = nil
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            for line in lines {
+                if line.hasPrefix("METAL_AVAILABLE:") {
+                    let value = line.replacingOccurrences(of: "METAL_AVAILABLE:", with: "")
+                    metalAvailable = value.lowercased() == "true"
+                } else if line.hasPrefix("DEVICE_NAME:") {
+                    deviceName = line.replacingOccurrences(of: "DEVICE_NAME:", with: "")
+                }
+            }
+        } catch {
+            print("[MLX Backend] Failed: \(error)")
+        }
+        
+        return (metalAvailable, deviceName)
     }
 
 }

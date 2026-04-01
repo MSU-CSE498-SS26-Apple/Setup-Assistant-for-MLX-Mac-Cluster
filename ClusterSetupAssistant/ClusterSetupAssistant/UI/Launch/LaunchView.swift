@@ -46,6 +46,11 @@ struct LaunchView: View {
                         return
                     }
                     pythonFilesInFolder = pythonFiles
+                    
+                    if let mainFile = pythonFilesInFolder.first(where: {$0.lastPathComponent == "main.py"}) {
+                        selectedEntryPoint = mainFile
+                    }
+                    
                     selectedFolderURL = url
                     print("Selected folder:", url.lastPathComponent)
                 } else {
@@ -160,8 +165,8 @@ struct LaunchView: View {
                     }
                 }
             }
-            .frame(height: 100)
         }
+        .frame(height: 170)
         .buttonStyle(.plain)
         .onHover { hovering in isFolderHovered = hovering }
         .fileImporter(
@@ -184,7 +189,7 @@ struct LaunchView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
             }
-            .frame(width: 110, alignment: .leading)
+//            .frame(width: 110, alignment: .leading)
 
             Divider()
                 .frame(height: 20)
@@ -317,7 +322,7 @@ struct LaunchView: View {
                     .multilineTextAlignment(.center)
             }
             .padding(.bottom, 24)
-            .frame(maxWidth: 560)
+//            .frame(maxWidth: 560)
 
             VStack(spacing: 10) {
                 if showFolderPicker {
@@ -332,25 +337,7 @@ struct LaunchView: View {
             }
             .animation(.easeOut(duration: 0.2), value: selectedFolderURL != nil)
             .padding(.horizontal, 32)
-            .frame(maxWidth: 560)
-
-            Group {
-                if !lastStatusLine.isEmpty {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 6, height: 6)
-                        Text(lastStatusLine)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 32)
-                    .padding(.top, 12)
-                    .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: lastStatusLine)
+//            .frame(maxWidth: 560)
 
             Spacer()
 
@@ -381,34 +368,37 @@ struct LaunchView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "server.rack")
                                 .font(.system(size: 13))
-                            Text("Cluster Status")
-                                .font(.system(size: 13, weight: .medium))
+                            Text("Cluster Health")
                         }
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.primary.opacity(0.05))
-                        )
+                        .frame(height: 25)
                     }
-                    .buttonStyle(.plain)
+                    .controlSize(.large)
 
                     Spacer()
 
                     // Primary launch button
                     Button {
-                        guard let leader = leaderHolder.leader else {
-                            launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
-                            showLaunchError = true
-                            return
-                        }
-
                         if hasLaunched && !isChangingScript {
-                            Task {
+                            // Relaunch
+                            if let leader = leaderHolder.leader {
+                                Task {
+                                    isLaunching = true
+                                    await leader.relaunchCluster()
+                                    await MainActor.run { isLaunching = false }
+                                }
+                            } else {
+                                // Peer relaunch — notify DashboardView
+                                guard let folderURL = selectedFolderURL,
+                                      let entryPointURL = selectedEntryPoint else { return }
                                 isLaunching = true
-                                await leader.relaunchCluster(profile: selectedProfile)
-                                isLaunching = false
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = false
+                                }
                             }
                         } else {
                             guard let folderURL = selectedFolderURL else {
@@ -421,10 +411,28 @@ struct LaunchView: View {
                                 showLaunchError = true
                                 return
                             }
-                            Task {
+
+                            if let leader = leaderHolder.leader {
+                                // This device is the TCP leader — launch directly
+                                Task {
+                                    isLaunching = true
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await MainActor.run {
+                                        hasLaunched = true
+                                        isChangingScript = false
+                                        isLaunching = false
+                                    }
+                                }
+                            } else {
+                                // This device is a peer — forward to leader
                                 isLaunching = true
-                                await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL, profile: selectedProfile)
-                                await MainActor.run {
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = true
                                     hasLaunched = true
                                     isChangingScript = false
                                     isLaunching = false
@@ -442,18 +450,18 @@ struct LaunchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                             }
                             Text(hasLaunched && !isChangingScript ? "Launch Again" : "Launch Job")
-                                .font(.system(size: 14, weight: .semibold))
                         }
-                        .frame(width: 148, height: 34)
+                        .frame(height: 25)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(!canLaunch || isLaunching)
                 }
                 .padding(.horizontal, 32)
                 .padding(.bottom, 20)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+     //   .frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
