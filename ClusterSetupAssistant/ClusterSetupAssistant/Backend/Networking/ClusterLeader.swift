@@ -689,16 +689,16 @@ final class ClusterLeader {
         echo "[TB] READY \(c.interface)"
         """ }.joined(separator: "\n")
 
-        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+//        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
         
-//        guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
-//            print("[XPC] Failed to get helper proxy")
-//            return
-//        }
-//        proxy.runCommand(cmd: leaderScript) { result in
-//            print("[XPC] Command output:", result)
-//        }
-//        
+        guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+            print("[XPC] Failed to get helper proxy")
+            return
+        }
+        proxy.runCommand(cmd: leaderScript) { result in
+            print("[XPC] Command output:", result)
+        }
+        
         for config in leaderConfigs {
             if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
                 connectedPeers[idx].info["ip_addresses"] = [config.ip]
@@ -1008,15 +1008,15 @@ final class ClusterLeader {
             }.joined(separator: "\n")
 
             // Execute script with admin privileges
-            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+//            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
 
-//            guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
-//                print("[XPC] Failed to get helper proxy")
-//                return
-//            }
-//            proxy.runCommand(cmd: leaderScript) { result in
-//                print("[XPC] Command output:", result)
-//            }
+            guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+                print("[XPC] Failed to get helper proxy")
+                return
+            }
+            proxy.runCommand(cmd: leaderScript) { result in
+                print("[XPC] Command output:", result)
+            }
             
             // Update leader's IP in cluster state
             for config in leaderConfigs {
