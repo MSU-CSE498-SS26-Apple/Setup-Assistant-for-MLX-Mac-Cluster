@@ -67,15 +67,7 @@ final class DiscoveryService {
     private let helperConnection: NSXPCConnection
     
     init() {
-        // Register root helper for ip commands
-        let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
-        do {
-            try daemonService.register()
-        } catch {
-            print("[XPC] Daemon registration failed:", error)
-        }
-        
-        // XPC — helper (privileged commands)
+        // XPC setup first
         let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
         helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
         helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
@@ -84,7 +76,6 @@ final class DiscoveryService {
         self.helperConnection = helperConn
         
         DiscoveryService.shared = self
-        Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
         
         startListener(asLeader: false, onConnection: nil, onReady: nil)
         startBrowser()
@@ -94,6 +85,16 @@ final class DiscoveryService {
             self?.leader?.refreshSelfInfo()
         }
         self.discoveryMonitor?.start()
+        
+        // Move daemon registration off main thread
+        Task.detached(priority: .background) {
+            let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
+            do {
+                try daemonService.register()
+            } catch {
+                print("[XPC] Daemon registration failed:", error)
+            }
+        }
     }
     
     func start() {

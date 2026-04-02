@@ -37,17 +37,9 @@ struct ClusterSetupAssistantApp: App {
     var areNodesFound = AreNodesFound()
     var leaderHolder = LeaderHolder()
     var discoveryService = DiscoveryService()
-    
     var pythonEnvironment = PythonEnvironment()
 
     init() {
-        
-//        // For wiping AppStorage data in dev
-//        #if DEBUG
-//        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
-//        UserDefaults.standard.synchronize()
-//        #endif
-        
         RuntimeManager.shared = RuntimeManager(pythonEnvironment: pythonEnvironment)
     }
 
@@ -63,8 +55,8 @@ struct ClusterSetupAssistantApp: App {
                 .environment(discoveryService)
                 .environment(pythonEnvironment)
         }
-            .menuBarExtraStyle(.window)
-        
+        .menuBarExtraStyle(.window)
+
         Window("Cluster Setup", id: "setup") {
             DiscoveryView()
                 .environment(devices)
@@ -73,6 +65,9 @@ struct ClusterSetupAssistantApp: App {
                 .environment(discoveryService)
                 .environment(pythonEnvironment)
                 .frame(width: 900, height: 550)
+//                .onAppear {
+//                    NSApp.activate(ignoringOtherApps: true)
+//                }
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
@@ -80,5 +75,6 @@ struct ClusterSetupAssistantApp: App {
         .commands {
             PythonCommands(pythonEnvironment: pythonEnvironment)
         }
+        .defaultLaunchBehavior(.presented)
     }
 }

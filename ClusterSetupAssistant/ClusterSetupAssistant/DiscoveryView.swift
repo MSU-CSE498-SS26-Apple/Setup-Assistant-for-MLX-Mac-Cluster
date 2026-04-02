@@ -315,6 +315,9 @@ struct DiscoveryView: View {
                 LaunchView()
             }
         }
+        .onAppear {
+            startLeader()
+        }
         .sheet(isPresented: $firstLaunch) {
             IntroView(show: $firstLaunch)
         }
