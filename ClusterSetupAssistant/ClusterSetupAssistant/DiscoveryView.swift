@@ -328,9 +328,7 @@ struct DiscoveryView: View {
                 if clusterState.isLeader{
                     LaunchView()
                         .onAppear{
-                            if clusterState.isLeader {
-                                leaderholder.leader?.leaderViewChanged(to: .launch)
-                            }
+                            leaderholder.leader?.leaderViewChanged(to: .launch)
                         }
                 } else {
                     PeerLaunchView()

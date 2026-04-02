@@ -13,6 +13,10 @@ struct LaunchView: View {
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
+    @Environment(NavigationManager.self) private var navigationManager
+    @Environment(LeaderHolder.self) private var leaderholder
+    
+    @ObservedObject private var clusterState = ClusterState.shared
 
     @State private var selectedFolderURL: URL?
     @State private var showFileImporter = false
@@ -338,6 +342,9 @@ struct LaunchView: View {
                 HStack(spacing: 12) {
                     Button(action: {
                         dismiss()
+                        if clusterState.isLeader {
+                            leaderholder.leader?.leaderViewChanged(to: .graph)
+                        }
                     }) {
                         HStack {
                             Image(systemName: "chevron.left")
