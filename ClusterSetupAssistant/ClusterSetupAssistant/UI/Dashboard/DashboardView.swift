@@ -494,15 +494,23 @@ struct DashboardView: View {
     private func updateWarningsAndTips() {
         Task {
             var warningList: [WarningTip] = []
-            // sample tips
-    //        var warningList: [WarningTip] = [
-    //            WarningTip(type: .tip, message: "Make sure all devices are on the same network"),
-    //            WarningTip(type: .tip, message: "Thunderbolt connections provide the best performance"),
-    //            WarningTip(type: .warning, message: "Bluetooth and Wi-Fi should be enabled"),
-    //        ]
             
             // macOS check
             let outdatedDevices = findOutdatedMacOSDevices()
+            
+            // get latest macOS
+//            let latestUpdate = await getLatestAvailableMacOSUpdate()
+//            
+//            if let update = latestUpdate  {
+//                warningList.append(
+//                    WarningTip(
+//                        id: "outdated_macOS_\(update)",
+//                        type: .warning,
+//                        message: "The macOS \(update) update is available. Update your device for optimized MLX performance "
+//                    )
+//                )
+//            }
+            
             
             if !outdatedDevices.isEmpty {
                 if outdatedDevices.count == 1 {
@@ -511,7 +519,7 @@ struct DashboardView: View {
                         WarningTip(
                             id: "outdated_macOS_\(deviceName)",
                             type: .warning,
-                            message: "\(deviceName) needs macOS 26.3.1 update"
+                            message: "\(deviceName) needs macOS 26.4 update"
                         )
                     )
                 } else {
@@ -532,7 +540,7 @@ struct DashboardView: View {
                             WarningTip(
                                 id: "outdated_macOS_\(namesString)",
                                 type: .warning,
-                                message: "Multiple devices need macOS 26.3.1 update: \(namesString)"
+                                message: "Multiple devices need macOS 26.4 update: \(namesString)"
                             )
                         )
                     }
@@ -874,5 +882,67 @@ struct DashboardView: View {
         
         return (metalAvailable, deviceName)
     }
+    
+    // get highest MacOS from computer
+    private func getLatestAvailableMacOSUpdate() async -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
+        process.arguments = ["-l"]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        
+        var latestVersion: String?
+        var highestVersion: (major: Int, minor: Int, patch: Int)?
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            
+            for line in lines {
+                if line.contains("Label:") && line.contains("macOS") {
+                    if let versionRange = line.range(of: "\\d+\\.\\d+\\.?\\d*", options: .regularExpression) {
+                        let version = String(line[versionRange])
+                        
+                        let components = version.split(separator: ".").map(String.init)
+                        guard components.count >= 2,
+                              let major = Int(components[0]),
+                              let minor = Int(components[1]) else {
+                            continue
+                        }
+                        
+                        let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
+                        
+                        if let currentHighest = highestVersion {
+                            if major > currentHighest.major ||
+                               (major == currentHighest.major && minor > currentHighest.minor) ||
+                               (major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch) {
+                                highestVersion = (major, minor, patch)
+                                latestVersion = version
+                            }
+                        } else {
+                            highestVersion = (major, minor, patch)
+                            latestVersion = version
+                        }
+                    }
+                }
+            }
+            
+            if let version = latestVersion {
+                print("Latest macOS update available: \(version)")
+            }
+            
+        } catch {
+            print("Failed to check for updates: \(error)")
+        }
+        
+        return latestVersion
+    }
+    
 
 }

@@ -133,6 +133,8 @@ struct ClusterMonitorView: View {
     @State private var memoryStats = MemoryMonitor.shared
     @State private var gpuStats = GPUMonitor.shared
     
+    @Environment(\.dismiss) private var dismiss
+    
     let columns = [
             GridItem(.adaptive(minimum: 260, maximum: 320), spacing: 24)
         ]
@@ -214,6 +216,13 @@ struct ClusterMonitorView: View {
                     .padding(.horizontal)
                 }
                 .padding(.bottom, 40)
+            }
+            .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Button(action: {dismiss()}) {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                }
             }
     }
 }
