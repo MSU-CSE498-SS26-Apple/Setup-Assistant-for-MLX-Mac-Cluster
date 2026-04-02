@@ -331,6 +331,8 @@ final class ClusterLeader {
                     return AssetFile(relativePath: path, base64Data: data)
                 }
 
+                let profileString = json["performance_profile"] as? String ?? MemoryProfile.balanced.rawValue
+
                 let jobConfig = JobConfig(
                     jobID: jobID,
                     scriptBase64: scriptBase64,
