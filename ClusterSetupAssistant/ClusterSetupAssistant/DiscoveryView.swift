@@ -667,7 +667,7 @@ struct PeerGraphView: View {
                             .symbolEffect(.pulse)
                         
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Cluster Topology Ready")
+                            Text("Confirm cluster topology to continue.")
                                 .font(.title2)
                                 .bold()
                             
@@ -680,11 +680,6 @@ struct PeerGraphView: View {
                     }
                     .padding(.vertical, 10)
                     
-                    VStack(spacing: 8) {
-                        Text("Confirm graph topology to continue to launch")
-                            .font(.body)
-                            .foregroundColor(.secondary)
-                    }
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 700)
@@ -750,7 +745,7 @@ struct PeerLaunchView: View {
                     }
                     
                     HStack(spacing: 20) {
-                        Image(systemName: "chart.xyaxis.line")
+                        Image(systemName: "checkmark.circle")
                             .foregroundColor(.blue)
                             .font(.system(size: 44))
                             .symbolEffect(.pulse)
@@ -769,11 +764,6 @@ struct PeerLaunchView: View {
                     }
                     .padding(.vertical, 10)
                     
-                    VStack(spacing: 8) {
-                        Text("Select a script to start launch")
-                            .font(.body)
-                            .foregroundColor(.secondary)
-                    }
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 700)
@@ -783,18 +773,10 @@ struct PeerLaunchView: View {
             }
             
             Spacer()
+                .frame(height: 100)
             
-            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
-                .multilineTextAlignment(.center)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(width: 500)
-                .padding(.bottom, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationBarBackButtonHidden(true)
-        .onAppear {
-            print("[PeerGraphView] Peer is viewing cluster topology")
-        }
     }
 }
