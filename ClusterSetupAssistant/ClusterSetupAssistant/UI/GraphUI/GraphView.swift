@@ -70,7 +70,7 @@ struct GraphView: View {
             }
             ForEach(graph.nodes) { node in
                 NodeView(node: node)
-                    .offset(x: node.frame.minX, y: node.frame.minY)
+                    .offset(x: node.frame.midX - (120 * 1.2) / 2, y: node.frame.midY - (120 * 1.2) / 2)
             }
         }
     }
