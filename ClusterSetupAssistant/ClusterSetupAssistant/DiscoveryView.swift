@@ -607,90 +607,183 @@ struct DiscoveredDevicesView: View {
     }
 }
 
-struct PeerLaunchView: View {
-    @Environment(LeaderHolder.self) private var leaderholder
-    @ObservedObject private var clusterState = ClusterState.shared
-    
-    var body: some View {
-        VStack(spacing: 30) {
-            Spacer()
-            
-            Image(systemName: "applescript.fill")
-                .font(.system(size: 70))
-                .foregroundColor(.blue)
-                .symbolEffect(.pulse)
-            
-            Text("Ready to Launch MLX Job")
-                .font(.largeTitle)
-                .bold()
-            
-            VStack(spacing: 12) {
-                Text("The cluster leader is preparing the launch")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-                
-                Text("Continue on the Cluster Leader")
-                    .font(.headline)
-                    .foregroundColor(.blue)
-            }
-            .multilineTextAlignment(.center)
-            
-            Spacer()
-                .frame(height: 150)
-        }
-        .frame(width: 700, height: 500)
-        .padding()
-    }
-}
 
 
 struct PeerGraphView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Devices.self) private var devices
     @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
     
     var body: some View {
-        VStack(spacing: 30) {
+        VStack {
             Spacer()
             
-            Image(systemName: "chart.xyaxis.line")
-                .font(.system(size: 70))
-                .foregroundColor(.blue)
-                .symbolEffect(.pulse)
-            
-            Text("Cluster Topology Ready")
-                .font(.largeTitle)
-                .bold()
-            
-            VStack(spacing: 12) {
-                Text("The cluster leader is confirming the  cluster topology")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
+            HStack {
+                Spacer()
                 
-                Text("Continue on the Cluster Leader")
-                    .font(.headline)
-                    .foregroundColor(.blue)
-            }
-            .multilineTextAlignment(.center)
-            
-            if let graph = graphState.graph {
-                let nodeCount = graph.nodes.count
-                
-                VStack(spacing: 8) {
-                    HStack(spacing: 20) {
-                        Label("\(nodeCount) Nodes", systemImage: "square.stack.3d.up")
-                            .font(.title3)
+                VStack(spacing: 30) {
+                    Text("Setting Up a Mac Cluster")
+                        .font(.largeTitle)
+                        .bold()
+                    
+                    DiscoveredDevicesView()
+                        .frame(height: 220)
+                    
+                    if pythonEnvironment.installations.isEmpty {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("There are no Python interpreters available on this device.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    } else if !pythonEnvironment.hasMLXAvailable {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("MLX is not installed on any Python interpreters.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
                     }
-                    .foregroundColor(.secondary)
-                    .padding(.top, 16)
+                    
+                    HStack(spacing: 20) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 44))
+                            .symbolEffect(.pulse)
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Cluster Topology Ready")
+                                .font(.title2)
+                                .bold()
+                            
+                            if let graph = graphState.graph {
+                                Text("\(graph.nodes.count) nodes detected")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    
+                    VStack(spacing: 8) {
+                        Text("Confirm graph topology to continue to launch")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                    }
                 }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 700)
+                
+                Spacer()
+                    .frame(width: 125)
             }
             
             Spacer()
-                .frame(height: 125)
+            
+            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
+                .multilineTextAlignment(.center)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 500)
+                .padding(.bottom, 40)
         }
-        .frame(width: 700, height: 500)
-        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationBarBackButtonHidden(true)
+    }
+}
+
+struct PeerLaunchView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Devices.self) private var devices
+    @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
+    
+    var body: some View {
+        VStack {
+            Spacer()
+            
+            HStack {
+                Spacer()
+                
+                VStack(spacing: 30) {
+                    Text("Mac Cluster Ready")
+                        .font(.largeTitle)
+                        .bold()
+                    
+                    DiscoveredDevicesView()
+                        .frame(height: 220)
+                    
+                    if pythonEnvironment.installations.isEmpty {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("There are no Python interpreters available on this device.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    } else if !pythonEnvironment.hasMLXAvailable {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("MLX is not installed on any Python interpreters.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    }
+                    
+                    HStack(spacing: 20) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 44))
+                            .symbolEffect(.pulse)
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Cluster Ready to Launch")
+                                .font(.title2)
+                                .bold()
+                            
+                            if let graph = graphState.graph {
+                                Text("\(graph.nodes.count) nodes in cluster")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    
+                    VStack(spacing: 8) {
+                        Text("Select a script to start launch")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 700)
+                
+                Spacer()
+                    .frame(width: 125)
+            }
+            
+            Spacer()
+            
+            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
+                .multilineTextAlignment(.center)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 500)
+                .padding(.bottom, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationBarBackButtonHidden(true)
         .onAppear {
             print("[PeerGraphView] Peer is viewing cluster topology")
         }
