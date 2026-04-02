@@ -383,7 +383,7 @@ struct LaunchView: View {
                             if let leader = leaderHolder.leader {
                                 Task {
                                     isLaunching = true
-                                    await leader.relaunchCluster()
+                                    await leader.relaunchCluster(profile: selectedProfile)
                                     await MainActor.run { isLaunching = false }
                                 }
                             } else {
@@ -394,7 +394,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = false
@@ -416,7 +416,7 @@ struct LaunchView: View {
                                 // This device is the TCP leader — launch directly
                                 Task {
                                     isLaunching = true
-                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL, profile: selectedProfile)
                                     await MainActor.run {
                                         hasLaunched = true
                                         isChangingScript = false
@@ -429,7 +429,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = true

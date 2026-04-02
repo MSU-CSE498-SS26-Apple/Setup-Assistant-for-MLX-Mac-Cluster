@@ -337,7 +337,8 @@ final class ClusterLeader {
                     scriptRelativePath: scriptRelativePath,
                     arguments: [],
                     environment: [:],
-                    assets: assets
+                    assets: assets,
+                    performanceProfile: profileString
                 )
 
                 Task {
@@ -577,7 +578,8 @@ final class ClusterLeader {
 
             if peer.nodeID == self.nodeID {
                 do {
-                    try RuntimeManager.shared.launch(launchMessage)
+                    let profile = MemoryProfile(rawValue: jobConfig.performanceProfile) ?? .balanced
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                 } catch {
                     print("[ClusterLeader] launchWithJobConfig local launch failed:", error)
                 }
