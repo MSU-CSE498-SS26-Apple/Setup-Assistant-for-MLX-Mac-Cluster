@@ -30,6 +30,48 @@ struct DiscoveryView: View {
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
+    private func missingRingConnections(graph: GraphModel) -> [String] {
+        let nodes = graph.nodes
+        let nodeCount = nodes.count
+
+        guard nodeCount > 1 else { return [] }
+
+        func edgeKey(_ a: String, _ b: String) -> String {
+            [a, b].sorted().joined(separator: "|")
+        }
+
+        let existingEdges = Set(
+            graph.edges.compactMap { edge -> String? in
+                guard edge.from < nodeCount, edge.to < nodeCount else { return nil }
+                let a = nodes[edge.from].hostUUID
+                let b = nodes[edge.to].hostUUID
+                return edgeKey(a, b)
+            }
+        )
+
+        var missing: [String] = []
+
+        if nodeCount == 2 {
+            let a = nodes[0]
+            let b = nodes[1]
+            if !existingEdges.contains(edgeKey(a.hostUUID, b.hostUUID)) {
+                missing.append("\(a.deviceName) and \(b.deviceName)")
+            }
+            return missing
+        }
+
+        for i in 0..<nodeCount {
+            let a = nodes[i]
+            let b = nodes[(i + 1) % nodeCount]
+
+            if !existingEdges.contains(edgeKey(a.hostUUID, b.hostUUID)) {
+                missing.append("\(a.deviceName) and \(b.deviceName)")
+            }
+        }
+
+        return missing
+    }
+    
     private func isRingTopology(graph: GraphModel, nodeCount: Int) -> Bool {
         if nodeCount <= 1 { return false }
 
@@ -220,7 +262,7 @@ struct DiscoveryView: View {
                                 
                                 let nodeCount = graph.nodes.count
                                 let ringDetected = isRingTopology(graph: graph, nodeCount: nodeCount)
-                                let reconnectDevices = devicesNeedingReconnect(graph: graph, nodeCount: nodeCount)
+                                let missingConnections = missingRingConnections(graph: graph)
 
                                 if nodeCount <= 1 {
                                     VStack(spacing: 4) {
@@ -241,13 +283,13 @@ struct DiscoveryView: View {
                                         .font(.largeTitle)
                                         .bold()
                                         .frame(height: 60)
-                                } else if !reconnectDevices.isEmpty {
+                                } else if !missingConnections.isEmpty {
                                     VStack(spacing: 4) {
                                         Text("Connection Interrupted")
                                             .font(.title2)
                                             .bold()
                                             .foregroundStyle(.red)
-                                        Text("Reconnect Thunderbolt cable on: \(reconnectDevices.joined(separator: ", "))")
+                                        Text("Reconnect Thunderbolt cable(s) between: \(missingConnections.joined(separator: "; "))")
                                             .font(.subheadline)
                                             .foregroundStyle(.secondary)
                                             .multilineTextAlignment(.center)
