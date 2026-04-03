@@ -16,9 +16,21 @@ func makeConnectivityMatrix(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) -
 
     for (i, host) in tbHosts.enumerated() {
         for port in host.ports {
-            guard let peerUUID = port.connectedToUUID else { continue }
-            guard let (j, _) = uuidReverseIndex[peerUUID] else { continue }
-            matrix[i][j] += 1
+            guard let peerUUID = port.connectedToUUID,
+                  let (j, _) = uuidReverseIndex[peerUUID] else {
+                continue
+            }
+
+            // verify reverse connection
+            let reverseHost = tbHosts[j]
+
+            let isStillConnected = reverseHost.ports.contains {
+                $0.connectedToUUID == port.portUUID
+            }
+
+            if isStillConnected {
+                matrix[i][j] += 1
+            }
         }
     }
 
