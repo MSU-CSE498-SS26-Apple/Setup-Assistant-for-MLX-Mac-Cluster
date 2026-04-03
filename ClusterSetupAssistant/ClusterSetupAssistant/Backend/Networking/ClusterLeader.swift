@@ -696,26 +696,7 @@ final class ClusterLeader {
         done
         echo "[TB] READY \(c.interface)"
         """ }.joined(separator: "\n")
-
-        try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
         
-//        guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
-//            print("[XPC] Failed to get helper proxy")
-//            return
-//        }
-//        proxy.runCommand(cmd: leaderScript) { result in
-//            print("[XPC] Command output:", result)
-//        }
-        
-        for config in leaderConfigs {
-            if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
-                connectedPeers[idx].info["ip_addresses"] = [config.ip]
-            }
-            if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == self.nodeID }) {
-                GraphState.shared.graph?.nodes[index].ip = config.ip
-            }
-        }
-
         let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
             peerConfigs.compactMap { peerID, configs in
                 guard let connection = connectedPeers.first(where: {
@@ -765,7 +746,33 @@ final class ClusterLeader {
 
         let peersNeedingConfig = Set(peerConfigs.keys)
 
+        // Run leader script and peer scripts concurrently — all osascript popups appear at the same time
         await withTaskGroup(of: Void.self) { group in
+
+            group.addTask {
+                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+                
+                //            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
+                //                print("[XPC] Failed to get helper proxy")
+                //                return
+                //            }
+                //            proxy.runCommand(cmd: leaderScript) { result in
+                //                print("[XPC] Command output:", result)
+                //            }
+                
+                await MainActor.run {
+                    for config in leaderConfigs {
+                        if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                            self.connectedPeers[idx].info["ip_addresses"] = [config.ip]
+                        }
+                        if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == self.nodeID }) {
+                            GraphState.shared.graph?.nodes[index].ip = config.ip
+                        }
+                    }
+                }
+            }
+
+            // Wait for each peer to confirm TB configuration
             for peerID in peersNeedingConfig {
                 group.addTask {
                     let ip: String = await withCheckedContinuation { continuation in
@@ -776,13 +783,15 @@ final class ClusterLeader {
                     print("[ClusterLeader] TB confirmed for", peerID, "ip:", ip)
                 }
             }
+
+            // Send peer scripts (their osascript popups fire here, same moment as leader's above)
             for entry in scriptsToSend {
                 sendJSON(["type": "configureThunderbolt", "script": entry.script], over: entry.connection)
             }
         }
 
         try? await Task.sleep(for: .milliseconds(500))
-        
+
         if let graph = GraphState.shared.graph {
             do {
                 let data = try JSONEncoder().encode(graph)
@@ -799,10 +808,10 @@ final class ClusterLeader {
                 print("Failed to send graph_update:", error)
             }
         }
-        
+
         print("[ClusterLeader] configureThunderbolt complete")
     }
-
+    
     func launchCluster(folderURL: URL, entryPointURL: URL, profile: MemoryProfile) async {
 
         try? await Task.sleep(for: .seconds(1))
@@ -824,7 +833,7 @@ final class ClusterLeader {
         if isSingleNode {
             print("[ClusterLeader] Single-node mode — launching locally")
         }
-        
+
         // Load the Python (or MLX) entry script from disk
         guard
             let scriptString = try? String(contentsOf: entryPointURL),
@@ -867,15 +876,15 @@ final class ClusterLeader {
         }
 
         // Multi-node Thunderbolt Configuration
-        
+
         if !isSingleNode {
-            
+
             // Leader interface configs (for this machine)
             var leaderConfigs: [(interface: String, ip: String, peerIP: String)] = []
-            
+
             // Peer interface configs (per remote node)
             var peerConfigs: [String: [(interface: String, ip: String, peerIP: String)]] = [:]
-            
+
             // Prevent configuring same interface twice
             var configuredLeaderInterfaces = Set<String>()
 
@@ -884,7 +893,7 @@ final class ClusterLeader {
                 let nodeA = ringNodes[edge.from]
                 let nodeB = ringNodes[edge.to]
                 let edgeKey = "\(nodeA.hostUUID)-\(nodeB.hostUUID)"
-                
+
                 // Leader-side assignments
 
                 // If this node is nodeA
@@ -910,7 +919,7 @@ final class ClusterLeader {
                         leaderConfigs.append((assignment.interface, assignment.ip, peerIP))
                     }
                 }
-                
+
                 // Peer-side assignments
 
                 if nodeA.hostUUID != self.nodeID {
@@ -934,15 +943,13 @@ final class ClusterLeader {
                 }
             }
 
-            // Configure leader's own interfaces — one batched osascript call
-
             // Gather peer IPs (to preserve control-plane routes)
             let peerIPs = connectedPeers.compactMap { ($0.info["ip_addresses"] as? [String])?.first }.joined(separator: " ")
 
             // Remove interfaces from bridge0
             let leaderBridgeCleanup = leaderConfigs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
-            // Build one big shell script to run as root
+            // Build one big shell script to run as root on the leader
             let leaderScript =
             """
             # Flush all stale 192.168 routes except peer control connections
@@ -975,7 +982,6 @@ final class ClusterLeader {
 
             /sbin/ifconfig \(c.interface) -alias 2>/dev/null || true
             /sbin/ifconfig \(c.interface) inet \(c.ip) netmask 255.255.255.252
-            
 
             COUNT=0
             while ! /sbin/ifconfig \(c.interface) | grep -q "status: active"; do
@@ -1016,46 +1022,19 @@ final class ClusterLeader {
             """
             }.joined(separator: "\n")
 
-            // Execute script with admin privileges
-            try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
-//            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
-//                print("[XPC] Failed to get helper proxy")
-//                return
-//            }
-//            proxy.runCommand(cmd: leaderScript) { result in
-//                print("[XPC] Command output:", result)
-//            }
             
-            // Update leader's IP in cluster state
-            for config in leaderConfigs {
-                print("[ClusterLeader] Own interface configured:", config.interface, "->", config.ip)
-
-                if let idx = connectedPeers.firstIndex(where: { $0.connection == nil }) {
-                    connectedPeers[idx].info["ip_addresses"] = [config.ip]
-                }
-
-                if let index = GraphState.shared.graph?.nodes.firstIndex(where: {
-                    $0.hostUUID == self.nodeID
-                }) {
-                    GraphState.shared.graph?.nodes[index].ip = config.ip
-                }
-            }
-            
-            //Send config to peers
-
             let scriptsToSend: [(peerID: String, connection: NWConnection, script: String)] =
                 peerConfigs.compactMap { peerID, configs in
                     guard let connection = connectedPeers.first(where: {
                         $0.info["node_id"] as? String == peerID
                     })?.connection else { return nil }
-                    
+
                     let peerControlIP = (connectedPeers.first(where: {
                         $0.info["node_id"] as? String == peerID
                     })?.info["ip_addresses"] as? [String])?.first ?? ""
 
                     let bridgeCleanup = configs.map { "  /sbin/ifconfig bridge0 deletem \($0.interface) 2>/dev/null || true" }.joined(separator: "\n")
 
-                    // Script to configure TB interfaces on peer
                     let script =
                     """
                     # Flush all stale 192.168 routes except control connection
@@ -1127,8 +1106,34 @@ final class ClusterLeader {
             let peersNeedingConfig = Set(peerConfigs.keys)
             print("[ClusterLeader] Waiting for TB confirmation from \(peersNeedingConfig.count) peer(s)...")
 
-            // Register all continuations first, then send scripts
+            // Run leader script and peer scripts concurrently — all osascript popups appear at the same time
             await withTaskGroup(of: Void.self) { group in
+
+                group.addTask {
+                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+                    
+                    //            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
+                    //                print("[XPC] Failed to get helper proxy")
+                    //                return
+                    //            }
+                    //            proxy.runCommand(cmd: leaderScript) { result in
+                    //                print("[XPC] Command output:", result)
+                    //            }
+                    
+                    
+                    await MainActor.run {
+                        for config in leaderConfigs {
+                            if let idx = self.connectedPeers.firstIndex(where: { $0.connection == nil }) {
+                                self.connectedPeers[idx].info["ip_addresses"] = [config.ip]
+                            }
+                            if let index = GraphState.shared.graph?.nodes.firstIndex(where: { $0.hostUUID == self.nodeID }) {
+                                GraphState.shared.graph?.nodes[index].ip = config.ip
+                            }
+                        }
+                    }
+                }
+
+                // Wait for each peer to confirm TB configuration
                 for peerID in peersNeedingConfig {
                     group.addTask {
                         let ip: String = await withCheckedContinuation { continuation in
@@ -1140,7 +1145,7 @@ final class ClusterLeader {
                     }
                 }
 
-                // Send only after all continuations are registered above
+                // Send peer scripts (their osascript popups fire here, same moment as leader's above)
                 for entry in scriptsToSend {
                     print("[ClusterLeader] Sending configureThunderbolt to", entry.peerID)
                     sendJSON([
@@ -1202,7 +1207,7 @@ final class ClusterLeader {
 
         for peer in peersList {
             print("[\(ts())] [Launch] Processing peer \(peer.hostname) rank=\(peer.rank) nodeID=\(peer.nodeID)")
-            
+
             let launchMessage = MLXLaunchMessage(
                 type: .launch,
                 protocolVersion: 1,
@@ -1215,7 +1220,7 @@ final class ClusterLeader {
                 ),
                 peers: peersList
             )
-            
+
             print("[\(ts())] [Launch] Launch message built for \(peer.hostname)")
 
             if peer.nodeID == self.nodeID {
@@ -1248,7 +1253,7 @@ final class ClusterLeader {
                     })
                 }
             }
-            
+
             print("[\(ts())] [Launch] Done processing \(peer.hostname)")
         }
 
