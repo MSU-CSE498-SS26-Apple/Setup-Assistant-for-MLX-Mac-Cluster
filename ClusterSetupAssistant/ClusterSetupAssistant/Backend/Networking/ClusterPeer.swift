@@ -23,27 +23,19 @@ final class ClusterPeer {
     // xpc
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
-    
-    private let helperConnection: NSXPCConnection
-    
+        
     // MARK: - Lifecycle
 
     init(connection: NWConnection, nodeID: String) {
         // Register root helper for ip commands
         let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
         do {
-            try daemonService.register()
+            if daemonService.status == .notRegistered {
+                try daemonService.register()
+            }
         } catch {
             print("[XPC] Daemon registration failed:", error)
         }
-        
-        // XPC — helper (privileged commands)
-        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
-        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
-        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
-        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
-        helperConn.resume()
-        self.helperConnection = helperConn
         
         self.connection = connection
         self.nodeID = nodeID
@@ -439,7 +431,7 @@ final class ClusterPeer {
             Task.detached(priority: .userInitiated) {
                 do {
                     try await ThunderboltPreflight.shared.runAdminScript(script)
-//                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+//                    guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
 //                        print("[XPC] Failed to get helper proxy")
 //                        return
 //                    }

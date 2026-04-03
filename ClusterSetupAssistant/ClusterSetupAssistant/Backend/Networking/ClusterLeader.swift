@@ -53,9 +53,7 @@ final class ClusterLeader {
     // xpc
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
-    
-    private let helperConnection: NSXPCConnection
-    
+        
     
     // MARK: - Lifecycle
 
@@ -63,21 +61,27 @@ final class ClusterLeader {
         // Register root helper for ip commands
         let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
         do {
-            try daemonService.register()
+            if daemonService.status == .notRegistered {
+                try daemonService.register()
+            }
         } catch {
             print("[XPC] Daemon registration failed:", error)
         }
         
-        // XPC — helper (privileged commands)
-        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
-        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
-        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
-        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
-        helperConn.resume()
-        self.helperConnection = helperConn
-        
         self.nodeID = nodeID
         self.devices = devices
+    }
+    
+    private func makeHelperProxy(errorHandler: @escaping (Error) -> Void) -> HelperProtocol? {
+        let conn = NSXPCConnection(machServiceName: Self.helperServiceName)
+        conn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        conn.resume()
+        
+        return conn.remoteObjectProxyWithErrorHandler { error in
+            print("[XPC] Helper error:", error)
+            conn.invalidate()
+            errorHandler(error)
+        } as? HelperProtocol
     }
 
     func start() {
@@ -695,7 +699,7 @@ final class ClusterLeader {
 
         try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
         
-//        guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+//        guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
 //            print("[XPC] Failed to get helper proxy")
 //            return
 //        }
@@ -1014,8 +1018,7 @@ final class ClusterLeader {
 
             // Execute script with admin privileges
             try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
-//
-//            guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+//            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
 //                print("[XPC] Failed to get helper proxy")
 //                return
 //            }
