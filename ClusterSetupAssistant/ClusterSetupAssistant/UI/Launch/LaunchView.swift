@@ -354,36 +354,20 @@ struct LaunchView: View {
 
                     Text("Performance Profile")
                         .font(.system(size: 15, weight: .semibold))
+                    
+                    Spacer()
+                    // Description
+                    Text(descriptionFor(selectedProfile))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                        .animation(.easeInOut(duration: 0.2), value: selectedProfile)
                 }
 
                 HStack(spacing: 8) {
                     ForEach(MemoryProfile.allCases) { profile in
-                        Button {
-                            selectedProfile = profile
-                        } label: {
-                            Text(profile.rawValue)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(selectedProfile == profile ? .primary : .secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .frame(minHeight: 36)
-                                .contentShape(Rectangle())
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(selectedProfile == profile
-                                              ? Color.accentColor.opacity(0.12)
-                                              : Color.clear)
-                                )
-                        }
-                        .buttonStyle(.plain)
+                        ProfileButton(profile: profile, selectedProfile: $selectedProfile)
                     }
                 }
-
-                // Description
-                Text(descriptionFor(selectedProfile))
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .animation(.easeInOut(duration: 0.2), value: selectedProfile)
 
             }
             .padding(16)
@@ -532,5 +516,35 @@ struct LaunchView: View {
             let msg    = note.userInfo?["message"] as? String ?? ""
             lastStatusLine = "\(nodeID): \(status) \(msg)"
         }
+    }
+}
+
+private struct ProfileButton: View {
+    let profile: MemoryProfile
+    @Binding var selectedProfile: MemoryProfile
+    @State private var isHovered = false
+
+    var isSelected: Bool { selectedProfile == profile }
+
+    var body: some View {
+        Button {
+            selectedProfile = profile
+        } label: {
+            Text(profile.rawValue)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(isSelected ? .primary : .secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(isSelected
+                              ? Color.accentColor.opacity(0.12)
+                              : isHovered ? Color.primary.opacity(0.06) : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }

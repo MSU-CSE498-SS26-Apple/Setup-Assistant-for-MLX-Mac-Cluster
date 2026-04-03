@@ -272,7 +272,7 @@ struct DiscoveryView: View {
                                         Text("MLX will run locally on this Mac.")
                                             .font(.body)
                                             .foregroundStyle(.secondary)
-                                        Text("Connect another Mac via Thunderbolt to enable distributed training.")
+                                        Text("Connect another Mac via Thunderbolt to enable distributed job launch.")
                                             .font(.body)
                                             .foregroundStyle(.secondary)
                                             .multilineTextAlignment(.center)
