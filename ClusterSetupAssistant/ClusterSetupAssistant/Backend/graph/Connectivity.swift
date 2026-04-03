@@ -28,7 +28,9 @@ func makeConnectivityMatrix(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) -
                 $0.connectedToUUID == port.portUUID
             }
 
-            if isStillConnected {
+            if isStillConnected &&
+               isInterfaceActive(port.interface) &&
+               isInterfaceActive(reverseHost.ports.first(where: { $0.portUUID == peerUUID })?.interface ?? "") {
                 matrix[i][j] += 1
             }
         }
@@ -52,6 +54,28 @@ func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] 
         }
     }
     return edges
+}
+
+func isInterfaceActive(_ name: String) -> Bool {
+    var ifaddrPtr: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&ifaddrPtr) == 0 else { return false }
+    defer { freeifaddrs(ifaddrPtr) }
+
+    var ptr = ifaddrPtr
+    while ptr != nil {
+        let ifa = ptr!.pointee
+        if let cName = ifa.ifa_name,
+           String(cString: cName) == name {
+
+            let flags = ifa.ifa_flags
+            let isUp = (flags & UInt32(IFF_UP)) != 0
+            let isRunning = (flags & UInt32(IFF_RUNNING)) != 0
+
+            return isUp && isRunning
+        }
+        ptr = ifa.ifa_next
+    }
+    return false
 }
 
 extension Array {
