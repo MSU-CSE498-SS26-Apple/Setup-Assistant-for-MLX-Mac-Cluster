@@ -30,6 +30,51 @@ struct DiscoveryView: View {
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
+    private func isRingTopology(graph: GraphModel, nodeCount: Int) -> Bool {
+        if nodeCount <= 1 { return false }
+
+        // 2-node: one connection between the two macs
+        if nodeCount == 2 {
+            return graph.edges.count == 1
+        }
+
+        // for 3+ nodes, a ring should have exactly N edges
+        guard graph.edges.count == nodeCount else { return false }
+
+        var degree = Array(repeating: 0, count: nodeCount)
+
+        for edge in graph.edges {
+            guard edge.from < nodeCount, edge.to < nodeCount else { return false }
+            degree[edge.from] += 1
+            degree[edge.to] += 1
+        }
+
+        // every node in a ring should have degree 2
+        return degree.allSatisfy { $0 == 2 }
+    }
+
+    private func devicesNeedingReconnect(graph: GraphModel, nodeCount: Int) -> [String] {
+        guard nodeCount > 1 else { return [] }
+
+        var degree = Array(repeating: 0, count: nodeCount)
+
+        for edge in graph.edges {
+            guard edge.from < nodeCount, edge.to < nodeCount else { continue }
+            degree[edge.from] += 1
+            degree[edge.to] += 1
+        }
+
+        if nodeCount == 2 {
+            return degree.enumerated()
+                .filter { $0.element < 1 }
+                .map { graph.nodes[$0.offset].deviceName }
+        }
+
+        return degree.enumerated()
+            .filter { $0.element < 2 }
+            .map { graph.nodes[$0.offset].deviceName }
+    }
+    
     private var canContinue: Bool {
         if let pressedBy = clusterState.continuePressedByNode {
             return clusterState.localNodeID == pressedBy
@@ -173,54 +218,11 @@ struct DiscoveryView: View {
                                 }
                                 Spacer().frame(height: 40)
                                 
-                                let peers = ClusterState.shared.peers
-                                let disconnectedDevices = peers.compactMap { peer -> String? in
-                                    let tbPorts = peer["tb_ports"] as? [[String: Any]] ?? []
-                                    let hasAnyConnection = tbPorts.contains { $0["connectedToUUID"] as? String != nil }
-                                    if !tbPorts.isEmpty && !hasAnyConnection {
-                                        return peer["device_name"] as? String ?? peer["hostname"] as? String
-                                    }
-                                    return nil
-                                }
+                                let nodeCount = graph.nodes.count
+                                let ringDetected = isRingTopology(graph: graph, nodeCount: nodeCount)
+                                let reconnectDevices = devicesNeedingReconnect(graph: graph, nodeCount: nodeCount)
 
-                                let liveHasConnections = peers.contains { peer in
-                                    let tbPorts = peer["tb_ports"] as? [[String: Any]] ?? []
-                                    return tbPorts.contains { $0["connectedToUUID"] as? String != nil }
-                                }
-
-                                // recompute hasConnections from live peer data, not stale graph
-                                if liveHasConnections {
-                                    if disconnectedDevices.isEmpty {
-                                        Text("Ring Topology Detected")
-                                            .font(.largeTitle)
-                                            .bold()
-                                            .frame(height: 60)
-                                    } else {
-                                        VStack(spacing: 4) {
-                                            Text("Connection Interrupted")
-                                                .font(.title2)
-                                                .bold()
-                                                .foregroundStyle(.red)
-                                            Text("Reconnect Thunderbolt cable on: \(disconnectedDevices.joined(separator: ", "))")
-                                                .font(.subheadline)
-                                                .foregroundStyle(.secondary)
-                                                .multilineTextAlignment(.center)
-                                        }
-                                        .frame(height: 60)
-                                    }
-                                } else if !disconnectedDevices.isEmpty {
-                                    VStack(spacing: 4) {
-                                        Text("Connection Interrupted")
-                                            .font(.title2)
-                                            .bold()
-                                            .foregroundStyle(.red)
-                                        Text("Reconnect Thunderbolt cable on: \(disconnectedDevices.joined(separator: ", "))")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(height: 60)
-                                } else if devices.devices.count <= 1 {
+                                if nodeCount <= 1 {
                                     VStack(spacing: 4) {
                                         Text("Single-Device Mode")
                                             .font(.title2)
@@ -234,6 +236,23 @@ struct DiscoveryView: View {
                                             .multilineTextAlignment(.center)
                                     }
                                     .frame(height: 100)
+                                } else if ringDetected {
+                                    Text("Ring Topology Detected")
+                                        .font(.largeTitle)
+                                        .bold()
+                                        .frame(height: 60)
+                                } else if !reconnectDevices.isEmpty {
+                                    VStack(spacing: 4) {
+                                        Text("Connection Interrupted")
+                                            .font(.title2)
+                                            .bold()
+                                            .foregroundStyle(.red)
+                                        Text("Reconnect Thunderbolt cable on: \(reconnectDevices.joined(separator: ", "))")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 60)
                                 } else {
                                     VStack(spacing: 4) {
                                         Text("No Thunderbolt Connections Detected")
@@ -342,7 +361,11 @@ struct DiscoveryView: View {
                         }
 
                         buildGraphAndContinue()
-                        navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
+                        if let graph = graphState.graph {
+                            navigateToLaunch = isRingTopology(graph: graph, nodeCount: graph.nodes.count)
+                        } else {
+                            navigateToLaunch = false
+                        }
                     } label: {
                         Text("Continue")
                             .frame(width: 100, height: 25)

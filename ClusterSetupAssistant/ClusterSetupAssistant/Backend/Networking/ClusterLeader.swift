@@ -98,8 +98,8 @@ final class ClusterLeader {
         let monitor = ThunderboltMonitor { [weak self] (ports: [TBPort]) in
             guard let self else { return }
             self.latestTBPorts = ports
+            ClusterState.shared.thunderboltPorts = ports
             self.refreshSelfInfo()
-            self.broadcastClusterState()
         }
 
         monitor.start()
@@ -409,7 +409,7 @@ final class ClusterLeader {
     private func registerSelf() {
         print("[ClusterLeader] getLocalIPAddresses() =", getLocalIPAddresses())
         let tbPortsPayload: [[String: Any]] =
-            ClusterState.shared.thunderboltPorts.map { p in
+            latestTBPorts.map { p in
                 [
                     "interface": p.interface,
                     "portUUID": p.portUUID,
@@ -492,7 +492,7 @@ final class ClusterLeader {
         updated["ifaceMap"] = extract_interface()
 
         let tbPortsPayload: [[String: Any]] =
-            ClusterState.shared.thunderboltPorts.map { p in
+            latestTBPorts.map { p in
                 [
                     "interface": p.interface,
                     "portUUID": p.portUUID,
@@ -501,7 +501,6 @@ final class ClusterLeader {
             }
         updated["tb_ports"] = tbPortsPayload
 
-        // Telemetry data
         updated["telemetry"] = [
             "gpu": GPUMonitor.shared.gpuString,
             "mem": MemoryMonitor.shared.memoryUsageString,
