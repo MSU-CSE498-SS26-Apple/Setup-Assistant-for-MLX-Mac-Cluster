@@ -56,50 +56,6 @@ import Metal
         updateBandwidth()
     }
 
-    // private func updateMLXMemory() {
-    //     if let device = metalDevice {
-    //         let allocatedBytes = device.currentAllocatedSize
-    //         self.memoryUsage = Double(allocatedBytes) / 1_073_741_824.0 // Converting to Gigabytes
-    //     }
-
-    //     self.memoryUsageString = String(format: "%.1f GB", self.memoryUsage)
-    // }
-
-    // private func updateBandwidth() {
-    //     var stats = vm_statistics64()
-    //     var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
-
-    //     let result = withUnsafeMutablePointer(to: &stats) {
-    //         $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-    //             host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-    //         }
-    //     }
-
-    //     guard result == KERN_SUCCESS else { return }
-
-    //     let currentIns = UInt(stats.pageins)
-    //     let currentOuts = UInt(stats.pageouts)
-
-    //     if isFirstTick {
-    //         lastPageIns = currentIns
-    //         lastPageOuts = currentOuts
-    //         isFirstTick = false
-    //         return
-    //     }
-
-    //     // Calulating the memory bandwidth utilization is done through measuring how many memory pages were moved
-    //     let deltaIns = currentIns.subtractingReportingOverflow(lastPageIns).partialValue
-    //     let deltaOuts = currentOuts.subtractingReportingOverflow(lastPageOuts).partialValue
-    //     let totalPageChurn = deltaIns + deltaOuts
-
-    //     let rawProxy = (Double(totalPageChurn) / 15_000.0) * 100.0
-    //     self.memoryBandwidthPercent = min(max(rawProxy, 0.0), 100.0)
-        
-    //     self.bandwidthPercentString = String(format: "%.0f%%", self.memoryBandwidthProxyPercent)
-
-    //     lastPageIns = currentIns
-    //     lastPageOuts = currentOuts
-    // }
 
     private func updateMLXMemory() {
         // Tracking global system memory so something actually shows up on screen
