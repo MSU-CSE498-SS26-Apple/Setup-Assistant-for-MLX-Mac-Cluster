@@ -51,7 +51,7 @@ final class ClusterPeer {
     
     // MARK: - Messaging (Send)
     
-    func requestLaunch(folderURL: URL, entryPointURL: URL) {
+    func requestLaunch(folderURL: URL, entryPointURL: URL, profile: MemoryProfile) {
         guard
             let scriptString = try? String(contentsOf: entryPointURL),
             let scriptData = scriptString.data(using: .utf8)
@@ -82,7 +82,8 @@ final class ClusterPeer {
             "script_base64": scriptBase64,
             "script_relative_path": scriptRelativePath,
             "folder_name": folderURL.lastPathComponent,
-            "assets": assets
+            "assets": assets,
+            "performance_profile": profile.rawValue
         ], over: connection)
 
         print("[ClusterPeer] Sent launch_request to leader")
@@ -338,7 +339,11 @@ final class ClusterPeer {
                     ], over: self.connection)
                     
                     print("[\(ts())] [Peer] Calling jobRunner.start()")
-                    try RuntimeManager.shared.launch(launchMessage)
+
+                    // Extracting performance profile selection
+                    let profile = MemoryProfile(rawValue: launchMessage.job.performanceProfile) ?? .balanced
+
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                     print("[\(ts())] [Peer] jobRunner.start() returned")
 
                     print("[\(ts())] [Peer] Sending running status")

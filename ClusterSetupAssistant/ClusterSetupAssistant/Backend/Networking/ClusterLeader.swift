@@ -42,6 +42,7 @@ final class ClusterLeader {
         let clusterConfig: ClusterConfig
         let folderURL: URL
         let entryPointURL: URL
+        let profile: MemoryProfile
     }
     private var lastLaunchConfig: LastLaunchConfig?
     
@@ -330,13 +331,16 @@ final class ClusterLeader {
                     return AssetFile(relativePath: path, base64Data: data)
                 }
 
+                let profileString = json["performance_profile"] as? String ?? MemoryProfile.balanced.rawValue
+
                 let jobConfig = JobConfig(
                     jobID: jobID,
                     scriptBase64: scriptBase64,
                     scriptRelativePath: scriptRelativePath,
                     arguments: [],
                     environment: [:],
-                    assets: assets
+                    assets: assets,
+                    performanceProfile: profileString
                 )
 
                 Task {
@@ -576,7 +580,8 @@ final class ClusterLeader {
 
             if peer.nodeID == self.nodeID {
                 do {
-                    try RuntimeManager.shared.launch(launchMessage)
+                    let profile = MemoryProfile(rawValue: jobConfig.performanceProfile) ?? .balanced
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                 } catch {
                     print("[ClusterLeader] launchWithJobConfig local launch failed:", error)
                 }
@@ -795,7 +800,7 @@ final class ClusterLeader {
         print("[ClusterLeader] configureThunderbolt complete")
     }
 
-    func launchCluster(folderURL: URL, entryPointURL: URL) async {
+    func launchCluster(folderURL: URL, entryPointURL: URL, profile: MemoryProfile) async {
 
         try? await Task.sleep(for: .seconds(1))
 
@@ -836,7 +841,8 @@ final class ClusterLeader {
             scriptRelativePath: entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: ""),
             arguments: [],
             environment: [:],
-            assets: (try? collectAssets(from: folderURL)) ?? []
+            assets: (try? collectAssets(from: folderURL)) ?? [],
+            performanceProfile: profile.rawValue
         )
 
         // Use graph nodes as our execution order (ring topology)
@@ -1214,7 +1220,7 @@ final class ClusterLeader {
                 print("[\(ts())] [Launch] This is me — launching locally")
                 do {
                     print("[\(ts())] [Launch] Calling jobRunner.start()")
-                    try RuntimeManager.shared.launch(launchMessage)
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                     print("[\(ts())] [Launch] jobRunner.start() returned — Terminal should be open")
                 } catch {
                     print("[\(ts())] [Launch] Local launch failed:", error)
@@ -1251,7 +1257,8 @@ final class ClusterLeader {
             peersList: peersList,
             clusterConfig: clusterConfig,
             folderURL: folderURL,
-            entryPointURL: entryPointURL
+            entryPointURL: entryPointURL,
+            profile: profile
         )
 
         folderURL.stopAccessingSecurityScopedResource()
@@ -1262,7 +1269,7 @@ final class ClusterLeader {
     
     var canRelaunch: Bool { lastLaunchConfig != nil }
 
-    func relaunchCluster(folderURL: URL? = nil, entryPointURL: URL? = nil) async {
+    func relaunchCluster(folderURL: URL? = nil, entryPointURL: URL? = nil, profile: MemoryProfile? = nil) async {
         guard let cached = lastLaunchConfig else {
             print("[ClusterLeader] relaunchCluster() called but no cached config — use launchCluster() first")
             return
@@ -1270,6 +1277,7 @@ final class ClusterLeader {
 
         let effectiveFolderURL     = folderURL     ?? cached.folderURL
         let effectiveEntryPointURL = entryPointURL ?? cached.entryPointURL
+        let effectiveProfile = profile ?? cached.profile
 
         // Re-acquire security-scoped access if needed (best-effort; no-op if already open).
         _ = effectiveFolderURL.startAccessingSecurityScopedResource()
@@ -1294,7 +1302,8 @@ final class ClusterLeader {
                 .replacingOccurrences(of: effectiveFolderURL.path + "/", with: ""),
             arguments: [],
             environment: [:],
-            assets: (try? collectAssets(from: effectiveFolderURL)) ?? []
+            assets: (try? collectAssets(from: effectiveFolderURL)) ?? [],
+            performanceProfile: effectiveProfile.rawValue
         )
 
         let peersList      = cached.peersList
@@ -1319,7 +1328,7 @@ final class ClusterLeader {
             if peer.nodeID == self.nodeID {
                 print("[\(ts())] [Relaunch] Launching locally")
                 do {
-                    try RuntimeManager.shared.launch(launchMessage)
+                    try RuntimeManager.shared.launch(launchMessage, profile: effectiveProfile)
                 } catch {
                     print("[\(ts())] [Relaunch] Local launch failed:", error)
                     ErrorState.shared.reportError("Local re-launch failed: \(error.localizedDescription)")
@@ -1347,7 +1356,8 @@ final class ClusterLeader {
             peersList: peersList,
             clusterConfig: clusterConfig,
             folderURL: effectiveFolderURL,
-            entryPointURL: effectiveEntryPointURL
+            entryPointURL: effectiveEntryPointURL,
+            profile: effectiveProfile
         )
 
         print("[\(ts())] [ClusterLeader] Re-launch complete.")

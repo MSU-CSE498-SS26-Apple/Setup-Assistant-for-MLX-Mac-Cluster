@@ -312,7 +312,9 @@ struct DashboardView: View {
                 let folderURL = note.userInfo?["folderURL"] as? URL,
                 let entryPointURL = note.userInfo?["entryPointURL"] as? URL
             else { return }
-            peer?.requestLaunch(folderURL: folderURL, entryPointURL: entryPointURL)
+
+            let profile = note.userInfo?["profile"] as? MemoryProfile ?? .balanced
+            peer?.requestLaunch(folderURL: folderURL, entryPointURL: entryPointURL, profile: profile)
         }
     }
     

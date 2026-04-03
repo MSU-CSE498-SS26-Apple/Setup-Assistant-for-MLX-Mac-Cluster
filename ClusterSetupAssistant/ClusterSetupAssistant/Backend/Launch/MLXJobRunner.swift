@@ -18,7 +18,7 @@ final class MLXJobRunner {
         self.pythonEnvironment = pythonEnvironment
     }
     
-    func start(launch: MLXLaunchMessage) throws {
+    func start(launch: MLXLaunchMessage, profile: MemoryProfile) throws {
         
         if process?.isRunning == true {
             print("Existing MLX job running - stopping it")
@@ -70,6 +70,10 @@ final class MLXJobRunner {
         }
         
         var envExports: [String] = []
+
+        // For performance profiles
+        let totalMem = ClusterState.shared.totalMemory
+        envExports.append(contentsOf: profile.getEnvironmentVariables(totalMemoryGB: totalMem))
         
         if launch.cluster.worldSize > 1 {
             print("Launching in distributed ring mode")
@@ -99,7 +103,7 @@ final class MLXJobRunner {
         
         \(envExports.joined(separator: "\n"))
         
-        echo " MLX Job Starting"
+        echo " MLX Job Starting with Profile: \(profile.rawValue)"
         echo " Rank: \(launch.node.rank)"
         echo " World Size: \(launch.cluster.worldSize)"
         sleep $(( \(launch.node.rank) * 1 ))

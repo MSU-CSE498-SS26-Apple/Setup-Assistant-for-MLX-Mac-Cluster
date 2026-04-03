@@ -25,6 +25,16 @@ struct LaunchView: View {
     @State private var selectedEntryPoint: URL?
     @State private var showPythonFileImporter = false
 
+    @State private var selectedProfile: MemoryProfile = .balanced
+
+    private func descriptionFor(_ profile: MemoryProfile) -> String {
+        switch profile {
+        case .highPerformance: return "Uses up to 90% of total memory."
+        case .balanced: return "Uses up to 70% of total memory."
+        case .conserve: return "Uses up to 40% of total memory."
+        }
+    }
+
     
     private func handleFolderImport(result: Result<[URL], Error>) {
         switch result {
@@ -332,6 +342,25 @@ struct LaunchView: View {
 
             Spacer()
 
+            // Picker for performance profiles
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Performance Profile")
+                    .font(.headline)
+                
+                Picker("Select Profile", selection: $selectedProfile) {
+                    ForEach(MemoryProfile.allCases) { profile in
+                        Text(profile.rawValue).tag(profile)
+                    }
+                }
+                .pickerStyle(.segmented)
+                
+                Text(descriptionFor(selectedProfile))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
             VStack(spacing: 12) {
                 Divider()
 
@@ -367,7 +396,7 @@ struct LaunchView: View {
                             if let leader = leaderHolder.leader {
                                 Task {
                                     isLaunching = true
-                                    await leader.relaunchCluster()
+                                    await leader.relaunchCluster(profile: selectedProfile)
                                     await MainActor.run { isLaunching = false }
                                 }
                             } else {
@@ -378,7 +407,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = false
@@ -400,7 +429,7 @@ struct LaunchView: View {
                                 // This device is the TCP leader — launch directly
                                 Task {
                                     isLaunching = true
-                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL, profile: selectedProfile)
                                     await MainActor.run {
                                         hasLaunched = true
                                         isChangingScript = false
@@ -413,7 +442,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = true

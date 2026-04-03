@@ -19,8 +19,8 @@ final class RuntimeManager {
         self.jobRunner = MLXJobRunner(pythonEnvironment: pythonEnvironment)
     }
 
-    func launch(_ launch: MLXLaunchMessage) throws {
-        try jobRunner.start(launch: launch)
+    func launch(_ launch: MLXLaunchMessage, profile: MemoryProfile) throws {
+        try jobRunner.start(launch: launch, profile: profile)
     }   
 
     func stop(jobID: String) {
