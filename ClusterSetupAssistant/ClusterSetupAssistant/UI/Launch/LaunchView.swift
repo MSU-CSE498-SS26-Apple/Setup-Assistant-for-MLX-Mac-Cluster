@@ -342,23 +342,59 @@ struct LaunchView: View {
 
             Spacer()
 
-            // Picker for performance profiles
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Performance Profile")
-                    .font(.headline)
-                
-                Picker("Select Profile", selection: $selectedProfile) {
+            // MARK: - Performance Profile
+
+            VStack(alignment: .leading, spacing: 12) {
+
+                // Header
+                HStack(spacing: 8) {
+                    Image(systemName: "speedometer")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+
+                    Text("Performance Profile")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+
+                HStack(spacing: 8) {
                     ForEach(MemoryProfile.allCases) { profile in
-                        Text(profile.rawValue).tag(profile)
+                        Button {
+                            selectedProfile = profile
+                        } label: {
+                            Text(profile.rawValue)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(selectedProfile == profile ? .primary : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(selectedProfile == profile
+                                              ? Color.accentColor.opacity(0.12)
+                                              : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .pickerStyle(.segmented)
-                
-                Text(descriptionFor(selectedProfile))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
 
+                // Description
+                Text(descriptionFor(selectedProfile))
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .animation(.easeInOut(duration: 0.2), value: selectedProfile)
+
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .padding(.horizontal, 32)
+            
             Spacer()
 
             VStack(spacing: 12) {
