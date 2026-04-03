@@ -20,12 +20,12 @@ struct DiscoveryView: View {
     @ObservedObject private var graphState = GraphState.shared
     
     @State private var graphRebuildWorkItem: DispatchWorkItem?
+    @State private var frozenNodeOrder: [String]? = nil
     
     @Environment(AreNodesFound.self) private var areNodesFound
     
     @Environment(DiscoveryService.self) private var discoveryService
     @State private var localNodeID = UUID().uuidString
-    @State private var frozenGraph: GraphModel? = nil
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
@@ -409,19 +409,46 @@ struct DiscoveryView: View {
             
             let newGraph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
 
-            // Freeze nodes the first time only
-            if frozenGraph == nil {
-                frozenGraph = newGraph
+
+            if frozenNodeOrder == nil {
+                frozenNodeOrder = newGraph.nodes.map { $0.hostUUID }
             }
 
-            // Always reuse frozen nodes, only update edges
-            if let frozen = frozenGraph {
+            if let order = frozenNodeOrder {
+
+
+                let reorderedNodes: [HostInfo] = order.compactMap { uuid in
+                    newGraph.nodes.first { $0.hostUUID == uuid }
+                }
+
+                var indexMap: [String: Int] = [:]
+                for (i, node) in reorderedNodes.enumerated() {
+                    indexMap[node.hostUUID] = i
+                }
+
+
+                let reorderedEdges: [GraphEdge] = newGraph.edges.compactMap { edge in
+                    let fromUUID = newGraph.nodes[edge.from].hostUUID
+                    let toUUID   = newGraph.nodes[edge.to].hostUUID
+
+                    guard let newFrom = indexMap[fromUUID],
+                          let newTo   = indexMap[toUUID] else { return nil }
+
+                    return GraphEdge(
+                        from: newFrom,
+                        to: newTo,
+                        weight: edge.weight,
+                        type: edge.type
+                    )
+                }
+
                 let updatedGraph = GraphModel(
-                    nodes: frozen.nodes,
-                    matrix: frozen.matrix,
-                    edges: newGraph.edges,
-                    ipAssignments: frozen.ipAssignments
+                    nodes: reorderedNodes,
+                    matrix: newGraph.matrix,
+                    edges: reorderedEdges,
+                    ipAssignments: newGraph.ipAssignments
                 )
+
                 GraphState.shared.update(graph: updatedGraph)
             }
             
