@@ -25,6 +25,7 @@ struct DiscoveryView: View {
     
     @Environment(DiscoveryService.self) private var discoveryService
     @State private var localNodeID = UUID().uuidString
+    @State private var frozenGraph: GraphModel? = nil
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
@@ -406,8 +407,23 @@ struct DiscoveryView: View {
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
             
-            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
-            GraphState.shared.update(graph: graph)
+            let newGraph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
+
+            // Freeze nodes the first time only
+            if frozenGraph == nil {
+                frozenGraph = newGraph
+            }
+
+            // Always reuse frozen nodes, only update edges
+            if let frozen = frozenGraph {
+                let updatedGraph = GraphModel(
+                    nodes: frozen.nodes,
+                    matrix: frozen.matrix,
+                    edges: newGraph.edges,
+                    ipAssignments: frozen.ipAssignments
+                )
+                GraphState.shared.update(graph: updatedGraph)
+            }
             
         } catch {
             GraphState.shared.fail(error)
