@@ -165,7 +165,7 @@ struct DiscoveryView: View {
                     } else {
                         VStack(spacing: 0) {
                             if let graph = graphState.graph {
-                                let hasConnections = !graph.edges.isEmpty
+//                                let hasConnections = !graph.edges.isEmpty
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
@@ -182,7 +182,13 @@ struct DiscoveryView: View {
                                     return nil
                                 }
 
-                                if hasConnections {
+                                let liveHasConnections = peers.contains { peer in
+                                    let tbPorts = peer["tb_ports"] as? [[String: Any]] ?? []
+                                    return tbPorts.contains { $0["connectedToUUID"] as? String != nil }
+                                }
+
+                                // recompute hasConnections from live peer data, not stale graph
+                                if liveHasConnections {
                                     if disconnectedDevices.isEmpty {
                                         Text("Ring Topology Detected")
                                             .font(.largeTitle)
