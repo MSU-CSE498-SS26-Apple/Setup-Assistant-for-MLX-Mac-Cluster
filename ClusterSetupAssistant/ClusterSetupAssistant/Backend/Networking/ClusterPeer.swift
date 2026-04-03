@@ -37,7 +37,9 @@ final class ClusterPeer {
         // Register root helper for ip commands
         let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
         do {
-            try daemonService.register()
+            if daemonService.status == .notRegistered {
+                try daemonService.register()
+            }
         } catch {
             print("[XPC] Daemon registration failed:", error)
         }
@@ -57,7 +59,7 @@ final class ClusterPeer {
     
     // MARK: - Messaging (Send)
     
-    func requestLaunch(folderURL: URL, entryPointURL: URL) {
+    func requestLaunch(folderURL: URL, entryPointURL: URL, profile: MemoryProfile) {
         guard
             let scriptString = try? String(contentsOf: entryPointURL),
             let scriptData = scriptString.data(using: .utf8)
@@ -88,7 +90,8 @@ final class ClusterPeer {
             "script_base64": scriptBase64,
             "script_relative_path": scriptRelativePath,
             "folder_name": folderURL.lastPathComponent,
-            "assets": assets
+            "assets": assets,
+            "performance_profile": profile.rawValue
         ], over: connection)
 
         print("[ClusterPeer] Sent launch_request to leader")
@@ -344,7 +347,11 @@ final class ClusterPeer {
                     ], over: self.connection)
                     
                     print("[\(ts())] [Peer] Calling jobRunner.start()")
-                    try RuntimeManager.shared.launch(launchMessage)
+
+                    // Extracting performance profile selection
+                    let profile = MemoryProfile(rawValue: launchMessage.job.performanceProfile) ?? .balanced
+
+                    try RuntimeManager.shared.launch(launchMessage, profile: profile)
                     print("[\(ts())] [Peer] jobRunner.start() returned")
 
                     print("[\(ts())] [Peer] Sending running status")
@@ -439,14 +446,14 @@ final class ClusterPeer {
 
             Task.detached(priority: .userInitiated) {
                 do {
-//                    try await ThunderboltPreflight.shared.runAdminScript(script)
-                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
-                        print("[XPC] Failed to get helper proxy")
-                        return
-                    }
-                    proxy.runCommand(cmd: script) { result in
-                        print("[XPC] Command output:", result)
-                    }
+                    try await ThunderboltPreflight.shared.runAdminScript(script)
+//                    guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
+//                        print("[XPC] Failed to get helper proxy")
+//                        return
+//                    }
+//                    proxy.runCommand(cmd: script) { result in
+//                        print("[XPC] Command output:", result)
+//                    }
                     
                     print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
                     await MainActor.run {

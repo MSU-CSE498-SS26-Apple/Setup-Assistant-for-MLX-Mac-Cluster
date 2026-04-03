@@ -25,6 +25,16 @@ struct LaunchView: View {
     @State private var selectedEntryPoint: URL?
     @State private var showPythonFileImporter = false
 
+    @State private var selectedProfile: MemoryProfile = .balanced
+
+    private func descriptionFor(_ profile: MemoryProfile) -> String {
+        switch profile {
+        case .highPerformance: return "Uses up to 90% of total memory."
+        case .balanced: return "Uses up to 70% of total memory."
+        case .conserve: return "Uses up to 40% of total memory."
+        }
+    }
+
     
     private func handleFolderImport(result: Result<[URL], Error>) {
         switch result {
@@ -332,6 +342,63 @@ struct LaunchView: View {
 
             Spacer()
 
+            // MARK: - Performance Profile
+
+            VStack(alignment: .leading, spacing: 12) {
+
+                // Header
+                HStack(spacing: 8) {
+                    Image(systemName: "speedometer")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+
+                    Text("Performance Profile")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(MemoryProfile.allCases) { profile in
+                        Button {
+                            selectedProfile = profile
+                        } label: {
+                            Text(profile.rawValue)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(selectedProfile == profile ? .primary : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .frame(minHeight: 36)
+                                .contentShape(Rectangle())
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(selectedProfile == profile
+                                              ? Color.accentColor.opacity(0.12)
+                                              : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Description
+                Text(descriptionFor(selectedProfile))
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .animation(.easeInOut(duration: 0.2), value: selectedProfile)
+
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .padding(.horizontal, 32)
+            
+            Spacer()
+
             VStack(spacing: 12) {
                 Divider()
 
@@ -367,7 +434,7 @@ struct LaunchView: View {
                             if let leader = leaderHolder.leader {
                                 Task {
                                     isLaunching = true
-                                    await leader.relaunchCluster()
+                                    await leader.relaunchCluster(profile: selectedProfile)
                                     await MainActor.run { isLaunching = false }
                                 }
                             } else {
@@ -378,7 +445,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = false
@@ -400,7 +467,7 @@ struct LaunchView: View {
                                 // This device is the TCP leader — launch directly
                                 Task {
                                     isLaunching = true
-                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL, profile: selectedProfile)
                                     await MainActor.run {
                                         hasLaunched = true
                                         isChangingScript = false
@@ -413,7 +480,7 @@ struct LaunchView: View {
                                 NotificationCenter.default.post(
                                     name: .requestLaunch,
                                     object: nil,
-                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL, "profile": selectedProfile]
                                 )
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                                     isLaunching = true

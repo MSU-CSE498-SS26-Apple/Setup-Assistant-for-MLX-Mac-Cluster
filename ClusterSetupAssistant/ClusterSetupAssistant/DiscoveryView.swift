@@ -20,6 +20,7 @@ struct DiscoveryView: View {
     @ObservedObject private var graphState = GraphState.shared
     
     @State private var graphRebuildWorkItem: DispatchWorkItem?
+    @State private var frozenNodeOrder: [String]? = nil
     
     @Environment(AreNodesFound.self) private var areNodesFound
     
@@ -28,6 +29,93 @@ struct DiscoveryView: View {
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
+    
+    private func missingRingConnections(graph: GraphModel) -> [String] {
+        let nodes = graph.nodes
+        let nodeCount = nodes.count
+
+        guard nodeCount > 1 else { return [] }
+
+        func edgeKey(_ a: String, _ b: String) -> String {
+            [a, b].sorted().joined(separator: "|")
+        }
+
+        let existingEdges = Set(
+            graph.edges.compactMap { edge -> String? in
+                guard edge.from < nodeCount, edge.to < nodeCount else { return nil }
+                let a = nodes[edge.from].hostUUID
+                let b = nodes[edge.to].hostUUID
+                return edgeKey(a, b)
+            }
+        )
+
+        var missing: [String] = []
+
+        if nodeCount == 2 {
+            let a = nodes[0]
+            let b = nodes[1]
+            if !existingEdges.contains(edgeKey(a.hostUUID, b.hostUUID)) {
+                missing.append("\(a.deviceName) and \(b.deviceName)")
+            }
+            return missing
+        }
+
+        for i in 0..<nodeCount {
+            let a = nodes[i]
+            let b = nodes[(i + 1) % nodeCount]
+
+            if !existingEdges.contains(edgeKey(a.hostUUID, b.hostUUID)) {
+                missing.append("\(a.deviceName) and \(b.deviceName)")
+            }
+        }
+
+        return missing
+    }
+    
+    private func isRingTopology(graph: GraphModel, nodeCount: Int) -> Bool {
+        if nodeCount <= 1 { return false }
+
+        // 2-node: one connection between the two macs
+        if nodeCount == 2 {
+            return graph.edges.count == 1
+        }
+
+        // for 3+ nodes, a ring should have exactly N edges
+        guard graph.edges.count == nodeCount else { return false }
+
+        var degree = Array(repeating: 0, count: nodeCount)
+
+        for edge in graph.edges {
+            guard edge.from < nodeCount, edge.to < nodeCount else { return false }
+            degree[edge.from] += 1
+            degree[edge.to] += 1
+        }
+
+        // every node in a ring should have degree 2
+        return degree.allSatisfy { $0 == 2 }
+    }
+
+    private func devicesNeedingReconnect(graph: GraphModel, nodeCount: Int) -> [String] {
+        guard nodeCount > 1 else { return [] }
+
+        var degree = Array(repeating: 0, count: nodeCount)
+
+        for edge in graph.edges {
+            guard edge.from < nodeCount, edge.to < nodeCount else { continue }
+            degree[edge.from] += 1
+            degree[edge.to] += 1
+        }
+
+        if nodeCount == 2 {
+            return degree.enumerated()
+                .filter { $0.element < 1 }
+                .map { graph.nodes[$0.offset].deviceName }
+        }
+
+        return degree.enumerated()
+            .filter { $0.element < 2 }
+            .map { graph.nodes[$0.offset].deviceName }
+    }
     
     private var canContinue: Bool {
         if let pressedBy = clusterState.continuePressedByNode {
@@ -165,19 +253,18 @@ struct DiscoveryView: View {
                     } else {
                         VStack(spacing: 0) {
                             if let graph = graphState.graph {
-                                let hasConnections = !graph.edges.isEmpty
+//                                let hasConnections = !graph.edges.isEmpty
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
                                 }
                                 Spacer().frame(height: 40)
                                 
-                                if hasConnections {
-                                    Text("Ring Topology Detected")
-                                        .font(.largeTitle)
-                                        .bold()
-                                        .frame(height: 60)
-                                } else if devices.devices.count <= 1 {
+                                let nodeCount = graph.nodes.count
+                                let ringDetected = isRingTopology(graph: graph, nodeCount: nodeCount)
+                                let missingConnections = missingRingConnections(graph: graph)
+
+                                if nodeCount <= 1 {
                                     VStack(spacing: 4) {
                                         Text("Single-Device Mode")
                                             .font(.title2)
@@ -191,6 +278,23 @@ struct DiscoveryView: View {
                                             .multilineTextAlignment(.center)
                                     }
                                     .frame(height: 100)
+                                } else if ringDetected {
+                                    Text("Ring Topology Detected")
+                                        .font(.largeTitle)
+                                        .bold()
+                                        .frame(height: 60)
+                                } else if !missingConnections.isEmpty {
+                                    VStack(spacing: 4) {
+                                        Text("Connection Interrupted")
+                                            .font(.title2)
+                                            .bold()
+                                            .foregroundStyle(.red)
+                                        Text("Reconnect Thunderbolt cable(s) between: \(missingConnections.joined(separator: "; "))")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 60)
                                 } else {
                                     VStack(spacing: 4) {
                                         Text("No Thunderbolt Connections Detected")
@@ -299,7 +403,11 @@ struct DiscoveryView: View {
                         }
 
                         buildGraphAndContinue()
-                        navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
+                        if let graph = graphState.graph {
+                            navigateToLaunch = isRingTopology(graph: graph, nodeCount: graph.nodes.count)
+                        } else {
+                            navigateToLaunch = false
+                        }
                     } label: {
                         Text("Continue")
                             .frame(width: 100, height: 25)
@@ -364,8 +472,49 @@ struct DiscoveryView: View {
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
             
-            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
-            GraphState.shared.update(graph: graph)
+            let newGraph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
+
+
+            if frozenNodeOrder == nil {
+                frozenNodeOrder = newGraph.nodes.map { $0.hostUUID }
+            }
+
+            if let order = frozenNodeOrder {
+
+
+                let reorderedNodes: [HostInfo] = order.compactMap { uuid in
+                    newGraph.nodes.first { $0.hostUUID == uuid }
+                }
+
+                var indexMap: [String: Int] = [:]
+                for (i, node) in reorderedNodes.enumerated() {
+                    indexMap[node.hostUUID] = i
+                }
+
+                let reorderedEdges: [GraphEdge] = newGraph.edges.compactMap { edge in
+                    let fromUUID = newGraph.nodes[edge.from].hostUUID
+                    let toUUID   = newGraph.nodes[edge.to].hostUUID
+
+                    guard let newFrom = indexMap[fromUUID],
+                          let newTo   = indexMap[toUUID] else { return nil }
+
+                    return GraphEdge(
+                        from: newFrom,
+                        to: newTo,
+                        weight: edge.weight,
+                        type: edge.type
+                    )
+                }
+
+                let updatedGraph = GraphModel(
+                    nodes: reorderedNodes,
+                    matrix: newGraph.matrix,
+                    edges: reorderedEdges,
+                    ipAssignments: newGraph.ipAssignments
+                )
+
+                GraphState.shared.update(graph: updatedGraph)
+            }
             
         } catch {
             GraphState.shared.fail(error)

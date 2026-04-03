@@ -51,6 +51,7 @@ struct JobConfig: Codable {
     let arguments: [String]
     let environment: [String: String]
     let assets: [AssetFile]
+    let performanceProfile: String
 }
 
 
