@@ -172,11 +172,47 @@ struct DiscoveryView: View {
                                 }
                                 Spacer().frame(height: 40)
                                 
+                                let peers = ClusterState.shared.peers
+                                let disconnectedDevices = peers.compactMap { peer -> String? in
+                                    let tbPorts = peer["tb_ports"] as? [[String: Any]] ?? []
+                                    let hasAnyConnection = tbPorts.contains { $0["connectedToUUID"] as? String != nil }
+                                    if !tbPorts.isEmpty && !hasAnyConnection {
+                                        return peer["device_name"] as? String ?? peer["hostname"] as? String
+                                    }
+                                    return nil
+                                }
+
                                 if hasConnections {
-                                    Text("Ring Topology Detected")
-                                        .font(.largeTitle)
-                                        .bold()
+                                    if disconnectedDevices.isEmpty {
+                                        Text("Ring Topology Detected")
+                                            .font(.largeTitle)
+                                            .bold()
+                                            .frame(height: 60)
+                                    } else {
+                                        VStack(spacing: 4) {
+                                            Text("Connection Interrupted")
+                                                .font(.title2)
+                                                .bold()
+                                                .foregroundStyle(.red)
+                                            Text("Reconnect Thunderbolt cable on: \(disconnectedDevices.joined(separator: ", "))")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .multilineTextAlignment(.center)
+                                        }
                                         .frame(height: 60)
+                                    }
+                                } else if !disconnectedDevices.isEmpty {
+                                    VStack(spacing: 4) {
+                                        Text("Connection Interrupted")
+                                            .font(.title2)
+                                            .bold()
+                                            .foregroundStyle(.red)
+                                        Text("Reconnect Thunderbolt cable on: \(disconnectedDevices.joined(separator: ", "))")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 60)
                                 } else if devices.devices.count <= 1 {
                                     VStack(spacing: 4) {
                                         Text("Single-Device Mode")
