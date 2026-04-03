@@ -365,7 +365,9 @@ struct LaunchView: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(selectedProfile == profile ? .primary : .secondary)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, 12)
+                                .frame(minHeight: 36)
+                                .contentShape(Rectangle())
                                 .background(
                                     RoundedRectangle(cornerRadius: 8)
                                         .fill(selectedProfile == profile

@@ -426,7 +426,6 @@ struct DiscoveryView: View {
                     indexMap[node.hostUUID] = i
                 }
 
-
                 let reorderedEdges: [GraphEdge] = newGraph.edges.compactMap { edge in
                     let fromUUID = newGraph.nodes[edge.from].hostUUID
                     let toUUID   = newGraph.nodes[edge.to].hostUUID
