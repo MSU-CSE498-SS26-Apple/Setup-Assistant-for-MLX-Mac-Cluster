@@ -438,14 +438,14 @@ final class ClusterPeer {
 
             Task.detached(priority: .userInitiated) {
                 do {
-//                    try await ThunderboltPreflight.shared.runAdminScript(script)
-                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
-                        print("[XPC] Failed to get helper proxy")
-                        return
-                    }
-                    proxy.runCommand(cmd: script) { result in
-                        print("[XPC] Command output:", result)
-                    }
+                    try await ThunderboltPreflight.shared.runAdminScript(script)
+//                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+//                        print("[XPC] Failed to get helper proxy")
+//                        return
+//                    }
+//                    proxy.runCommand(cmd: script) { result in
+//                        print("[XPC] Command output:", result)
+//                    }
                     
                     print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
                     await MainActor.run {
