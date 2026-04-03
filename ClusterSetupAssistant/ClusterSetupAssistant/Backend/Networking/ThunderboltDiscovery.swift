@@ -6,6 +6,26 @@
 import Foundation
 import SystemConfiguration
 
+// MARK: system_profiler model
+
+private struct ThunderboltRoot: Decodable {
+    let SPThunderboltDataType: [ThunderboltDevice]
+}
+
+private struct ThunderboltDevice: Decodable {
+    let domain_uuid_key: String?
+    let receptacle_1_tag: ThunderboltReceptacle
+    let _items: [ThunderboltItem]?
+}
+
+private struct ThunderboltReceptacle: Decodable {
+    let receptacle_id_key: String
+}
+
+private struct ThunderboltItem: Decodable {
+    let domain_uuid_key: String
+}
+
 enum ThunderboltDiscovery {
 
     /// Discovers local Thunderbolt ports and their peer connections.

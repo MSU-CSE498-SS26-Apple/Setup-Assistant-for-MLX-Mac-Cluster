@@ -20,11 +20,35 @@ struct PythonCommands: Commands {
             } else {
                 Picker("Interpreter", selection: $pythonEnvironment.selectedInterpreter) {
                     ForEach(pythonEnvironment.installations, id: \.self) { interpreter in
-                        Text("Python \(interpreter.version) – \(interpreter.installRoot)")
+                        HStack {
+                            if interpreter.mlxCheckCompleted {
+                                if interpreter.mlxAvailable {
+                                    Image(.mlx)
+                                }
+                                Image(systemName: "exclamationmark.circle")
+                            }
+                            
+                            Spacer()
+                            
+                            Text("Python \(interpreter.version) – \(interpreter.installRoot)")
+                        }
                             .tag(Optional(interpreter))
+                            .help(interpreter.mlxCheckCompleted ?
+                                  (interpreter.mlxAvailable ?
+                                   "MLX \(interpreter.mlxVersion ?? "installed") is available" :
+                                   "MLX is not installed in this interpreter") :
+                                  "Checking MLX availability...")
+
+                        
                     }
                 }
                 .pickerStyle(.inline)
+            }
+            
+            Divider()
+            
+            Button("Refresh Interpreters and MLX installations") {
+                let _ = pythonEnvironment.refreshIfNeeded()
             }
         }
     }

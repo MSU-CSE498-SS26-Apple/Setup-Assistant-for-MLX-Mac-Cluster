@@ -9,146 +9,444 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LaunchView: View {
+    @Environment(\.dismiss) private var dismiss
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
 
-    @State private var selectedScriptURL: URL?
+    @State private var selectedFolderURL: URL?
     @State private var showFileImporter = false
     
-    // stuff for UI error + status (DELETE IF DOESN'T WORK)
     @State private var showLaunchError = false
     @State private var launchErrorMessage = ""
     @State private var lastStatusLine: String = ""
-    // DELETE BLOCK IF NO WORK
+    
+    @State private var pythonFilesInFolder: [URL] = []
+    @State private var selectedEntryPoint: URL?
+    @State private var showPythonFileImporter = false
 
-    var body: some View {
-        VStack(spacing: 30) {
-
-            Text("Ready to Launch MLX Job")
-                .font(.largeTitle)
-                .bold()
-
-            Text("Upload a Python training script to run on the cluster.")
-                .foregroundColor(.secondary)
-
-            //  Upload Button
-            Button {
-                showFileImporter = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "doc.badge.plus")
-                        .font(.title2)
-
-                    Text("Upload Training Script")
-                        .font(.headline)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.accentColor.opacity(0.15))
-                )
-            }
-            .buttonStyle(.plain)
-
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.pythonScript],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first {
-                        if url.startAccessingSecurityScopedResource() {
-                            selectedScriptURL = url
-                            print("Selected file:", url.lastPathComponent)
-                        } else {
-//                            print("Failed to access security scoped resource")
-                            // DELETE IF NO WORK AND UNCOMMENT LINE ABOVE
-                            launchErrorMessage = "Failed to access the selected file. Try copying it somewhere like Desktop and selecting again."
-                            showLaunchError = true
-                            print("Failed to access security scoped resource")
-                            // DELETE IF NO WORK
-                        }
+    
+    private func handleFolderImport(result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            if let url = urls.first {
+                if url.startAccessingSecurityScopedResource() {
+                    guard let pythonFiles = try? scanForPythonFiles(in: url) else {
+                        launchErrorMessage = "The selected folder does not contain any Python files."
+                        showLaunchError = true
+                        return
                     }
-                case .failure(let error):
-//                    print("File selection failed:", error)
-                    // DELETE IF NO WORK AND UNCOMMENT LINE ABOVE
-                    launchErrorMessage = "File selection failed: \(error.localizedDescription)"
+                    pythonFilesInFolder = pythonFiles
+                    
+                    if let mainFile = pythonFilesInFolder.first(where: {$0.lastPathComponent == "main.py"}) {
+                        selectedEntryPoint = mainFile
+                    }
+                    
+                    selectedFolderURL = url
+                    print("Selected folder:", url.lastPathComponent)
+                } else {
+                    launchErrorMessage = "Failed to access the selected folder. Try copying it somewhere like Desktop and selecting again."
                     showLaunchError = true
-                    print("File selection failed:", error)
-                    // DELETE IF NO WORK
+                    print("Failed to access security scoped resource")
                 }
             }
-            
-            if let url = selectedScriptURL {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
+        case .failure(let error):
+            launchErrorMessage = "File selection failed: \(error.localizedDescription)"
+            showLaunchError = true
+            print("File selection failed:", error)
+        }
+    }
 
-                    Text(url.lastPathComponent)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
+    private func handleEntryPointImport(result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            if let url = urls.first, let base = selectedFolderURL {
+                if url.absoluteString.hasPrefix(base.absoluteString) {
+                    selectedEntryPoint = url
+                    print("Selected entry point:", url.lastPathComponent)
+                } else {
+                    launchErrorMessage = "Entry file must be in the selected folder"
+                    showLaunchError = true
+                }
+            }
+        case .failure(let error):
+            launchErrorMessage = "File selection failed: \(error.localizedDescription)"
+            showLaunchError = true
+            print("File selection failed:", error)
+        }
+    }
+    
+    private func scanForPythonFiles(in directory: URL) throws -> [URL] {
+        let fm = FileManager()
+        let urls = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        
+        return urls.filter{$0.pathExtension == "py"}
+    }
+
+    @State private var hasLaunched: Bool = false
+    @State private var isChangingScript: Bool = false
+    @State private var isFolderHovered: Bool = false
+    @State private var isLaunching: Bool = false
+
+    private var showFolderPicker: Bool {
+        !hasLaunched || isChangingScript
+    }
+
+    private var canLaunch: Bool {
+        if showFolderPicker {
+            return selectedFolderURL != nil && selectedEntryPoint != nil
+        }
+        return true
+    }
+
+    @ViewBuilder
+    private func folderDropZone() -> some View {
+        Button {
+            showFileImporter = true
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(
+                        isFolderHovered ? Color.accentColor : Color.secondary.opacity(0.3),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(isFolderHovered
+                                  ? Color.accentColor.opacity(0.06)
+                                  : Color.primary.opacity(0.02))
+                    )
+                    .animation(.easeOut(duration: 0.15), value: isFolderHovered)
+
+                if let url = selectedFolderURL {
+                    // Folder chosen — show confirmation state
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.green.opacity(0.15))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.green)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(url.lastPathComponent)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.primary)
+                            Text("Tap to choose a different folder")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                } else {
+                    // Empty state
+                    VStack(spacing: 10) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 32, weight: .light))
+                            .foregroundColor(isFolderHovered ? .accentColor : .secondary)
+                            .animation(.easeOut(duration: 0.15), value: isFolderHovered)
+                        Text("Select Job Folder")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        Text("Choose a folder containing your Python script")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .frame(height: 170)
+        .buttonStyle(.plain)
+        .onHover { hovering in isFolderHovered = hovering }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false,
+            onCompletion: handleFolderImport
+        )
+    }
+
+    @ViewBuilder
+    private func entryPointRow() -> some View {
+        HStack(spacing: 0) {
+            // Label section
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                Text("Entry Point")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+//            .frame(width: 110, alignment: .leading)
+
+            Divider()
+                .frame(height: 20)
+                .padding(.horizontal, 12)
+
+            // Menu
+            Menu {
+                ForEach(pythonFilesInFolder, id: \.self) { file in
+                    Button(action: { selectedEntryPoint = file }) {
+                        Label(file.lastPathComponent, systemImage: "doc.text")
+                    }
+                }
+                Divider()
+                Button {
+                    showPythonFileImporter = true
+                } label: {
+                    Label("Browse…", systemImage: "folder")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(selectedEntryPoint?.lastPathComponent ?? "Choose a .py file")
+                        .font(.system(size: 13, weight: selectedEntryPoint == nil ? .regular : .medium))
+                        .foregroundColor(selectedEntryPoint == nil ? .secondary : .primary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .fileImporter(
+                isPresented: $showPythonFileImporter,
+                allowedContentTypes: [.pythonScript],
+                allowsMultipleSelection: false,
+                onCompletion: handleEntryPointImport
+            )
+
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    /// Compact summary card shown after a successful launch (re-launch mode).
+    @ViewBuilder
+    private func relaunchSummaryCard() -> some View {
+        if let folderURL = selectedFolderURL, let entryURL = selectedEntryPoint {
+            VStack(spacing: 0) {
+                // Folder row
+                HStack(spacing: 12) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Text(folderURL.lastPathComponent)
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.green.opacity(0.12))
-                )
-            }
-            
-            // DELETE IF ERROR LOGGING DOESN'T WORK
-            if !lastStatusLine.isEmpty {
-                Text(lastStatusLine)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(.top, 6)
-            }
-            // DELETE IF ERROR LOGGING DOESN'T WORK
+                .padding(.vertical, 11)
 
+                Divider().padding(.horizontal, 16)
 
+                // Script row
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Text(entryURL.lastPathComponent)
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
 
-            // Launch Button
-            Button {
-                guard let leader = leaderHolder.leader else {
-                    // DELETE IF NO WORK
-                    launchErrorMessage = "No leader available. Go back to discovery and make sure a leader is selected."
-                    showLaunchError = true
-                    // DELETE IF NO WORK
-                    
-                    print("No leader available")
-                    return
+                    // Change script button inline
+                    Button {
+                        isChangingScript = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("Change")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundColor(.accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(Color.accentColor.opacity(0.1))
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
-
-                guard let scriptURL = selectedScriptURL else {
-                    // DELETE IF NO WORK
-                    launchErrorMessage = "No script selected."
-                    showLaunchError = true
-                    // DELETE IF NO WORK
-                    
-                    print("No script selected")
-                    return
-                }
-                
-                Task {
-                      await leader.launchCluster(scriptURL: scriptURL)
-                  }
-
-
-
-            } label: {
-                Text("Launch Job")
-                    .frame(width: 200, height: 35)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(selectedScriptURL == nil)
-
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            )
         }
-        .frame(width: 700, height: 500)
-        
-        // DELETE IF ERROR LOGGING DOESN'T WORK
+    }
+
+    // MARK: - Body
+
+    var body: some View {
+        VStack(spacing: 0) {
+
+            Spacer()
+
+            VStack(spacing: 6) {
+                Text(hasLaunched && !isChangingScript ? "Launch Another Job" : "Launch MLX Job")
+                    .font(.system(size: 22, weight: .semibold))
+
+                Text(hasLaunched && !isChangingScript
+                     ? "Re-run the same script on the same cluster, or change the script below."
+                     : "Select a folder and entry point to distribute across your cluster.")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.bottom, 24)
+//            .frame(maxWidth: 560)
+
+            VStack(spacing: 10) {
+                if showFolderPicker {
+                    folderDropZone()
+                    if selectedFolderURL != nil {
+                        entryPointRow()
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                } else {
+                    relaunchSummaryCard()
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: selectedFolderURL != nil)
+            .padding(.horizontal, 32)
+//            .frame(maxWidth: 560)
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Divider()
+
+                HStack(spacing: 12) {
+                    Button(action: {
+                        dismiss()
+                    }) {
+                        HStack {
+                            Image(systemName: "chevron.left")
+                            Text("Back")
+                        }
+                        .frame(height: 25)
+                    }
+                    .controlSize(.large)
+                    .foregroundColor(.blue)
+                    
+                    NavigationLink(destination: ClusterMonitorView()) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "server.rack")
+                                .font(.system(size: 13))
+                            Text("Cluster Health")
+                        }
+                        .frame(height: 25)
+                    }
+                    .controlSize(.large)
+
+                    Spacer()
+
+                    // Primary launch button
+                    Button {
+                        if hasLaunched && !isChangingScript {
+                            // Relaunch
+                            if let leader = leaderHolder.leader {
+                                Task {
+                                    isLaunching = true
+                                    await leader.relaunchCluster()
+                                    await MainActor.run { isLaunching = false }
+                                }
+                            } else {
+                                // Peer relaunch — notify DashboardView
+                                guard let folderURL = selectedFolderURL,
+                                      let entryPointURL = selectedEntryPoint else { return }
+                                isLaunching = true
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = false
+                                }
+                            }
+                        } else {
+                            guard let folderURL = selectedFolderURL else {
+                                launchErrorMessage = "No folder selected."
+                                showLaunchError = true
+                                return
+                            }
+                            guard let entryPointURL = selectedEntryPoint else {
+                                launchErrorMessage = "No entry point selected."
+                                showLaunchError = true
+                                return
+                            }
+
+                            if let leader = leaderHolder.leader {
+                                // This device is the TCP leader — launch directly
+                                Task {
+                                    isLaunching = true
+                                    await leader.launchCluster(folderURL: folderURL, entryPointURL: entryPointURL)
+                                    await MainActor.run {
+                                        hasLaunched = true
+                                        isChangingScript = false
+                                        isLaunching = false
+                                    }
+                                }
+                            } else {
+                                // This device is a peer — forward to leader
+                                isLaunching = true
+                                NotificationCenter.default.post(
+                                    name: .requestLaunch,
+                                    object: nil,
+                                    userInfo: ["folderURL": folderURL, "entryPointURL": entryPointURL]
+                                )
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                    isLaunching = true
+                                    hasLaunched = true
+                                    isChangingScript = false
+                                    isLaunching = false
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isLaunching {
+                                ProgressView()
+                                    .scaleEffect(0.7)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text(hasLaunched && !isChangingScript ? "Launch Again" : "Launch Job")
+                        }
+                        .frame(height: 25)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!canLaunch || isLaunching)
+                }
+                .padding(.horizontal, 32)
+                .padding(.bottom, 20)
+            }
+        }
+        .navigationBarBackButtonHidden(true)
+        //.frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("MLX Launch", isPresented: $showLaunchError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -156,16 +454,16 @@ struct LaunchView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .mlxLaunchError)) { note in
             let nodeID = note.userInfo?["nodeID"] as? String ?? "unknown"
-            let msg = note.userInfo?["message"] as? String ?? "Unknown error"
+            let msg    = note.userInfo?["message"] as? String ?? "Unknown error"
             launchErrorMessage = "Node \(nodeID) failed: \(msg)"
             showLaunchError = true
+            isLaunching = false
         }
         .onReceive(NotificationCenter.default.publisher(for: .mlxStatusUpdate)) { note in
             let nodeID = note.userInfo?["nodeID"] as? String ?? "unknown"
             let status = note.userInfo?["status"] as? String ?? ""
-            let msg = note.userInfo?["message"] as? String ?? ""
+            let msg    = note.userInfo?["message"] as? String ?? ""
             lastStatusLine = "\(nodeID): \(status) \(msg)"
         }
-        // DELETE IF ERROR LOGGING DOESN'T WORK
     }
 }

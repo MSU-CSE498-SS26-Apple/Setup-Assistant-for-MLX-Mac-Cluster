@@ -47,7 +47,7 @@ struct AssetFile: Codable {
 struct JobConfig: Codable {
     let jobID: String
     let scriptBase64: String
-    let scriptName: String 
+    let scriptRelativePath: String
     let arguments: [String]
     let environment: [String: String]
     let assets: [AssetFile]
@@ -98,4 +98,6 @@ enum MLXJobStatus: String, Codable {
 extension Notification.Name {
     static let mlxStatusUpdate = Notification.Name("mlxStatusUpdate")
     static let mlxLaunchError = Notification.Name("mlxLaunchError")
+    static let requestContinue = Notification.Name("requestContinue")
+    static let requestLaunch = Notification.Name("requestLaunch")
 }

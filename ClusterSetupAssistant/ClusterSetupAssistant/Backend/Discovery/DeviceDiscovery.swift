@@ -9,11 +9,12 @@ import Network
 import Foundation
 import Observation
 import os
+import ServiceManagement
 
 private let kServiceType = "_csa._tcp"
 private let kAppName     = "Cluster Setup Assistant"
 
-/// Represents a single peer discovered on the local network.
+// Represents a single peer discovered on the local network.
 struct Device: Identifiable, Hashable {
 
     let id: String
@@ -30,8 +31,8 @@ struct Device: Identifiable, Hashable {
     }
 }
 
-/// Advertises this device and discovers peers via Bonjour.
-/// Instantiating once at the app level and pass through the environment.
+// Advertises this device and discovers peers via Bonjour.
+// Instantiating once at the app level and pass through the environment.
 @Observable
 final class DiscoveryService {
 
@@ -58,7 +59,30 @@ final class DiscoveryService {
         qos: .userInitiated
     )
 
+    
+    // xpc
+    static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
+    static var helperServicePlist: String { helperServiceName + ".plist" }
+    
+    private let helperConnection: NSXPCConnection
+    
     init() {
+        // Register root helper for ip commands
+        let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
+        do {
+            try daemonService.register()
+        } catch {
+            print("[XPC] Daemon registration failed:", error)
+        }
+        
+        // XPC — helper (privileged commands)
+        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
+        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
+        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
+        helperConn.resume()
+        self.helperConnection = helperConn
+        
         DiscoveryService.shared = self
         Logger.discovery.info("[DiscoveryService] init() — deviceID: \(self.deviceID)")
         
@@ -121,7 +145,6 @@ final class DiscoveryService {
 
             let params = NWParameters.tcp
             params.prohibitedInterfaceTypes = [.wiredEthernet]
-            // params.requiredInterfaceType = .wiredEthernet
             params.includePeerToPeer = true
 
             let listener = try NWListener(using: params)
@@ -236,7 +259,7 @@ final class DiscoveryService {
 
     private func updateDevices(from results: Set<NWBrowser.Result>) {
 
-        var updatedSet = self.deviceSet
+        var updatedSet = Set<Device>()
 
         for result in results {
 

@@ -10,32 +10,11 @@
 import SwiftUI
 import Network
 
-struct StageItem<Content: View>: View {
-    let itemWidth: CGFloat
-    let content: Content
-
-    init(itemWidth: CGFloat, @ViewBuilder content: () -> Content) {
-        self.itemWidth = itemWidth
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .frame(width: itemWidth)
-            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
-                let smooth = sin(min(abs(phase.value), 1) * .pi / 2)
-                return view
-                    .scaleEffect(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
-                    .offset(y: phase.isIdentity ? 0 : smooth * 22)
-                    .opacity(phase.isIdentity ? 1.0 : 1 - smooth * 0.25)
-            }
-    }
-}
-
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -44,28 +23,61 @@ struct DiscoveryView: View {
     
     @Environment(AreNodesFound.self) private var areNodesFound
     
-    let colors: [Color] = [.blue, .purple, .teal, .green]
+    @Environment(DiscoveryService.self) private var discoveryService
+    @State private var localNodeID = UUID().uuidString
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
     
     private var canContinue: Bool {
-        // if we're connected as a peer, we're never allowed to continue
-        if clusterState.isConnectedAsPeer { return clusterState.isLeader }
-        
-        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-        if nodeCount > 1 { return clusterState.isLeader }
-        return clusterState.leaderNodeID == nil || clusterState.isLeader
+        if let pressedBy = clusterState.continuePressedByNode {
+            return clusterState.localNodeID == pressedBy
+        }
+        return true
     }
-
-    private func calculateOffset(for idx: Int) -> CGFloat {
-        guard let selected = selectedIndex else { return 0 }
-        if idx < selected {
-            return -100
-        } else if idx > selected {
-            return 100
+    
+    private var incompatibleDevices: [DeviceInfo] {
+            let minimumMajor = 26
+            let minimumMinor = 2
+            
+            return devices.devices.filter { device in
+                let versionString = device.macOSVersion
+                
+                // Remove prefix
+                var cleanVersion = versionString
+                if cleanVersion.hasPrefix("Version ") {
+                    cleanVersion = String(cleanVersion.dropFirst("Version ".count))
+                }
+                
+                cleanVersion = cleanVersion.components(separatedBy: " (").first ?? cleanVersion
+                
+                let components = cleanVersion.split(separator: ".").map(String.init)
+                
+                guard components.count >= 2,
+                      let major = Int(components[0]),
+                      let minor = Int(components[1]) else {
+                    print("Failed to parse version: \(versionString) -> \(cleanVersion)")
+                    return true
+                }
+                
+                //print("Device: \(device.deviceName), parsed version: \(major).\(minor), incompatible: \(major < minimumMajor || (major == minimumMajor && minor < minimumMinor))")
+                
+                if major < minimumMajor { return true }
+                if major == minimumMajor && minor < minimumMinor { return true }
+                return false
+            }
+        }
+    
+    private func handleContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.broadcastContinuePressed(by: myID)
         } else {
-            return 0
+            NotificationCenter.default.post(
+                name: .requestContinue,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
         }
     }
     
@@ -114,12 +126,37 @@ struct DiscoveryView: View {
                         
                         Spacer()
                             .frame(height: 55 - 30)
-                        DiscoveredDevicesView(selectedIndex: $selectedIndex)
+                        DiscoveredDevicesView()
                         
                         Spacer()
                             .frame(height: 30 - 20)
                         
-                        Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Bluetooth and Wi-Fi enabled, and has this app opened.")
+                        if pythonEnvironment.installations.isEmpty {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text("There are no Python interpreters available on this device.")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                            }
+                                .foregroundStyle(.red)
+                                                    
+                        } else {
+                            // no mlx on any interpreter
+                            if !pythonEnvironment.hasMLXAvailable {
+                                HStack {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                    Text("MLX is not installed on any Python interpreters.")
+                                        .font(.caption)
+                                        .fontWeight(.medium)
+                                }
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        
+                        Spacer()
+
+
+                        Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
                         
@@ -135,21 +172,37 @@ struct DiscoveryView: View {
                                 }
                                 Spacer().frame(height: 40)
                                 
-                                Text(
-                                    hasConnections
-                                    ? "Ring Topology Detected"
-                                    : (devices.devices.count <= 1
-                                       ? "No Thunderbolt connections detected.\nSingle-device mode is OK for testing — click Continue."
-                                       : "No Thunderbolt connections detected.\nConnect Thunderbolt cable(s), then click Continue to rescan."
-                                      )
-                                )
-                                .font(hasConnections ? .largeTitle : .title3)
-                                .multilineTextAlignment(.center)
-                                .foregroundColor(hasConnections ? .primary : .red)
-                                .frame(height: 60)
-                                .bold()
-                                
-                                Spacer().frame(height: 10)
+                                if hasConnections {
+                                    Text("Ring Topology Detected")
+                                        .font(.largeTitle)
+                                        .bold()
+                                        .frame(height: 60)
+                                } else if devices.devices.count <= 1 {
+                                    VStack(spacing: 4) {
+                                        Text("Single-Device Mode")
+                                            .font(.title2)
+                                            .bold()
+                                        Text("MLX will run locally on this Mac.")
+                                            .font(.body)
+                                            .foregroundStyle(.secondary)
+                                        Text("Connect another Mac via Thunderbolt to enable distributed training.")
+                                            .font(.body)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 100)
+                                } else {
+                                    VStack(spacing: 4) {
+                                        Text("No Thunderbolt Connections Detected")
+                                            .font(.title2)
+                                            .bold()
+                                        Text("Connect Thunderbolt cables between devices")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(height: 60)
+                                }
                                 
                             } else {
                                 ProgressView("Building topology…")
@@ -175,11 +228,6 @@ struct DiscoveryView: View {
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                             .transition(.opacity)
-                    } else {
-                        Text("Click continue to proceed with set up.")
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity)
                     }
                 }
                 .frame(height: 10)
@@ -197,15 +245,31 @@ struct DiscoveryView: View {
 
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                 
-                // only show the warning when there are 2+ devices and we're not leader
-                if nodeCount > 1 && !clusterState.isLeader {
-                    Text("Only the leader can click Continue. Waiting for the leader…")
+                if clusterState.continuePressedByNode != nil &&
+                   clusterState.continuePressedByNode != clusterState.localNodeID {
+                    Text("Another device is setting up the cluster…")
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.bottom, 6)
                 }
 
                 HStack {
+                    // back button graph to discovery
+                    if areNodesFound.b {
+                        Button {
+                            areNodesFound.b = false
+                        } label: {
+                            HStack {
+                                Image(systemName: "chevron.left")
+                                Text("Back")
+                            }
+                                .frame(width: 100, height: 25)
+                        }
+                        .controlSize(.large)
+                        .foregroundColor(.blue)
+                    }
+                    
+                    
                     Button {
                         dismissWindow(id: "setup")
                     } label: {
@@ -215,32 +279,26 @@ struct DiscoveryView: View {
                     .controlSize(.large)
                     
                     Button {
+                        guard canContinue else { return }
+
+                        handleContinuePressed()
+
                         if !areNodesFound.b {
-                            // block peer from advancing to graph screen
-                            guard canContinue else {
-                                print("[DiscoveryView] blocked Continue on discovery screen: not leader")
-                                return
-                            }
+                            startLeader()
                             areNodesFound.b = true
                             buildGraphAndContinue()
                             return
                         }
 
                         let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-                        
-                        // block peer from continuing in multi-device mode
-                        if nodeCount > 1 && !clusterState.isLeader {
-                            print("[DiscoveryView] blocked Continue: not leader")
-                            return
-                        }
+                        startLeader()
 
                         if nodeCount <= 1 {
                             navigateToLaunch = true
                             return
                         }
-                        
+
                         buildGraphAndContinue()
-                        
                         navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
                     } label: {
                         Text("Continue")
@@ -267,19 +325,30 @@ struct DiscoveryView: View {
         }
     }
     
-//    private func buildGraphAndContinue() {
-//        do {
-//            let peers = ClusterState.shared.peers
-//            let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
-//            let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-//            
-//            let graph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
-//            GraphState.shared.update(graph: graph)
-//            
-//        } catch {
-//            GraphState.shared.fail(error)
-//        }
-//    }
+    func startLeader() {
+        guard !ClusterState.shared.isConnectedAsPeer else {
+            print("[DiscoveryView] Already a peer — skipping startLeader")
+            return
+        }
+        guard leaderholder.leader == nil else {
+            print("[DiscoveryView] Leader already exists — skipping")
+            return
+        }
+
+        let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
+        leaderholder.leader = newLeader
+        discoveryService.leader = newLeader
+
+        discoveryService.becomeLeader(
+            onConnection: { connection in
+                newLeader.handleIncomingConnection(connection)
+            },
+            onReady: {
+                newLeader.start()
+                newLeader.name = Host.current().localizedName ?? "This Mac"
+            }
+        )
+    }
     
     private func buildGraphAndContinue() {
         do {
@@ -439,7 +508,7 @@ struct DiscoveryView: View {
 
 struct DiscoveredDevicesView: View {
     @Environment(Devices.self) private var devices
-    @Binding var selectedIndex: Int?
+    @State private var selectedIndex: Int? = 0
     
     private let itemWidth: CGFloat = 150
     
@@ -455,49 +524,55 @@ struct DiscoveredDevicesView: View {
     }
     
     var body: some View {
-        GeometryReader { scrollGeo in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 36) {
-                    ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
-                        StageItem(itemWidth: itemWidth) {
-                            VStack(spacing: 10) {
-                                DeviceItem(
-                                    modelName: d.modelName,
-                                    chipName: d.chipName,
-                                    unifiedMemory: d.unifiedMemory,
-                                    isExpanded: selectedIndex == idx
-                                )
-                                .onHover { _ in
-                                    selectedIndex = selectedIndex == idx ? nil : idx
-                                }
-                                Text(d.deviceName)
-                                    .frame(width: itemWidth)
-                                    .font(.system(size: 11 * 1.2))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 25) {
+                ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
+                    VStack(spacing: 10) {
+                        DeviceItem(
+                            modelName: d.modelName,
+                            chipName: d.chipName,
+                            unifiedMemory: d.unifiedMemory,
+                            isExpanded: selectedIndex == idx
+                        )
+                        .id(idx)
+                        .onTapGesture {
+                            withAnimation {
+                                selectedIndex = idx
                             }
                         }
-                        .offset(x: calculateOffset(for: idx))
-                        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: selectedIndex)
+                        Text(d.deviceName)
+                            .frame(width: itemWidth)
+                            .font(.system(size: 11 * 1.2))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .animation(.easeInOut(duration: 0.25), value: selectedIndex == idx)
                     }
                 }
-                .frame(height: 150 + 40 + 30 + 20)
-                .padding(.horizontal, scrollGeo.size.width / 2 - itemWidth / 2)
             }
-            .frame(maxWidth: .infinity)
-            .defaultScrollAnchor(.center)
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .black, location: 0.3),
-                        .init(color: .black, location: 0.7),
-                        .init(color: .clear, location: 1.0),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+            .scrollTargetLayout()
         }
+        .contentMargins(.horizontal, 350, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $selectedIndex, anchor: .center)
+        .frame(width: 950)
+        //        .onChange(of: devices.count) { oldCount, newCount in
+        //            if newCount > oldCount {
+        //                withAnimation {
+        //                    selectedIndex = newCount - 1
+        //                }
+        //            }
+        //        }
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.3),
+                    .init(color: .black, location: 0.7),
+                    .init(color: .clear, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 }

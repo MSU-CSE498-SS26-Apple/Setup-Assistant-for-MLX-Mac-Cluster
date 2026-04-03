@@ -27,12 +27,6 @@ enum FinalGraph {
         print("graph model matrix:", matrix)
         
         let ringOrder = computeRingOrder(tbHosts: tbHosts)
-
-//        let reorderedNodes = ringOrder.compactMap { uuid in
-//            nodes.first { $0.hostUUID == uuid }
-//        }
-        
-        // trying smth new with the graph nodes
         let reorderedNodes: [HostInfo] = {
             var ordered = ringOrder.compactMap { uuid in
                 nodes.first { $0.hostUUID == uuid }
@@ -56,12 +50,6 @@ enum FinalGraph {
             return GraphEdge(from: newFrom, to: newTo, weight: edge.weight, type: edge.type)
         }
 
-//        return GraphModel(
-//            nodes: reorderedNodes,
-//            matrix: matrix,
-//            edges: edges,
-//            ipAssignments: ipAssignments
-//        )
         return GraphModel(
             nodes: reorderedNodes,
             matrix: matrix,
@@ -88,11 +76,13 @@ enum FinalGraph {
             }
         }
 
-        // start from the node with the most connections instead of always tbHosts.first
-        guard let start = tbHosts
-            .max(by: { (adjacency[$0.hostUUID]?.count ?? 0) < (adjacency[$1.hostUUID]?.count ?? 0) })?
-            .hostUUID
-        else { return [] }
+        // Start from an endpoint (degree-1 node) so the walk traverses the full chain.
+        // A middle node only has one unvisited neighbor after the first step, so starting
+        // there causes the walk to dead-end after 2 nodes and leave the rest unvisited.
+        // Prefer degree-1; fall back to any node if the topology is a closed ring.
+        let startHost = tbHosts.first(where: { (adjacency[$0.hostUUID]?.count ?? 0) == 1 })
+            ?? tbHosts.first
+        guard let start = startHost?.hostUUID else { return [] }
 
         var order: [String] = []
         var visited = Set<String>()

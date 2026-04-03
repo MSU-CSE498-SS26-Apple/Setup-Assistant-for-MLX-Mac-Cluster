@@ -27,7 +27,6 @@ struct DeviceInfo : Identifiable {
     }
 }
 
-
 @Observable class AreNodesFound {
     var b: Bool = false
 }
@@ -42,19 +41,27 @@ struct ClusterSetupAssistantApp: App {
     var pythonEnvironment = PythonEnvironment()
 
     init() {
+        
+//        // For wiping AppStorage data in dev
+//        #if DEBUG
+//        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+//        UserDefaults.standard.synchronize()
+//        #endif
+        
         RuntimeManager.shared = RuntimeManager(pythonEnvironment: pythonEnvironment)
     }
 
     var body: some Scene {
         MenuBarExtra(
-            "Menu Bar Example",
-            systemImage: "rectangle.3.group"
+            "Cluster Setup Assistant",
+            image: .menuIcon
         ) {
             DashboardView()
                 .environment(devices)
                 .environment(areNodesFound)
                 .environment(leaderHolder)
                 .environment(discoveryService)
+                .environment(pythonEnvironment)
         }
             .menuBarExtraStyle(.window)
         
@@ -64,12 +71,14 @@ struct ClusterSetupAssistantApp: App {
                 .environment(areNodesFound)
                 .environment(leaderHolder)
                 .environment(discoveryService)
+                .environment(pythonEnvironment)
                 .frame(width: 900, height: 550)
         }
-            .windowStyle(.hiddenTitleBar)
-            .restorationBehavior(.disabled)
-            .commands {
-                PythonCommands(pythonEnvironment: pythonEnvironment)
-            }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .commands {
+            PythonCommands(pythonEnvironment: pythonEnvironment)
+        }
     }
 }

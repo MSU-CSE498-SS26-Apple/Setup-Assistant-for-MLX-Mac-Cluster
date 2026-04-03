@@ -7,8 +7,11 @@
 import Foundation
 import Network
 import Combine
+import ServiceManagement
 
 final class ClusterPeer {
+    
+    // MARK: - Properties
 
     private let connection: NWConnection
     private let nodeID: String
@@ -16,16 +19,96 @@ final class ClusterPeer {
     var clusterData: [String: Any] = [:]
 
     private var portsCancellable: AnyCancellable?
+    private var tbMonitor: ThunderboltMonitor?
 
     private var didSendHello = false
     private var didReceiveAck = false
     private var onDisconnect: (() -> Void)?
 
+    // xpc
+    static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
+    static var helperServicePlist: String { helperServiceName + ".plist" }
+
+    private let helperConnection: NSXPCConnection
+
+    // MARK: - Lifecycle
+
     init(connection: NWConnection, nodeID: String, onDisconnect: (() -> Void)? = nil) {
+        // Register root helper for ip commands
+        let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
+        do {
+            try daemonService.register()
+        } catch {
+            print("[XPC] Daemon registration failed:", error)
+        }
+
+        // XPC — helper (privileged commands)
+        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
+        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
+        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
+        helperConn.resume()
+        self.helperConnection = helperConn
+
         self.connection = connection
         self.nodeID = nodeID
         self.onDisconnect = onDisconnect
     }
+    
+    // MARK: - Messaging (Send)
+    
+    func requestLaunch(folderURL: URL, entryPointURL: URL) {
+        guard
+            let scriptString = try? String(contentsOf: entryPointURL),
+            let scriptData = scriptString.data(using: .utf8)
+        else {
+            print("[ClusterPeer] requestLaunch: failed to read script")
+            return
+        }
+
+        let scriptBase64 = scriptData.base64EncodedString()
+        let scriptRelativePath = entryPointURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+
+        var assets: [[String: String]] = []
+        if let enumerator = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: nil) {
+            for case let fileURL as URL in enumerator {
+                if fileURL.hasDirectoryPath { continue }
+                if let data = try? Data(contentsOf: fileURL) {
+                    let relative = fileURL.path.replacingOccurrences(of: folderURL.path + "/", with: "")
+                    assets.append([
+                        "relativePath": relative,
+                        "base64Data": data.base64EncodedString()
+                    ])
+                }
+            }
+        }
+
+        sendJSON([
+            "type": "launch_request",
+            "script_base64": scriptBase64,
+            "script_relative_path": scriptRelativePath,
+            "folder_name": folderURL.lastPathComponent,
+            "assets": assets
+        ], over: connection)
+
+        print("[ClusterPeer] Sent launch_request to leader")
+        folderURL.stopAccessingSecurityScopedResource()
+    }
+    
+    func requestContinue() {
+        sendJSON([
+            "type": "request_continue",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
+    private func sendPeerReady() {
+        sendJSON([
+            "type": "peer_ready",
+            "node_id": nodeID
+        ], over: self.connection)
+    }
+    
 
     // Send updated TB + interface info to leader, using the latest known ports
     private func sendPeerUpdate(ports: [TBPort]) {
@@ -37,12 +120,24 @@ final class ClusterPeer {
             ]
         }
 
+        // Device telemetry info for cluster health section
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
+
         let msg: [String: Any] = [
             "type": "peer_update",
             "node_id": self.nodeID,
             "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
-            "ip_addresses": getIPAddresses()
+            "ip_addresses": getIPAddresses(),
+            "telemetry": telemetryPayload
         ]
 
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
@@ -50,6 +145,8 @@ final class ClusterPeer {
 
         sendJSON(msg, over: self.connection)
     }
+    
+    // MARK: - Device Info
 
     // Gather device info for initial hello
     private func getDeviceInfo(ports: [TBPort]) -> [String: Any] {
@@ -60,6 +157,17 @@ final class ClusterPeer {
                 "connectedToUUID": p.connectedToUUID as Any
             ]
         }
+
+        // Initial telemetry info for first connection
+        let telemetryPayload: [String: Any] = [
+            "gpu": GPUMonitor.shared.gpuString,
+            "mem": MemoryMonitor.shared.memoryUsageString,
+            "bw": MemoryMonitor.shared.bandwidthPercentString,
+            "thermals": ThermalMonitor.shared.thermalStateString,
+            "thermal_warning": ThermalMonitor.shared.thermalState == .serious || ThermalMonitor.shared.thermalState == .critical,
+            "send_rate": ThroughputMonitor.shared.sendRateString,
+            "receive_rate": ThroughputMonitor.shared.receiveRateString
+        ]
 
         var info: [String: Any] = [
             "type": "hello",
@@ -73,7 +181,8 @@ final class ClusterPeer {
             "chip_name": SystemInfo.chipName,
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
-            "macOS_version": SystemInfo.operatingSystem
+            "macOS_version": SystemInfo.operatingSystem,
+            "telemetry": telemetryPayload
         ]
 
         let processInfo = ProcessInfo.processInfo
@@ -126,8 +235,20 @@ final class ClusterPeer {
         return addresses
     }
 
+    // For the telemetry timer updates
+    private var latestTBPorts: [TBPort] = []
+    private var telemetryTimer: Timer?
+    
+    
+    // MARK: - Connection & Startup
+
     func start() {
         print("ClusterPeer starting")
+        
+        GPUMonitor.shared.startMonitor()
+        MemoryMonitor.shared.startMonitor()
+        ThermalMonitor.shared.startMonitor()
+        ThroughputMonitor.shared.startMonitor()
         
         ClusterState.shared.setLocalNodeID(self.nodeID)
         
@@ -146,17 +267,27 @@ final class ClusterPeer {
             .sink { [weak self] ports in
                 guard let self else { return }
 
-                if !self.didSendHello {
-                    let info = self.getDeviceInfo(ports: ports)
-                    sendJSON(info, over: self.connection)
-                    self.didSendHello = true
-                    return
-                }
+            // Stores latest thunderbolt data
+            self.latestTBPorts = ports
 
-                if self.didReceiveAck {
-                    self.sendPeerUpdate(ports: ports)
-                }
+            if !self.didSendHello {
+                let info = self.getDeviceInfo(ports: ports)
+                sendJSON(info, over: self.connection)
+                self.didSendHello = true
+                return
             }
+
+            if self.didReceiveAck {
+                self.sendPeerUpdate(ports: ports)
+            }
+        }
+
+        // This timer is for updating the telemetry data
+        self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self = self, self.didReceiveAck else { return }
+            self.sendPeerUpdate(ports: self.latestTBPorts)
+        }
+
 
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -182,6 +313,8 @@ final class ClusterPeer {
             }
         }
     }
+    
+    // MARK: - Messaging (Receive)
 
     func handleMessage(_ json: [String: Any]) {
         guard let type = json["type"] as? String else { return }
@@ -209,10 +342,6 @@ final class ClusterPeer {
                         "status": MLXJobStatus.starting.rawValue,
                         "message": "Launching rank \(launchMessage.node.rank)"
                     ], over: self.connection)
-
-                    print("[\(ts())] [Peer] Calling ensureEnvironment()")
-                    try RuntimeManager.shared.ensureEnvironment()
-                    print("[\(ts())] [Peer] ensureEnvironment() returned")
                     
                     print("[\(ts())] [Peer] Calling jobRunner.start()")
                     try RuntimeManager.shared.launch(launchMessage)
@@ -310,7 +439,15 @@ final class ClusterPeer {
 
             Task.detached(priority: .userInitiated) {
                 do {
-                    try await ThunderboltPreflight.shared.runAdminScript(script)
+//                    try await ThunderboltPreflight.shared.runAdminScript(script)
+                    guard let proxy = self.helperConnection.remoteObjectProxy as? HelperProtocol else {
+                        print("[XPC] Failed to get helper proxy")
+                        return
+                    }
+                    proxy.runCommand(cmd: script) { result in
+                        print("[XPC] Command output:", result)
+                    }
+                    
                     print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
                     await MainActor.run {
                         sendJSON([
@@ -323,17 +460,16 @@ final class ClusterPeer {
                     print("[ClusterPeer] TB config failed:", error)
                 }
             }
+            
+        case "continue_pressed":
+            if let nodeID = json["node_id"] as? String {
+                DispatchQueue.main.async {
+                    ClusterState.shared.continuePressedByNode = nodeID
+                }
+            }
 
         default:
             print("Unknown message type:", type)
         }
     }
-
-    private func sendPeerReady() {
-        sendJSON([
-            "type": "peer_ready",
-            "node_id": nodeID
-        ], over: self.connection)
-    }
-    
 }

@@ -148,13 +148,8 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
             // Key by hostUUID -> edgeIndex so ClusterLeader can look up by UUID
             ips[srcHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
             ips[dstHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
-//            ips[srcHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
-//            ips[dstHostUUID, default: [:]]["\(edgeIndex)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
-
             assigned.insert(token(srcNode, srcPort))
             assigned.insert(token(dstNode, dstPort))
-
-//            edgeIndex += 1
             ip1 += 4
             if ip1 > 255 {
                 ip0 += 1
@@ -167,4 +162,21 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
     }
 
     return ips
+}
+
+func extract_interface() -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+    process.arguments = ["-listallhardwareports"]
+
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+
+    try? process.run()
+
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+
+    return String(data: data, encoding: .utf8)!
 }
