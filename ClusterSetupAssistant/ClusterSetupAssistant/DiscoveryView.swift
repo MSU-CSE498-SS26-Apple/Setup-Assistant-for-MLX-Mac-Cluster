@@ -215,7 +215,6 @@ struct DiscoveryView: View {
                         Spacer()
                             .frame(height: 55 - 30)
                         DiscoveredDevicesView()
-                            .padding(.top, 30)
                         
                         Spacer()
                             .frame(height: 30 - 20)
@@ -659,89 +658,70 @@ struct DiscoveryView: View {
 struct DiscoveredDevicesView: View {
     @Environment(Devices.self) private var devices
     @State private var selectedIndex: Int? = 0
-
+    
     private let itemWidth: CGFloat = 150
-    private let spacing: CGFloat = 25
-    private let containerWidth: CGFloat = 950
-    private let minHorizontalPadding: CGFloat = 40
-
-    private var contentWidth: CGFloat {
-        let count = CGFloat(devices.devices.count)
-        guard count > 0 else { return 0 }
-        return count * itemWidth + max(0, count - 1) * spacing
-    }
-
-    private var horizontalInset: CGFloat {
-        max(minHorizontalPadding, (containerWidth - contentWidth) / 2)
-    }
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: spacing) {
-                    ForEach(Array(devices.devices.enumerated()), id: \.element.hostname) { idx, d in
-                        VStack(spacing: 10) {
-                            DeviceItem(
-                                modelName: d.modelName,
-                                chipName: d.chipName,
-                                unifiedMemory: d.unifiedMemory,
-                                isExpanded: selectedIndex == idx
-                            )
-                            .id(idx)
-                            .onTapGesture {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    selectedIndex = idx
-                                    proxy.scrollTo(idx, anchor: .center)
-                                }
-                            }
-
-                            Text(d.deviceName)
-                                .frame(width: itemWidth)
-                                .font(.system(size: 13.2))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .animation(.easeInOut(duration: 0.25), value: selectedIndex == idx)
-                        }
-                        .frame(width: itemWidth)
-                    }
-                }
-                .padding(.horizontal, horizontalInset)
-            }
-            .frame(width: containerWidth, height: 180)
-            .onAppear {
-                if !devices.devices.isEmpty, let selectedIndex {
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(selectedIndex, anchor: .center)
-                    }
-                }
-            }
-            .onChange(of: devices.devices.count) { _, newCount in
-                if newCount == 0 {
-                    selectedIndex = nil
-                } else if let selectedIndex, selectedIndex >= newCount {
-                    self.selectedIndex = newCount - 1
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(newCount - 1, anchor: .center)
-                    }
-                } else if selectedIndex == nil {
-                    selectedIndex = 0
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(0, anchor: .center)
-                    }
-                }
-            }
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .black, location: 0.3),
-                        .init(color: .black, location: 0.7),
-                        .init(color: .clear, location: 1.0),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+    
+    private func calculateOffset(for idx: Int) -> CGFloat {
+        guard let selected = selectedIndex else { return 0 }
+        if idx < selected {
+            return -itemWidth/2
+        } else if idx > selected {
+            return itemWidth/2
+        } else {
+            return 0
         }
+    }
+    
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 25) {
+                ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
+                    VStack(spacing: 10) {
+                        DeviceItem(
+                            modelName: d.modelName,
+                            chipName: d.chipName,
+                            unifiedMemory: d.unifiedMemory,
+                            isExpanded: selectedIndex == idx
+                        )
+                        .id(idx)
+                        .onTapGesture {
+                            withAnimation {
+                                selectedIndex = idx
+                            }
+                        }
+                        Text(d.deviceName)
+                            .frame(width: itemWidth)
+                            .font(.system(size: 11 * 1.2))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .animation(.easeInOut(duration: 0.25), value: selectedIndex == idx)
+                    }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, 350, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $selectedIndex, anchor: .center)
+        .frame(width: 950)
+        //        .onChange(of: devices.count) { oldCount, newCount in
+        //            if newCount > oldCount {
+        //                withAnimation {
+        //                    selectedIndex = newCount - 1
+        //                }
+        //            }
+        //        }
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.3),
+                    .init(color: .black, location: 0.7),
+                    .init(color: .clear, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 }
