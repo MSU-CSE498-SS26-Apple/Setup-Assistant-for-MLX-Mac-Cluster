@@ -55,6 +55,21 @@ struct Edgeview: View {
 }
 
 
+struct MissingEdgeView: View {
+    var edge: ResolvedEdge
+
+    var body: some View {
+        Path { p in
+            p.move(to: edge.from)
+            p.addLine(to: edge.to)
+        }
+        .stroke(
+            Color.red.opacity(0.55),
+            style: StrokeStyle(lineWidth: 2, dash: [8, 5])
+        )
+    }
+}
+
 struct GraphView: View {
     // connects to graph backend code
     var graph: Graph
@@ -63,6 +78,11 @@ struct GraphView: View {
         
         ZStack(alignment: .topLeading) {
             Color.clear
+            // Missing ring edges - wait to test in lab
+//            ForEach(Array(graph.missingRingEdges().enumerated()), id: \.offset) { _, edge in
+//                MissingEdgeView(edge: edge)
+//            }
+            
             // draw edges first so theyre behind the nodes
             ForEach(graph.edges) { edge in
                 let resolved = graph.resolve(edge)

@@ -28,6 +28,27 @@ struct Graph {
         // return drawable edge
         return ResolvedEdge(from: sPoint, to: dPoint)
     }
+    
+    func missingRingEdges() -> [ResolvedEdge] {
+        let n = nodes.count
+        guard n > 1 else { return [] }
+
+        func key(_ a: UUID, _ b: UUID) -> String {
+            [a.uuidString, b.uuidString].sorted().joined(separator: "|")
+        }
+        let existing = Set(edges.map { key($0.source, $0.destination) })
+
+        let pairCount = n == 2 ? 1 : n
+        var missing: [ResolvedEdge] = []
+        for i in 0..<pairCount {
+            let a = nodes[i]
+            let b = nodes[(i + 1) % n]
+            if !existing.contains(key(a.id, b.id)) {
+                missing.append(ResolvedEdge(from: a.frame[.center], to: b.frame[.center]))
+            }
+        }
+        return missing
+    }
 }
 
 // ready to draw edge
