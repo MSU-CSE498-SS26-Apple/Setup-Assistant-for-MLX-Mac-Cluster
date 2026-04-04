@@ -336,6 +336,7 @@ final class ClusterLeader {
                 }
 
                 let profileString = json["performance_profile"] as? String ?? MemoryProfile.balanced.rawValue
+                let initiatorNodeID = json["initiator_node_id"] as? String
 
                 let jobConfig = JobConfig(
                     jobID: jobID,
@@ -348,7 +349,7 @@ final class ClusterLeader {
                 )
 
                 Task {
-                    await self.launchWithJobConfig(jobConfig)
+                    await self.launchWithJobConfig(jobConfig, initiatorNodeID: initiatorNodeID)
                 }
 
             default:
@@ -534,7 +535,7 @@ final class ClusterLeader {
     
     // MARK: - Launch
     
-    func launchWithJobConfig(_ jobConfig: JobConfig) async {
+    func launchWithJobConfig(_ jobConfig: JobConfig, initiatorNodeID: String? = nil) async {
         guard let graph = GraphState.shared.graph,
               graph.nodes.count >= 1 else {
             print("[ClusterLeader] launchWithJobConfig: graph unavailable")
@@ -542,7 +543,13 @@ final class ClusterLeader {
         }
 
         let isSingleNode = graph.nodes.count == 1
-        let ringNodes = graph.nodes
+        var ringNodes = graph.nodes
+        // Ensure the device that initiated the launch is rank 0
+        if let initiator = initiatorNodeID,
+           let idx = ringNodes.firstIndex(where: { $0.hostUUID == initiator }), idx != 0 {
+            let node = ringNodes.remove(at: idx)
+            ringNodes.insert(node, at: 0)
+        }
         
         // configure TB interfaces (needed when peer initiated the launch)
         if !isSingleNode && !thunderboltConfigured {
@@ -862,7 +869,12 @@ final class ClusterLeader {
         )
 
         // Use graph nodes as our execution order (ring topology)
-        let ringNodes = graph.nodes
+        // Ensure the launching device (this node) is rank 0
+        var ringNodes = graph.nodes
+        if let idx = ringNodes.firstIndex(where: { $0.hostUUID == self.nodeID }), idx != 0 {
+            let node = ringNodes.remove(at: idx)
+            ringNodes.insert(node, at: 0)
+        }
         GraphState.shared.graph?.nodes = ringNodes
 
         // Build list of peers with rank assignments

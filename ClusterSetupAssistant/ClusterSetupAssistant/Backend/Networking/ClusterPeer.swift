@@ -91,7 +91,8 @@ final class ClusterPeer {
             "script_relative_path": scriptRelativePath,
             "folder_name": folderURL.lastPathComponent,
             "assets": assets,
-            "performance_profile": profile.rawValue
+            "performance_profile": profile.rawValue,
+            "initiator_node_id": nodeID
         ], over: connection)
 
         print("[ClusterPeer] Sent launch_request to leader")
