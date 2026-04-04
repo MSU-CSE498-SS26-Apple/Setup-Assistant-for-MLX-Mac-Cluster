@@ -543,23 +543,22 @@ final class ClusterLeader {
         }
 
         let isSingleNode = graph.nodes.count == 1
-        var ringNodes = graph.nodes
-        // Ensure the device that initiated the launch is rank 0
-        if let initiator = initiatorNodeID,
-           let idx = ringNodes.firstIndex(where: { $0.hostUUID == initiator }), idx != 0 {
-            let node = ringNodes.remove(at: idx)
-            ringNodes.insert(node, at: 0)
-        }
-        
+        let ringNodes = graph.nodes
+
         // configure TB interfaces (needed when peer initiated the launch)
         if !isSingleNode && !thunderboltConfigured {
             await configureThunderbolt(for: graph, ringNodes: ringNodes)
             thunderboltConfigured = true
         }
 
+        // Determine rank offset so the initiating device is rank 0.
+        let n = ringNodes.count
+        let startIdx = initiatorNodeID.flatMap { id in ringNodes.firstIndex(where: { $0.hostUUID == id }) } ?? 0
+
         // refresh IPs after TB configuration
         var peersList: [PeerInfo] = []
-        for (rank, node) in ringNodes.enumerated() {
+        for (i, node) in ringNodes.enumerated() {
+            let rank = (i - startIdx + n) % n
             let freshIPs = connectedPeers.first(where: {
                 $0.info["node_id"] as? String == node.hostUUID
             })?.info["ip_addresses"] as? [String] ?? (node.ip.isEmpty ? [] : [node.ip])
@@ -869,18 +868,18 @@ final class ClusterLeader {
         )
 
         // Use graph nodes as our execution order (ring topology)
-        // Ensure the launching device (this node) is rank 0
-        var ringNodes = graph.nodes
-        if let idx = ringNodes.firstIndex(where: { $0.hostUUID == self.nodeID }), idx != 0 {
-            let node = ringNodes.remove(at: idx)
-            ringNodes.insert(node, at: 0)
-        }
-        GraphState.shared.graph?.nodes = ringNodes
+        let ringNodes = graph.nodes
+
+        // Determine rank offset so the launching device (this node) is rank 0.
+        // ringNodes stays in original order
+        let ringN = ringNodes.count
+        let ringStartIdx = ringNodes.firstIndex(where: { $0.hostUUID == self.nodeID }) ?? 0
 
         // Build list of peers with rank assignments
         var peersList: [PeerInfo] = []
 
-        for (rank, node) in ringNodes.enumerated() {
+        for (i, node) in ringNodes.enumerated() {
+            let rank = (i - ringStartIdx + ringN) % ringN
             peersList.append(
                 PeerInfo(
                     nodeID: node.hostUUID,
