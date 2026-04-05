@@ -167,7 +167,6 @@ struct LaunchView: View {
                 }
             }
         }
-        .frame(height: 170)
         .buttonStyle(.plain)
         .onHover { hovering in isFolderHovered = hovering }
         .fileImporter(
@@ -308,78 +307,80 @@ struct LaunchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-
-            Spacer()
-
+            
             VStack(spacing: 6) {
                 Text(hasLaunched && !isChangingScript ? "Launch Another Job" : "Launch MLX Job")
                     .font(.system(size: 22, weight: .semibold))
-
+                    .animation(.easeInOut, value: hasLaunched && !isChangingScript)
+                
                 Text(hasLaunched && !isChangingScript
                      ? "Re-run the same script on the same cluster, or change the script below."
                      : "Select a folder and entry point to distribute across your cluster.")
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .animation(.easeInOut, value: hasLaunched && !isChangingScript)
             }
-            .padding(.bottom, 24)
-//            .frame(maxWidth: 560)
-
-            VStack(spacing: 10) {
-                if showFolderPicker {
-                    folderDropZone()
-                    if selectedFolderURL != nil {
-                        entryPointRow()
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                } else {
-                    relaunchSummaryCard()
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: selectedFolderURL != nil)
-            .padding(.horizontal, 32)
-//            .frame(maxWidth: 560)
-
+            
             Spacer()
-
-            // MARK: - Performance Profile
-
-            VStack(alignment: .leading, spacing: 12) {
-
-                // Header
-                HStack(spacing: 8) {
-                    Image(systemName: "speedometer")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-
-                    Text("Performance Profile")
-                        .font(.system(size: 15, weight: .semibold))
-                    
-                    Spacer()
-                    // Description
-                    Text(descriptionFor(selectedProfile))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .animation(.easeInOut(duration: 0.2), value: selectedProfile)
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(MemoryProfile.allCases) { profile in
-                        ProfileButton(profile: profile, selectedProfile: $selectedProfile)
+            
+            VStack(spacing: 10){
+                VStack(spacing: 10) {
+                    if showFolderPicker {
+                        folderDropZone()
+                        if selectedFolderURL != nil {
+                            entryPointRow()
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    } else {
+                        relaunchSummaryCard()
                     }
                 }
-
+                .animation(.easeOut(duration: 0.2), value: selectedFolderURL != nil)
+                .padding(.horizontal, 32)
+                //            .frame(maxWidth: 560)
+                
+                
+                // MARK: - Performance Profile
+                
+                VStack(alignment: .leading, spacing: 12) {
+                    
+                    // Header
+                    HStack(spacing: 8) {
+                        Image(systemName: "speedometer")
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                        
+                        Text("Performance Profile")
+                            .font(.system(size: 15, weight: .semibold))
+                        
+                        Spacer()
+                        // Description
+                        Text(descriptionFor(selectedProfile))
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .animation(.easeInOut(duration: 0.2), value: selectedProfile)
+                    }
+                    
+                    HStack(spacing: 8) {
+                        ForEach(MemoryProfile.allCases) { profile in
+                            ProfileButton(profile: profile, selectedProfile: $selectedProfile)
+                        }
+                    }
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color.primary.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                )
+                .padding(.horizontal, 32)
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color.primary.opacity(0.04))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .padding(.horizontal, 32)
+            .padding(.vertical, 24)
+            
             
             Spacer()
 
@@ -532,7 +533,7 @@ private struct ProfileButton: View {
         } label: {
             Text(profile.rawValue)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundColor(isSelected ? .primary : .secondary)
+                .foregroundColor(isSelected ? .accentColor : .secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .frame(minHeight: 36)
@@ -546,5 +547,6 @@ private struct ProfileButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
     }
 }

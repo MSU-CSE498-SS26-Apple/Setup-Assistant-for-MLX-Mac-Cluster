@@ -15,7 +15,7 @@ struct NodeView: View {
     private let imageSize: CGFloat = 80   // inner image size
 
     var body: some View {
-        VStack(spacing: 6) {
+        ZStack (alignment: .bottom){
             ZStack {
                 // Circle / glass behind node
                 Circle()
@@ -29,13 +29,17 @@ struct NodeView: View {
                     .scaledToFit()
                     .frame(width: imageSize * size, height: imageSize * size)
             }
-            // Device name below
+            .frame(width: circleSize * size)
+            
             Text(node.name)
                 .font(.system(size: 11 * size))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
+                .padding(8)
+                .glassEffectWithFallback()
+                .offset(x: 0, y: 14)
+        
         }
-        .frame(width: circleSize * size)
     }
 }
 
