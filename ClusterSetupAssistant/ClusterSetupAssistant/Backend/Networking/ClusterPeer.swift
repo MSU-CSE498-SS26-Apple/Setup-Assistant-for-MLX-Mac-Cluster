@@ -483,14 +483,14 @@ final class ClusterPeer {
             Task.detached(priority: .userInitiated) {
                 do {
 //                    try await ThunderboltPreflight.shared.runAdminScript(script)
-                    guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                    guard let proxy = await self.makeHelperProxy(errorHandler: { error in
                       print("[XPC] Could not reach helper:", error)
                     }) else {
                       print("[XPC] Failed to cast proxy — interface mismatch?")
                       return
                     }
 
-                    proxy.runCommand(cmd: script) { result in
+                    await proxy.runCommand(cmd: script) { result in
                       print("[XPC] Command output:", result)
                     }
                     

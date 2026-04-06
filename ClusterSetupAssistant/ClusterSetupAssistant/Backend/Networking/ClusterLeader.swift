@@ -794,14 +794,14 @@ final class ClusterLeader {
             group.addTask {
 //                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                 
-                guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                guard let proxy = await self.makeHelperProxy(errorHandler: { error in
                     print("[XPC] Could not reach helper:", error)
                 }) else {
                     print("[XPC] Failed to cast proxy — interface mismatch?")
                     return
                 }
 
-                proxy.runCommand(cmd: leaderScript) { result in
+                await proxy.runCommand(cmd: leaderScript) { result in
                     print("[XPC] Command output:", result)
                 }
                 
@@ -1163,14 +1163,14 @@ final class ClusterLeader {
                 group.addTask {
 //                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                     
-                    guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                    guard let proxy = await self.makeHelperProxy(errorHandler: { error in
                         print("[XPC] Could not reach helper:", error)
                     }) else {
                         print("[XPC] Failed to cast proxy — interface mismatch?")
                         return
                     }
 
-                    proxy.runCommand(cmd: leaderScript) { result in
+                    await proxy.runCommand(cmd: leaderScript) { result in
                         print("[XPC] Command output:", result)
                     }
                     
