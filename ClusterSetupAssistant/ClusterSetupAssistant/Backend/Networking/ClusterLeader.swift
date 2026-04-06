@@ -800,10 +800,12 @@ final class ClusterLeader {
                     print("[XPC] Failed to cast proxy — interface mismatch?")
                     return
                 }
-
-                await proxy.runCommand(cmd: leaderScript) { result in
-                    print("[XPC] Command output:", result)
+                let result: String = await withCheckedContinuation { continuation in
+                    proxy.runCommand(cmd: leaderScript) { output in
+                        continuation.resume(returning: output)
+                    }
                 }
+                print("[XPC] Command output:", result)
                 
                 
                 await MainActor.run {
@@ -1169,11 +1171,12 @@ final class ClusterLeader {
                         print("[XPC] Failed to cast proxy — interface mismatch?")
                         return
                     }
-
-                    await proxy.runCommand(cmd: leaderScript) { result in
-                        print("[XPC] Command output:", result)
+                    let result: String = await withCheckedContinuation { continuation in
+                        proxy.runCommand(cmd: leaderScript) { output in
+                            continuation.resume(returning: output)
+                        }
                     }
-                    
+                    print("[XPC] Command output:", result)
                     
                     
                     await MainActor.run {
