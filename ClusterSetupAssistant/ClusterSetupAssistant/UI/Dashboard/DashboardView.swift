@@ -410,6 +410,7 @@ struct DashboardView: View {
         guard leader == nil else { return }
 
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
+        newLeader.setNavigationManager(navigationManager)
         leader = newLeader
         leaderHolder.leader = newLeader
         discoveryService.leader = newLeader
