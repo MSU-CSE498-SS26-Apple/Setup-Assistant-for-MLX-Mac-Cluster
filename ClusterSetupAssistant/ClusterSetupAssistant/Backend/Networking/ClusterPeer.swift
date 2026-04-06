@@ -326,6 +326,19 @@ final class ClusterPeer {
                 ClusterState.shared.continuePressedByNode = nodeID
             }
         }
+        
+        NotificationCenter.default.addObserver(
+            forName: .requestLaunchScreen,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self,
+                  let userInfo = notification.userInfo,
+                  let nodeID = userInfo["node_id"] as? String else { return }
+            
+            // Send request to leader
+            self.requestLaunchScreen()
+        }
     }
     
     // MARK: - Messaging (Receive)
@@ -481,6 +494,7 @@ final class ClusterPeer {
                     ClusterState.shared.continuePressedByNode = nodeID
                 }
             }
+        
             
         case "view_change":
             guard let viewRaw = json["view"] as? String,

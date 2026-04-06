@@ -87,6 +87,20 @@ struct DiscoveryView: View {
         }
     }
     
+    private func handleLaunchContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.leaderViewChanged(to: .launch)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestLaunchScreen,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+            
+        }
+    }
+    
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
             devices.devices = peers.compactMap { peer in
@@ -332,7 +346,7 @@ struct DiscoveryView: View {
                 if canContinue{
                     LaunchView()
                         .onAppear{
-                            leaderholder.leader?.leaderViewChanged(to: .launch)
+                            handleLaunchContinuePressed()
                         }
                 } else {
                     PeerLaunchView()

@@ -305,6 +305,12 @@ final class ClusterLeader {
                 guard let nodeID = json["node_id"] as? String else { return }
                 print("[ClusterLeader] Received request_continue from \(nodeID)")
                 self.broadcastContinuePressed(by: nodeID)
+                
+            case "request_launch_screen":
+                guard let nodeID = json["node_id"] as? String else { return }
+                print("[ClusterLeader] Received request_launch_screen from \(nodeID)")
+                //self.broadcastLaunchScreen(by: nodeID)
+                self.broadcastViewChange(to: .launch, pressedBy: nodeID)
             
             case "launch_request":
                 guard
@@ -372,6 +378,23 @@ final class ClusterLeader {
         }
         
         print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
+    }
+    
+    func broadcastLaunchScreen(by nodeID: String) {
+        let message: [String: Any] = [
+            "type": "launch_screen",
+            "node_id": nodeID
+        ]
+        for (connection, _) in connectedPeers {
+            guard let connection else { continue }
+            sendJSON(message, over: connection)
+        }
+
+        if nodeID != self.nodeID {
+            navigationManager?.navigateTo(.launch)
+        }
+        
+        print("[ClusterLeader] Broadcasted launch_screen by \(nodeID)")
     }
 
     private func broadcastClusterState() {
