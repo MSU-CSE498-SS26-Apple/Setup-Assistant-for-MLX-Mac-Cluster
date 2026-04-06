@@ -792,20 +792,20 @@ final class ClusterLeader {
         await withTaskGroup(of: Void.self) { group in
 
             group.addTask {
-//                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                 
-                guard let proxy = await self.makeHelperProxy(errorHandler: { error in
-                    print("[XPC] Could not reach helper:", error)
-                }) else {
-                    print("[XPC] Failed to cast proxy — interface mismatch?")
-                    return
-                }
-                let result: String = await withCheckedContinuation { continuation in
-                    proxy.runCommand(cmd: leaderScript) { output in
-                        continuation.resume(returning: output)
-                    }
-                }
-                print("[XPC] Command output:", result)
+//                guard let proxy = await self.makeHelperProxy(errorHandler: { error in
+//                    print("[XPC] Could not reach helper:", error)
+//                }) else {
+//                    print("[XPC] Failed to cast proxy — interface mismatch?")
+//                    return
+//                }
+//                let result: String = await withCheckedContinuation { continuation in
+//                    proxy.runCommand(cmd: leaderScript) { output in
+//                        continuation.resume(returning: output)
+//                    }
+//                }
+//                print("[XPC] Command output:", result)
                 
                 
                 await MainActor.run {
@@ -1163,20 +1163,20 @@ final class ClusterLeader {
             await withTaskGroup(of: Void.self) { group in
 
                 group.addTask {
-//                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                     
-                    guard let proxy = await self.makeHelperProxy(errorHandler: { error in
-                        print("[XPC] Could not reach helper:", error)
-                    }) else {
-                        print("[XPC] Failed to cast proxy — interface mismatch?")
-                        return
-                    }
-                    let result: String = await withCheckedContinuation { continuation in
-                        proxy.runCommand(cmd: leaderScript) { output in
-                            continuation.resume(returning: output)
-                        }
-                    }
-                    print("[XPC] Command output:", result)
+//                    guard let proxy = await self.makeHelperProxy(errorHandler: { error in
+//                        print("[XPC] Could not reach helper:", error)
+//                    }) else {
+//                        print("[XPC] Failed to cast proxy — interface mismatch?")
+//                        return
+//                    }
+//                    let result: String = await withCheckedContinuation { continuation in
+//                        proxy.runCommand(cmd: leaderScript) { output in
+//                            continuation.resume(returning: output)
+//                        }
+//                    }
+//                    print("[XPC] Command output:", result)
                     
                     
                     await MainActor.run {
