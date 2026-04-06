@@ -1448,7 +1448,7 @@ final class ClusterLeader {
         print("[ClusterLeader] Broadcasting view change to: \(view.rawValue) pressed by: \(pressedNodeID)")
         
         if pressedNodeID != self.nodeID {
-            navigationManager?.navigateTo(.launch)
+            navigationManager?.navigateTo(view)
         }
         
         for (connection, _) in connectedPeers {

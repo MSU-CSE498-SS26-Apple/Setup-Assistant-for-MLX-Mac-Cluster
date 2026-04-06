@@ -350,7 +350,7 @@ struct DiscoveryView: View {
                 .frame(height: 80)
             }
             .navigationDestination(isPresented: $navigateToGraph) {
-                if !canContinue{
+                if clusterState.continuePressedByNode != clusterState.localNodeID{
                     PeerGraphView()
                 }
             }
