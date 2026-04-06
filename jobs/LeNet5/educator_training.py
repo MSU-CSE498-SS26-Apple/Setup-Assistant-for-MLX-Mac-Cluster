@@ -97,7 +97,7 @@ def main():
 
     # rank 0: conv layer 1
     if rank == 0:
-        model     = LeNet5Conv1()
+        model = LeNet5Conv1()
         model.load_weights(f"{model_folder}conv1_weights.safetensors")
 
         # randomize weights slightly to reduce initial accuracy and show training improvement
@@ -135,11 +135,27 @@ def main():
 
             print(f"  Epoch {epoch+1}/{NUM_EPOCHS} — Rank 0 done ({time.time()-t0:.3f}s)")
 
+        # receive final logits from rank 2
+        final_logits = mx.distributed.recv([batch_size, 10], mx.float32, 2, group=group)
+        mx.eval(final_logits)
+
+        final_predictions = mx.argmax(final_logits, axis=1)
+        final_probabilities = mx.softmax(final_logits, axis=1)
+        final_confidences = mx.max(final_probabilities, axis=1)
+        mx.eval(final_predictions, final_confidences)
+
+        print("\n  Final Predictions:")
+        for i in range(batch_size):
+            pred_int = int(final_predictions[i])
+            conf_float = float(final_confidences[i])
+            correct = "✓" if pred_int == labels[i] else "✗"
+            print(f"    Image {i}: Class {pred_int} (confidence {conf_float:.2%}) {correct} (label: {labels[i]})")
+
         print("Rank 0: Training complete")
 
     # rank 1: conv layer 2
     elif rank == 1:
-        model     = LeNet5Conv2()
+        model = LeNet5Conv2()
         model.load_weights(f"{model_folder}conv2_weights.safetensors")
 
         # randomize weights slightly to reduce initial accuracy and show training improvement
@@ -187,7 +203,7 @@ def main():
 
     # rank 2: fully connected layers
     elif rank == 2:
-        model     = LeNet5FC()
+        model = LeNet5FC()
         model.load_weights(f"{model_folder}fc_weights.safetensors")
 
         # randomize weights slightly to reduce initial accuracy and show training improvement
@@ -195,7 +211,9 @@ def main():
         mx.eval(model.parameters())
 
         optimizer = optim.SGD(learning_rate=0.01)
-        targets   = mx.array(labels)
+        targets = mx.array(labels)
+
+        final_logits = None
 
         for epoch in range(NUM_EPOCHS):
             t0 = time.time()
@@ -221,18 +239,22 @@ def main():
             mx.eval(input_grads)
             mx.eval(mx.distributed.send(input_grads, 1, group=group))
 
-            # print predictions each epoch
-            logits        = model(received)
-            predictions   = mx.argmax(logits, axis=1)
+            # compute predictions each epoch
+            logits = model(received)
             probabilities = mx.softmax(logits, axis=1)
-            confidences   = mx.max(probabilities, axis=1)
+            predictions = mx.argmax(logits, axis=1)
+            confidences = mx.max(probabilities, axis=1)
+            mx.eval(logits, predictions, confidences)
 
             print(f"  Epoch {epoch+1}/{NUM_EPOCHS} — Loss: {float(loss):.4f} ({time.time()-t0:.3f}s)")
+
+            # save final epoch logits to send to rank 0
             if epoch == NUM_EPOCHS - 1:
-                print("\n  Final Predictions:")
-                for i, (pred, conf) in enumerate(zip(predictions, confidences)):
-                    correct = "✓" if int(pred) == labels[i] else "✗"
-                    print(f"    Image {i}: Class {int(pred)} (confidence {float(conf):.2%}) {correct} (label: {labels[i]})")
+                final_logits = logits.astype(mx.float32)
+                mx.eval(final_logits)
+
+        # send final logits to rank 0
+        mx.eval(mx.distributed.send(final_logits, 0, group=group))
 
         print("Rank 2: Training complete")
 
