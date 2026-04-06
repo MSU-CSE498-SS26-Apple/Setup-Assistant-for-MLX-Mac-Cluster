@@ -343,12 +343,13 @@ struct DiscoveryView: View {
                 }
             }
             .navigationDestination(isPresented: $navigateToLaunch) {
-                if canContinue{
+                if clusterState.continuePressedByNode == clusterState.localNodeID{
                     LaunchView()
                         .onAppear{
                             handleLaunchContinuePressed()
                         }
                 } else {
+                    
                     PeerLaunchView()
                 }
 

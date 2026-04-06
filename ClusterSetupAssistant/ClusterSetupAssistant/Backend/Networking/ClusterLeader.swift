@@ -1441,6 +1441,10 @@ final class ClusterLeader {
         
         print("[ClusterLeader] Broadcasting view change to: \(view.rawValue) pressed by: \(pressedNodeID)")
         
+        if pressedNodeID != self.nodeID {
+            navigationManager?.navigateTo(.launch)
+        }
+        
         for (connection, _) in connectedPeers {
             guard let connection else { continue }
             sendJSON(message, over: connection)
