@@ -368,7 +368,7 @@ final class ClusterLeader {
         }
         
         if nodeID != self.nodeID {
-            navigationManager?.navigateTo(.launch)
+            navigationManager?.navigateTo(.graph)
         }
         
         print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
