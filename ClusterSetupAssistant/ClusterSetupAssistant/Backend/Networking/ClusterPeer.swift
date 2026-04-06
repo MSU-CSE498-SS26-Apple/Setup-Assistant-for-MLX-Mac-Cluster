@@ -98,6 +98,13 @@ final class ClusterPeer {
         ], over: connection)
     }
     
+    func requestLaunchScreen() {
+        sendJSON([
+            "type": "request_launch_screen",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
     private func sendPeerReady() {
         sendJSON([
             "type": "peer_ready",
