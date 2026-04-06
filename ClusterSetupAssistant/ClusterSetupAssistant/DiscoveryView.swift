@@ -329,7 +329,7 @@ struct DiscoveryView: View {
                 }
             }
             .navigationDestination(isPresented: $navigateToLaunch) {
-                if clusterState.isLeader{
+                if canContinue{
                     LaunchView()
                         .onAppear{
                             leaderholder.leader?.leaderViewChanged(to: .launch)
