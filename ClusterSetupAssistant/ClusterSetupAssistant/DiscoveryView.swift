@@ -80,6 +80,10 @@ struct DiscoveryView: View {
                 object: nil,
                 userInfo: ["node_id": myID]
             )
+            
+            DispatchQueue.main.async {
+                ClusterState.shared.continuePressedByNode = myID
+            }
         }
     }
     
@@ -320,7 +324,7 @@ struct DiscoveryView: View {
                 .frame(height: 80)
             }
             .navigationDestination(isPresented: $navigateToGraph) {
-                if !clusterState.isLeader{
+                if !canContinue{
                     PeerGraphView()
                 }
             }

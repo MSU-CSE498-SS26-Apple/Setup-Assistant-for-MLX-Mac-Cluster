@@ -308,6 +308,24 @@ final class ClusterPeer {
                 break
             }
         }
+        
+        NotificationCenter.default.addObserver(
+            forName: .requestContinue,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self,
+                  let userInfo = notification.userInfo,
+                  let nodeID = userInfo["node_id"] as? String else { return }
+            
+            // Send request to leader
+            self.requestContinue()
+            
+            // Also update local state to show waiting
+            DispatchQueue.main.async {
+                ClusterState.shared.continuePressedByNode = nodeID
+            }
+        }
     }
     
     // MARK: - Messaging (Receive)
