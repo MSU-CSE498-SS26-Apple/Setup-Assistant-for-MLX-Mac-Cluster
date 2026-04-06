@@ -6,7 +6,7 @@ import numpy as np
 import mlx.core as mx
 
 
-N = 50000
+N = 10000
 W, H = 120.0, 80.0
 DT = 0.15
 FRAMES = 100
