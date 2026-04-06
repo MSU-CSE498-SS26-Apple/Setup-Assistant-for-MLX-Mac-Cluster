@@ -345,6 +345,11 @@ final class ClusterLeader {
                 Task {
                     await self.launchWithJobConfig(jobConfig)
                 }
+                
+                leaderViewChanged(to: .launch)
+                if ClusterState.shared.continuePressedByNode != self.nodeID {
+                    navigationManager?.navigateTo(.launch)
+                }
 
             default:
                 print("[ClusterLeader] Unknown message type: \(json)")
