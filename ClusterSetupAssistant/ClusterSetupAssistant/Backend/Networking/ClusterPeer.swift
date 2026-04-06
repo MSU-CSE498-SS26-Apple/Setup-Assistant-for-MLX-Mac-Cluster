@@ -466,12 +466,18 @@ final class ClusterPeer {
             
         case "view_change":
             guard let viewRaw = json["view"] as? String,
-                  let view = NavigationManager.ViewType(rawValue: viewRaw) else { return }
+                  let view = NavigationManager.ViewType(rawValue: viewRaw),
+                let pressedNodeID = json["continue_pressed_by"] as? String else { return }
+            
             
             print("[Peer] Leader changed view to: \(view.rawValue)")
             
             DispatchQueue.main.async {
-                self.navigationManager?.navigateTo(view)
+                ClusterState.shared.continuePressedByNode = pressedNodeID
+                
+                if pressedNodeID != self.nodeID {
+                    self.navigationManager?.navigateTo(view)
+                }
             }
 
 

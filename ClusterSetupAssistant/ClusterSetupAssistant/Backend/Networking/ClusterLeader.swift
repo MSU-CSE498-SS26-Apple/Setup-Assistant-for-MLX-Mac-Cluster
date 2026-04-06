@@ -366,6 +366,11 @@ final class ClusterLeader {
         DispatchQueue.main.async {
             ClusterState.shared.continuePressedByNode = nodeID
         }
+        
+        if nodeID != self.nodeID {
+            navigationManager?.navigateTo(.launch)
+        }
+        
         print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
     }
 
@@ -1403,14 +1408,15 @@ final class ClusterLeader {
         self.navigationManager = manager
     }
     
-    func broadcastViewChange(to view: NavigationManager.ViewType) {
+    func broadcastViewChange(to view: NavigationManager.ViewType, pressedBy pressedNodeID: String) {
         let message: [String: Any] = [
             "type": "view_change",
             "view": view.rawValue,
+            "continue_pressed_by": pressedNodeID,
             "timestamp": Date().timeIntervalSince1970
         ]
         
-        print("[ClusterLeader] Broadcasting view change to: \(view.rawValue)")
+        print("[ClusterLeader] Broadcasting view change to: \(view.rawValue) pressed by: \(pressedNodeID)")
         
         for (connection, _) in connectedPeers {
             guard let connection else { continue }
@@ -1419,6 +1425,13 @@ final class ClusterLeader {
     }
     
     func leaderViewChanged(to view: NavigationManager.ViewType) {
+        let pressedID = nodeID ?? self.nodeID
+        
+        // Update who pressed continue
+        DispatchQueue.main.async {
+            ClusterState.shared.continuePressedByNode = pressedID
+        }
+        
         // Update leader navigation manager
         navigationManager?.navigateTo(view)
         
@@ -1426,7 +1439,7 @@ final class ClusterLeader {
             sendGraphToPeers()
         }
 
-        broadcastViewChange(to: view)
+        broadcastViewChange(to: view, pressedBy: pressedID)
     }
     
     func sendGraphToPeers() {
