@@ -101,6 +101,20 @@ struct DiscoveryView: View {
         }
     }
     
+    private func handleGraphContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.leaderViewChanged(to: .graph)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestGraphScreen,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+            
+        }
+    }
+    
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
             devices.devices = peers.compactMap { peer in
@@ -190,9 +204,7 @@ struct DiscoveryView: View {
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
                                         .onAppear{
-                                            if clusterState.isLeader {
-                                                leaderholder.leader?.leaderViewChanged(to: .graph)
-                                            }
+                                            handleGraphContinuePressed()
                                         }
 
                                 }
@@ -349,7 +361,6 @@ struct DiscoveryView: View {
                             handleLaunchContinuePressed()
                         }
                 } else {
-                    
                     PeerLaunchView()
                 }
 

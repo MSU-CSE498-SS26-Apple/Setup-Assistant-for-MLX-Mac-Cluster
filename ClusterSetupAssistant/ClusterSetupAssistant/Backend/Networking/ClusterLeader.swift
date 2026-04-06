@@ -311,6 +311,12 @@ final class ClusterLeader {
                 print("[ClusterLeader] Received request_launch_screen from \(nodeID)")
                 //self.broadcastLaunchScreen(by: nodeID)
                 self.broadcastViewChange(to: .launch, pressedBy: nodeID)
+                
+            case "request_graph_screen":
+                guard let nodeID = json["node_id"] as? String else { return }
+                print("[ClusterLeader] Received request_graph_screen from \(nodeID)")
+                //self.broadcastLaunchScreen(by: nodeID)
+                self.broadcastViewChange(to: .graph, pressedBy: nodeID)
             
             case "launch_request":
                 guard

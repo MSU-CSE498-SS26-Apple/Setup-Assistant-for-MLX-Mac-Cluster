@@ -342,9 +342,9 @@ struct LaunchView: View {
                 HStack(spacing: 12) {
                     Button(action: {
                         dismiss()
-                        if clusterState.isLeader {
-                            leaderholder.leader?.leaderViewChanged(to: .graph)
-                        }
+//                        if clusterState.isLeader {
+//                            leaderholder.leader?.leaderViewChanged(to: .graph)
+//                        }
                     }) {
                         HStack {
                             Image(systemName: "chevron.left")

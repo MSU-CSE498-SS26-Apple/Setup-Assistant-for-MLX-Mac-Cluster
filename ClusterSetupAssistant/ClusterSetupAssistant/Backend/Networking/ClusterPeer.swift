@@ -105,6 +105,13 @@ final class ClusterPeer {
         ], over: connection)
     }
     
+    func requestGraphScreen() {
+        sendJSON([
+            "type": "request_graph_screen",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
     private func sendPeerReady() {
         sendJSON([
             "type": "peer_ready",
@@ -317,7 +324,7 @@ final class ClusterPeer {
         }
         
         NotificationCenter.default.addObserver(
-            forName: .requestContinue,
+            forName: .requestGraphScreen,
             object: nil,
             queue: .main
         ) { [weak self] notification in
@@ -326,12 +333,7 @@ final class ClusterPeer {
                   let nodeID = userInfo["node_id"] as? String else { return }
             
             // Send request to leader
-            self.requestContinue()
-            
-            // Also update local state to show waiting
-            DispatchQueue.main.async {
-                ClusterState.shared.continuePressedByNode = nodeID
-            }
+            self.requestGraphScreen()
         }
         
         NotificationCenter.default.addObserver(
