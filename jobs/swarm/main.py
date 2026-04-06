@@ -9,7 +9,7 @@ import mlx.core as mx
 N = 10000
 W, H = 120.0, 80.0
 DT = 0.15
-FRAMES = 100
+FRAMES = 1000
 FPS = 30
 MAX_SPEED = 10.0
 K_NEIGHBORS = 128
@@ -94,6 +94,6 @@ if rank == 0:
         ls.set_offsets([all_ldr[i]])
         return bs, ls
     animation.FuncAnimation(fig, anim, frames=FRAMES, blit=True).save(
-        "boid_sim.mp4", writer="ffmpeg", fps=FPS
+        "/Users/cse498/Documents/apple/jobs/swarm/boid_sim.mp4", writer="ffmpeg", fps=FPS
     )
     print("saved boid_sim.mp4")
