@@ -26,10 +26,11 @@ final class ClusterPeer {
     private var onDisconnect: (() -> Void)?
 
     // xpc
+    private var _helperConnection: NSXPCConnection?
+    private let connectionLock = NSLock()
+
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
-
-    private let helperConnection: NSXPCConnection
 
     // MARK: - Lifecycle
 
@@ -44,17 +45,51 @@ final class ClusterPeer {
             print("[XPC] Daemon registration failed:", error)
         }
 
-        // XPC — helper (privileged commands)
-        let helperConn = NSXPCConnection(machServiceName: Self.helperServiceName)
-        helperConn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
-        helperConn.interruptionHandler   = { print("[XPC] Helper connection interrupted") }
-        helperConn.invalidationHandler   = { print("[XPC] Helper connection invalidated") }
-        helperConn.resume()
-        self.helperConnection = helperConn
-
         self.connection = connection
         self.nodeID = nodeID
         self.onDisconnect = onDisconnect
+    }
+    
+    private func helperConnection() -> NSXPCConnection {
+        connectionLock.lock()
+        defer { connectionLock.unlock() }
+
+        if let existing = _helperConnection {
+            return existing
+        }
+
+        let conn = NSXPCConnection(machServiceName: Self.helperServiceName,
+                                   options: .privileged)
+        conn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+
+        conn.invalidationHandler = { [weak self] in
+            print("[XPC] Connection invalidated")
+            self?.clearConnection()
+        }
+        conn.interruptionHandler = { [weak self] in
+            print("[XPC] Connection interrupted — helper may have crashed")
+            self?.clearConnection()
+        }
+
+        conn.resume()
+        _helperConnection = conn
+        return conn
+    }
+
+    private func clearConnection() {
+        connectionLock.lock()
+        defer { connectionLock.unlock() }
+        _helperConnection?.invalidate()
+        _helperConnection = nil
+    }
+
+    private func makeHelperProxy(errorHandler: @escaping (Error) -> Void) -> HelperProtocol? {
+        let conn = helperConnection()
+        return conn.remoteObjectProxyWithErrorHandler { [weak self] error in
+            print("[XPC] Helper proxy error:", error)
+            self?.clearConnection()
+            errorHandler(error)
+        } as? HelperProtocol
     }
     
     // MARK: - Messaging (Send)
@@ -447,14 +482,17 @@ final class ClusterPeer {
 
             Task.detached(priority: .userInitiated) {
                 do {
-                    try await ThunderboltPreflight.shared.runAdminScript(script)
-//                    guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
-//                        print("[XPC] Failed to get helper proxy")
-//                        return
-//                    }
-//                    proxy.runCommand(cmd: script) { result in
-//                        print("[XPC] Command output:", result)
-//                    }
+//                    try await ThunderboltPreflight.shared.runAdminScript(script)
+                    guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                      print("[XPC] Could not reach helper:", error)
+                    }) else {
+                      print("[XPC] Failed to cast proxy — interface mismatch?")
+                      return
+                    }
+
+                    proxy.runCommand(cmd: script) { result in
+                      print("[XPC] Command output:", result)
+                    }
                     
                     print("[ClusterPeer] TB configured, reporting IP:", configuredIP)
                     await MainActor.run {

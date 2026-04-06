@@ -51,6 +51,8 @@ final class ClusterLeader {
     
     
     // xpc
+    private var _helperConnection: NSXPCConnection?
+    private let connectionLock = NSLock()
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
         
@@ -72,14 +74,44 @@ final class ClusterLeader {
         self.devices = devices
     }
     
-    private func makeHelperProxy(errorHandler: @escaping (Error) -> Void) -> HelperProtocol? {
-        let conn = NSXPCConnection(machServiceName: Self.helperServiceName)
+    private func helperConnection() -> NSXPCConnection {
+        connectionLock.lock()
+        defer { connectionLock.unlock() }
+
+        if let existing = _helperConnection {
+            return existing
+        }
+
+        let conn = NSXPCConnection(machServiceName: Self.helperServiceName,
+                                   options: .privileged)
         conn.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+
+        conn.invalidationHandler = { [weak self] in
+            print("[XPC] Connection invalidated")
+            self?.clearConnection()
+        }
+        conn.interruptionHandler = { [weak self] in
+            print("[XPC] Connection interrupted — helper may have crashed")
+            self?.clearConnection()
+        }
+
         conn.resume()
-        
-        return conn.remoteObjectProxyWithErrorHandler { error in
-            print("[XPC] Helper error:", error)
-            conn.invalidate()
+        _helperConnection = conn
+        return conn
+    }
+
+    private func clearConnection() {
+        connectionLock.lock()
+        defer { connectionLock.unlock() }
+        _helperConnection?.invalidate()
+        _helperConnection = nil
+    }
+
+    private func makeHelperProxy(errorHandler: @escaping (Error) -> Void) -> HelperProtocol? {
+        let conn = helperConnection()
+        return conn.remoteObjectProxyWithErrorHandler { [weak self] error in
+            print("[XPC] Helper proxy error:", error)
+            self?.clearConnection()
             errorHandler(error)
         } as? HelperProtocol
     }
@@ -760,15 +792,19 @@ final class ClusterLeader {
         await withTaskGroup(of: Void.self) { group in
 
             group.addTask {
-                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+//                try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                 
-                //            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
-                //                print("[XPC] Failed to get helper proxy")
-                //                return
-                //            }
-                //            proxy.runCommand(cmd: leaderScript) { result in
-                //                print("[XPC] Command output:", result)
-                //            }
+                guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                    print("[XPC] Could not reach helper:", error)
+                }) else {
+                    print("[XPC] Failed to cast proxy — interface mismatch?")
+                    return
+                }
+
+                proxy.runCommand(cmd: leaderScript) { result in
+                    print("[XPC] Command output:", result)
+                }
+                
                 
                 await MainActor.run {
                     for config in leaderConfigs {
@@ -1125,15 +1161,19 @@ final class ClusterLeader {
             await withTaskGroup(of: Void.self) { group in
 
                 group.addTask {
-                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
+//                    try? await ThunderboltPreflight.shared.runAdminScript(leaderScript)
                     
-                    //            guard let proxy = makeHelperProxy(errorHandler: { _ in return }) else {
-                    //                print("[XPC] Failed to get helper proxy")
-                    //                return
-                    //            }
-                    //            proxy.runCommand(cmd: leaderScript) { result in
-                    //                print("[XPC] Command output:", result)
-                    //            }
+                    guard let proxy = self.makeHelperProxy(errorHandler: { error in
+                        print("[XPC] Could not reach helper:", error)
+                    }) else {
+                        print("[XPC] Failed to cast proxy — interface mismatch?")
+                        return
+                    }
+
+                    proxy.runCommand(cmd: leaderScript) { result in
+                        print("[XPC] Command output:", result)
+                    }
+                    
                     
                     
                     await MainActor.run {
