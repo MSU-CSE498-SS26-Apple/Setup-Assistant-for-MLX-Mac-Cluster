@@ -87,24 +87,6 @@ struct DiscoveryView: View {
         }
     }
     
-    private func continueToLaunch() {
-        let myID = clusterState.localNodeID ?? localNodeID
-        if clusterState.isLeader || leaderholder.leader != nil {
-            leaderholder.leader?.leaderViewChanged(to: .launch)
-            //leaderholder.leader?.broadcastContinuePressed(by: myID)
-        } else {
-            NotificationCenter.default.post(
-                name: .requestLaunch,
-                object: nil,
-                userInfo: ["node_id": myID]
-            )
-            
-            DispatchQueue.main.async {
-                ClusterState.shared.continuePressedByNode = myID
-            }
-        }
-    }
-    
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
             devices.devices = peers.compactMap { peer in
@@ -349,9 +331,9 @@ struct DiscoveryView: View {
             .navigationDestination(isPresented: $navigateToLaunch) {
                 if canContinue{
                     LaunchView()
-//                        .onAppear{
-//                            leaderholder.leader?.leaderViewChanged(to: .launch)
-//                        }
+                        .onAppear{
+                            leaderholder.leader?.leaderViewChanged(to: .launch)
+                        }
                 } else {
                     PeerLaunchView()
                 }
