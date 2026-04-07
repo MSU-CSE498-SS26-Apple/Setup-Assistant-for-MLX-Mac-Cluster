@@ -38,6 +38,14 @@ struct DiscoveryView: View {
         return true
     }
     
+    private var showMain: Bool {
+        if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
+                return true
+        }
+        
+        return false
+    }
+    
     private var incompatibleDevices: [DeviceInfo] {
             let minimumMajor = 26
             let minimumMinor = 2
@@ -194,8 +202,34 @@ struct DiscoveryView: View {
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
                         
-                        Spacer()
-                            .frame(height: 40)
+                        if showMain {
+                            Spacer()
+                                .frame(height: 40)
+                            
+                        } else {
+                            Spacer()
+                                .frame(height: 20)
+                            
+                            HStack(spacing: 20) {
+                                Image(systemName: "chart.xyaxis.line")
+                                    .foregroundColor(.blue)
+                                    .font(.system(size: 30))
+                                    .symbolEffect(.pulse)
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Confirm cluster topology to continue.")
+                                        .font(.headline)
+                                        .bold()
+                                    
+                                    if let graph = graphState.graph {
+                                        Text("\(graph.nodes.count) nodes detected")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 10)
+                        }
                     } else {
                         VStack(spacing: 0) {
                             if let graph = graphState.graph {
@@ -293,7 +327,7 @@ struct DiscoveryView: View {
 
                 HStack {
                     // back button graph to discovery
-                    if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
+                    if showMain {
                         if areNodesFound.b {
                             Button {
                                 areNodesFound.b = false
@@ -348,28 +382,7 @@ struct DiscoveryView: View {
                         .controlSize(.large)
                         .disabled(!canContinue)
                         .opacity(canContinue ? 1.0 : 0.5)
-                    } else {
-                        HStack(spacing: 20) {
-                            Image(systemName: "chart.xyaxis.line")
-                                .foregroundColor(.blue)
-                                .font(.system(size: 30))
-                                .symbolEffect(.pulse)
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Confirm cluster topology to continue.")
-                                    .font(.headline)
-                                    .bold()
-                                
-                                if let graph = graphState.graph {
-                                    Text("\(graph.nodes.count) nodes detected")
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                        }
-                        .padding(.bottom, 10)
                     }
-                    
                 }
                 .frame(height: 80)
                     
