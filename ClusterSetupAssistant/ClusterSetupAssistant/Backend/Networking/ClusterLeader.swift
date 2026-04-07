@@ -1458,7 +1458,7 @@ final class ClusterLeader {
     }
     
     func leaderViewChanged(to view: NavigationManager.ViewType) {
-        let pressedID = nodeID ?? self.nodeID
+        let pressedID = nodeID
         
         // Update who pressed continue
         DispatchQueue.main.async {

@@ -776,6 +776,7 @@ struct PeerLaunchView: View {
     @Environment(Devices.self) private var devices
     @Environment(LeaderHolder.self) private var leaderholder
     @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager: NavigationManager
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared

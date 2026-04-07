@@ -376,7 +376,7 @@ struct DashboardView: View {
                 Spacer()
             }
             .padding()
-            .frame(width: 290, height: 300) // expand height if needed
+            .frame(width: 290, height: 300)
         }
 
     
@@ -550,35 +550,6 @@ struct DashboardView: View {
             
             // MLX Checks
             
-//            /// Highest MLX version is not latest
-//            let latestMLXVersion = await getLatestMLXVersion()
-//            let (highestInstalledVersion, interpretersWithHighest) = findHighestInstalledMLXVersion()
-//
-//            if let latest = latestMLXVersion, let installed = highestInstalledVersion {
-//                if installed != latest {
-//                    if interpretersWithHighest.count == 1 {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: "MLX \(installed) is installed. Latest is \(latest). Run: pip install --upgrade mlx"
-//                            )
-//                        )
-//                    } else {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: "MLX \(installed) is installed in \(interpretersWithHighest.count) interpreters. Latest is \(latest). Run: pip install --upgrade mlx"
-//                            )
-//                        )
-//                    }
-//                }
-//            }
-//
-//            await MainActor.run {
-//                warningsAndTips = warningList
-//            }
-//
-            
             // Only check selected interpreter
             if let selectedInterpreter = pythonEnvironment.selectedInterpreter {
                 
@@ -628,16 +599,17 @@ struct DashboardView: View {
                     
                     
                     
-//                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
-//
-//                    if !compatibility.compatible {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: compatibility.reason
-//                            )
-//                        )
-//                    }
+                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
+
+                    if !compatibility.compatible {
+                        warningList.append(
+                            WarningTip(
+                                id: "mlx_python_mismatch_\(selectedInterpreter.displayName)",
+                                type: .warning,
+                                message: compatibility.reason
+                            )
+                        )
+                    }
                 }
             }
             
@@ -770,71 +742,59 @@ struct DashboardView: View {
         
     }
     
-//    func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
-//        // Parse MLX version
-//        let components = mlxVersion.split(separator: ".").map(String.init)
-//        guard components.count >= 2,
-//              let major = Int(components[0]),
-//              let minor = Int(components[1]) else {
-//            return nil
-//        }
-//
-//        // MLX 0.31.x and 0.30.x require Python 3.10-3.12 [citation:4]
-//        if major == 0 && minor >= 30 {
-//            return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
-//        }
-//        // MLX 0.20.x - 0.29.x works with Python 3.9-3.11
-//        else if major == 0 && minor >= 20 {
-//            return (min: "3.9", recommended: "3.10 or 3.11", max: "3.11")
-//        }
-//        // Older MLX versions (0.10.x - 0.19.x)
-//        else if major == 0 && minor >= 10 {
-//            return (min: "3.8", recommended: "3.9 or 3.10", max: "3.10")
-//        }
-//        // Very old MLX versions (0.1.x - 0.9.x)
-//        else if major == 0 {
-//            return (min: "3.8", recommended: "3.8 or 3.9", max: "3.9")
-//        }
-//
-//        // Default fallback based on official docs [citation:4]
-//        return (min: "3.10", recommended: "3.11", max: "3.12")
-//    }
-//
-//    func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
-//        guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
-//            return (false, "Could not determine compatibility")
-//        }
-//
-//        let minComponents = bestVersion.min.split(separator: ".").map(String.init)
-//        let maxComponents = bestVersion.max.split(separator: ".").map(String.init)
-//
-//        guard minComponents.count >= 2,
-//              maxComponents.count >= 2,
-//              let minMajor = Int(minComponents[0]),
-//              let minMinor = Int(minComponents[1]),
-//              let maxMajor = Int(maxComponents[0]),
-//              let maxMinor = Int(maxComponents[1]) else {
-//            return (false, "Could not parse version requirements")
-//        }
-//
-//        let pythonMajor = interpreter.major
-//        let pythonMinor = interpreter.minor
-//
-//        let isMinCompatible = (pythonMajor > minMajor) ||
-//                              (pythonMajor == minMajor && pythonMinor >= minMinor)
-//        let isMaxCompatible = (pythonMajor < maxMajor) ||
-//                              (pythonMajor == maxMajor && pythonMinor <= maxMinor)
-//
-//        if isMinCompatible && isMaxCompatible {
-//            return (true, "Compatible - Python \(interpreter.version) works with MLX \(mlxVersion)")
-//        } else if pythonMajor < minMajor || (pythonMajor == minMajor && pythonMinor < minMinor) {
-//            return (false, "Python \(interpreter.version) is too old. MLX \(mlxVersion) requires Python \(bestVersion.min)+")
-//        } else {
-//            return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
-//        }
-//    }
+    func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
+        let components = mlxVersion.split(separator: ".").map(String.init)
+        guard components.count >= 2,
+              let major = Int(components[0]),
+              let minor = Int(components[1]) else {
+            return nil
+        }
 
-    // Add this to DashboardView
+        // MLX 0.31.x and 0.30.x
+        if major == 0 && minor >= 30 {
+            return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
+        }
+        // MLX 0.20.x - 0.29.x
+        else if major == 0 && minor >= 20 {
+            return (min: "3.10", recommended: "3.10 or 3.11", max: "3.11")
+        }
+
+        // Default fallback based on official docs
+        return (min: "3.10", recommended: "3.11", max: "3.12")
+    }
+
+    func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
+        guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
+            return (false, "Could not determine compatibility")
+        }
+
+        let minComponents = bestVersion.min.split(separator: ".").map(String.init)
+        let maxComponents = bestVersion.max.split(separator: ".").map(String.init)
+
+        guard minComponents.count >= 2,
+              maxComponents.count >= 2,
+              let minMajor = Int(minComponents[0]),
+              let minMinor = Int(minComponents[1]),
+              let maxMajor = Int(maxComponents[0]),
+              let maxMinor = Int(maxComponents[1]) else {
+            return (false, "Could not parse version requirements")
+        }
+
+        let pythonMajor = interpreter.major
+        let pythonMinor = interpreter.minor
+
+        let isMinCompatible = (pythonMajor > minMajor) || (pythonMajor == minMajor && pythonMinor >= minMinor)
+        let isMaxCompatible = (pythonMajor < maxMajor) || (pythonMajor == maxMajor && pythonMinor <= maxMinor)
+
+        if isMinCompatible && isMaxCompatible {
+            return (true, "Compatible - Python \(interpreter.version) works with MLX \(mlxVersion)")
+        } else if pythonMajor < minMajor || (pythonMajor == minMajor && pythonMinor < minMinor) {
+            return (false, "Python \(interpreter.version) is too old. MLX \(mlxVersion) requires Python \(bestVersion.min)+")
+        } else {
+            return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
+        }
+    }
+
     private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
         print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
         
