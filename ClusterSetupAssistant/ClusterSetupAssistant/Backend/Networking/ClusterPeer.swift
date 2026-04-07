@@ -145,8 +145,6 @@ final class ClusterPeer {
         // interpreter info for warnings
             let pythonInterpreter = pythonEnvironment?.selectedInterpreter
             let pythonVersion = pythonInterpreter?.version ?? "None"
-            let pythonMajor = pythonInterpreter?.major ?? 0
-            let pythonMinor = pythonInterpreter?.minor ?? 0
             let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         let msg: [String: Any] = [
@@ -155,7 +153,9 @@ final class ClusterPeer {
             "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
             "ip_addresses": getIPAddresses(),
-            "telemetry": telemetryPayload
+            "telemetry": telemetryPayload,
+            "python_version": pythonVersion,
+            "mlx_version": mlxVersion
         ]
 
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
@@ -190,8 +190,6 @@ final class ClusterPeer {
         // Python interpreter info for warnings section
         let pythonInterpreter = pythonEnvironment?.selectedInterpreter
         let pythonVersion = pythonInterpreter?.version ?? "None"
-        let pythonMajor = pythonInterpreter?.major ?? 0
-        let pythonMinor = pythonInterpreter?.minor ?? 0
         let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         var info: [String: Any] = [
@@ -207,7 +205,9 @@ final class ClusterPeer {
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
             "macOS_version": SystemInfo.operatingSystem,
-            "telemetry": telemetryPayload
+            "telemetry": telemetryPayload,
+            "python_version": pythonVersion,
+            "mlx_version": mlxVersion
         ]
 
         let processInfo = ProcessInfo.processInfo
