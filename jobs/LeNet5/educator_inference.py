@@ -92,6 +92,19 @@ def main():
         mx.eval(mx.distributed.send(output, 1, group=group))
         print("  Sent.")
 
+        # receive final logits from rank 2
+        final_logits = mx.distributed.recv([batch_size, 10], mx.float32, 2, group=group)
+        mx.eval(final_logits)
+
+        final_predictions = mx.argmax(final_logits, axis=1)
+        final_probabilities = mx.softmax(final_logits, axis=1)
+        final_confidences = mx.max(final_probabilities, axis=1)
+        mx.eval(final_predictions, final_confidences)
+
+        print("\n  Predictions:")
+        for i in range(batch_size):
+            print(f"    Image {i}: Class {int(final_predictions[i])} — confidence {float(final_confidences[i]):.2%}")
+
     # rank 1: conv layer 2
     elif rank == 1:
         print("--- Rank 1: Conv Layer 2 ---")
@@ -128,13 +141,9 @@ def main():
         mx.eval(output)
         print(f"  Output shape: {output.shape}  ({time.time()-t0:.4f}s)")
 
-        predictions  = mx.argmax(output, axis=1)
-        probabilities = mx.softmax(output, axis=1)
-        confidences  = mx.max(probabilities, axis=1)
-
-        print("\n  Predictions:")
-        for i, (pred, conf) in enumerate(zip(predictions, confidences)):
-            print(f"    Image {i}: Class {int(pred)} — confidence {float(conf):.2%}")
+        final_logits = output.astype(mx.float32)
+        mx.eval(final_logits)
+        mx.eval(mx.distributed.send(final_logits, 0, group=group))
 
     # sync
     print(f"Rank {rank}: Synchronizing...")
