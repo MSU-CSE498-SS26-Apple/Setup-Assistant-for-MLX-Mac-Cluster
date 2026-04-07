@@ -35,12 +35,31 @@ struct DiscoveryView: View {
         if let pressedBy = clusterState.continuePressedByNode {
             return clusterState.localNodeID == pressedBy
         }
+        if fatalError {
+            return false
+        }
         return true
     }
     
     private var showMain: Bool {
         if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
                 return true
+        }
+        
+        return false
+    }
+    
+    private var fatalError: Bool {
+        if pythonEnvironment.installations.isEmpty {
+            return true
+        }
+        
+        if !pythonEnvironment.hasMLXAvailable {
+            return true
+        }
+        
+        if !incompatibleDevices.isEmpty {
+            return true
         }
         
         return false
@@ -193,6 +212,17 @@ struct DiscoveryView: View {
                                 }
                                     .foregroundStyle(.red)
                             }
+                        }
+                        
+                        if !incompatibleDevices.isEmpty {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text("Device(s) need MacOS 26.2 or higher")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                            }
+                                .foregroundStyle(.red)
+                        
                         }
                         
                         Spacer()
