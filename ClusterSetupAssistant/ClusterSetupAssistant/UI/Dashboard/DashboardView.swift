@@ -548,6 +548,16 @@ struct DashboardView: View {
                 }
             }
             
+            if MacOSMismatch() {
+                warningList.append(
+                    WarningTip(
+                        id: "mac_OS_mismatch_\(devices.devices)",
+                        type: .tip,
+                        message: "MacOS version consistency across devices is reccomended for distributed processes"
+                    )
+                )
+            }
+            
             // MLX Checks
             
             // Only check selected interpreter
@@ -903,6 +913,21 @@ struct DashboardView: View {
         }
         
         return latestVersion
+    }
+    
+    private func MacOSMismatch() -> Bool{
+        if devices.devices.isEmpty {
+            return false
+        }
+        
+        let baseMacOS = devices.devices.first?.macOSVersion
+        for device in devices.devices {
+            if device.macOSVersion != baseMacOS {
+                return true
+            }
+        }
+        
+        return false
     }
     
 
