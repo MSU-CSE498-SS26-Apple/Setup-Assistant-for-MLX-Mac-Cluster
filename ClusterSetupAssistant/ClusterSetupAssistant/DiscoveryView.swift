@@ -352,12 +352,12 @@ struct DiscoveryView: View {
                         HStack(spacing: 20) {
                             Image(systemName: "chart.xyaxis.line")
                                 .foregroundColor(.blue)
-                                .font(.system(size: 44))
+                                .font(.system(size: 30))
                                 .symbolEffect(.pulse)
                             
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Confirm cluster topology to continue.")
-                                    .font(.title2)
+                                    .font(.headline)
                                     .bold()
                                 
                                 if let graph = graphState.graph {
@@ -367,7 +367,7 @@ struct DiscoveryView: View {
                                 }
                             }
                         }
-                        .padding(.vertical, 10)
+                        .padding(.bottom, 10)
                     }
                     
                 }
