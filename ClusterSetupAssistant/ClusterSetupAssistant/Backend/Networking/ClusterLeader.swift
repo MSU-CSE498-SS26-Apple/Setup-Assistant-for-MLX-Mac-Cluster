@@ -58,6 +58,9 @@ final class ClusterLeader {
     // screen sync
     private weak var navigationManager: NavigationManager?
     
+    private weak var pythonEnvironment: PythonEnvironment?
+
+    
     
     // MARK: - Lifecycle
 
@@ -1429,6 +1432,11 @@ final class ClusterLeader {
         }
 
         return pairs
+    }
+    // MARK: Interpreter
+    
+    func setPythonEnvironment(_ pythonEnv: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnv
     }
     
     // MARK: Broadcasting View Change

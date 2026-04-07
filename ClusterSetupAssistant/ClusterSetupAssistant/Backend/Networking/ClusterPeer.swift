@@ -21,6 +21,7 @@ final class ClusterPeer {
     private var didReceiveAck = false
     
     private weak var navigationManager: NavigationManager?
+    private weak var pythonEnvironment: PythonEnvironment?
     
     // xpc
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
@@ -140,6 +141,13 @@ final class ClusterPeer {
             "send_rate": ThroughputMonitor.shared.sendRateString,
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
+        
+        // interpreter info for warnings
+            let pythonInterpreter = pythonEnvironment?.selectedInterpreter
+            let pythonVersion = pythonInterpreter?.version ?? "None"
+            let pythonMajor = pythonInterpreter?.major ?? 0
+            let pythonMinor = pythonInterpreter?.minor ?? 0
+            let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         let msg: [String: Any] = [
             "type": "peer_update",
@@ -178,6 +186,13 @@ final class ClusterPeer {
             "send_rate": ThroughputMonitor.shared.sendRateString,
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
+        
+        // Python interpreter info for warnings section
+        let pythonInterpreter = pythonEnvironment?.selectedInterpreter
+        let pythonVersion = pythonInterpreter?.version ?? "None"
+        let pythonMajor = pythonInterpreter?.major ?? 0
+        let pythonMinor = pythonInterpreter?.minor ?? 0
+        let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         var info: [String: Any] = [
             "type": "hello",
@@ -530,6 +545,11 @@ final class ClusterPeer {
     // MARK: View Change
     func setNavigationManager(_ manager: NavigationManager) {
         self.navigationManager = manager
+    }
+    
+    // MARK: Interpreters
+    func setPythonEnvironment(_ pythonEnv: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnv
     }
 
 }

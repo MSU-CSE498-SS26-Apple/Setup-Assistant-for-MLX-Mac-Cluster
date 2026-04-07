@@ -411,6 +411,7 @@ struct DashboardView: View {
 
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
         newLeader.setNavigationManager(navigationManager)
+        newLeader.setPythonEnvironment(pythonEnvironment)
         leader = newLeader
         leaderHolder.leader = newLeader
         discoveryService.leader = newLeader
@@ -464,6 +465,7 @@ struct DashboardView: View {
                 )
                 
                 newPeer.setNavigationManager(navigationManager)
+                newPeer.setPythonEnvironment(pythonEnvironment)
 
                 self.peer = newPeer
                 newPeer.start()
