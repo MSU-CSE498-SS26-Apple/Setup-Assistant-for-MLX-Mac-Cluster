@@ -203,9 +203,9 @@ struct DiscoveryView: View {
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
-                                        .onAppear{
-                                            handleGraphContinuePressed()
-                                        }
+//                                        .onAppear{
+//                                            handleGraphContinuePressed()
+//                                        }
 
                                 }
                                 Spacer().frame(height: 40)
@@ -293,69 +293,96 @@ struct DiscoveryView: View {
 
                 HStack {
                     // back button graph to discovery
-                    if areNodesFound.b {
-                        Button {
-                            areNodesFound.b = false
-                        } label: {
-                            HStack {
-                                Image(systemName: "chevron.left")
-                                Text("Back")
+                    if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
+                        if areNodesFound.b {
+                            Button {
+                                areNodesFound.b = false
+                            } label: {
+                                HStack {
+                                    Image(systemName: "chevron.left")
+                                    Text("Back")
+                                }
+                                    .frame(width: 100, height: 25)
                             }
+                            .controlSize(.large)
+                            .foregroundColor(.blue)
+                        }
+                        
+                        
+                        Button {
+                            dismissWindow(id: "setup")
+                        } label: {
+                            Text(!areNodesFound.b ? "Quit" : "Later")
                                 .frame(width: 100, height: 25)
                         }
                         .controlSize(.large)
-                        .foregroundColor(.blue)
-                    }
-                    
-                    
-                    Button {
-                        dismissWindow(id: "setup")
-                    } label: {
-                        Text(!areNodesFound.b ? "Quit" : "Later")
-                            .frame(width: 100, height: 25)
-                    }
-                    .controlSize(.large)
-                    
-                    Button {
-                        guard canContinue else { return }
+                        
+                        Button {
+                            guard canContinue else { return }
 
-                        handleContinuePressed()
+                            handleContinuePressed()
+                            handleGraphContinuePressed()
 
-                        if !areNodesFound.b {
+                            if !areNodesFound.b {
+                                startLeader()
+                                areNodesFound.b = true
+                                buildGraphAndContinue()
+                                return
+                            }
+
+                            let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                             startLeader()
-                            areNodesFound.b = true
+
+                            if nodeCount <= 1 {
+                                navigateToLaunch = true
+                                return
+                            }
+
                             buildGraphAndContinue()
-                            return
+                            navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
+                        } label: {
+                            Text("Continue")
+                                .frame(width: 100, height: 25)
                         }
-
-                        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-                        startLeader()
-
-                        if nodeCount <= 1 {
-                            navigateToLaunch = true
-                            return
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!canContinue)
+                        .opacity(canContinue ? 1.0 : 0.5)
+                    } else {
+                        HStack(spacing: 20) {
+                            Image(systemName: "chart.xyaxis.line")
+                                .foregroundColor(.blue)
+                                .font(.system(size: 44))
+                                .symbolEffect(.pulse)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Confirm cluster topology to continue.")
+                                    .font(.title2)
+                                    .bold()
+                                
+                                if let graph = graphState.graph {
+                                    Text("\(graph.nodes.count) nodes detected")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
                         }
-
-                        buildGraphAndContinue()
-                        navigateToLaunch = !(graphState.graph?.edges.isEmpty ?? true)
-                    } label: {
-                        Text("Continue")
-                            .frame(width: 100, height: 25)
+                        .padding(.vertical, 10)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!canContinue)
-                    .opacity(canContinue ? 1.0 : 0.5)
+                    
                 }
                 .frame(height: 80)
+                    
+                
             }
-            .navigationDestination(isPresented: $navigateToGraph) {
-                if clusterState.continuePressedByNode != clusterState.localNodeID{
-                    PeerGraphView()
-                }
-            }
+
+//            .navigationDestination(isPresented: $navigateToGraph) {
+//                if clusterState.continuePressedByNode != clusterState.localNodeID{
+//                    PeerGraphView()
+//                }
+//            }
             .navigationDestination(isPresented: $navigateToLaunch) {
-                if clusterState.continuePressedByNode == clusterState.localNodeID{
+                if clusterState.continuePressedByNode == clusterState.localNodeID {
                     LaunchView()
                         .onAppear{
                             handleLaunchContinuePressed()
@@ -379,7 +406,6 @@ struct DiscoveryView: View {
             print("[DiscoveryView] navigateToGraph changed to: \(newValue), isLeader: \(clusterState.isLeader)")
             if newValue {
                 navigateToGraph = true
-                print("navigating to: PeerGraphView")
             } else {
                 navigateToGraph = false
             }
