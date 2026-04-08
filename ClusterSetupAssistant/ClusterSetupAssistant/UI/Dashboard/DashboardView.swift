@@ -186,6 +186,9 @@ struct DashboardView: View {
         .onChange(of: refreshWarning) { _, _ in
             updateWarningsAndTips()
         }
+//        .onReceive(clusterState.$peers) { _ in
+//            updateWarningsAndTips()
+//        }
         
     }
 
