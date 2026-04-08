@@ -297,6 +297,22 @@ struct LaunchView: View {
             )
         }
     }
+    
+    // peer screen mirroring
+    private func handleBackToGraph() {
+        let myID = clusterState.localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.leaderViewChanged(to: .graph)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestGraphScreen,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+            
+        }
+    }
+    
 
     // MARK: - Body
 
@@ -342,9 +358,7 @@ struct LaunchView: View {
                 HStack(spacing: 12) {
                     Button(action: {
                         dismiss()
-//                        if clusterState.isLeader {
-//                            leaderholder.leader?.leaderViewChanged(to: .graph)
-//                        }
+                        handleBackToGraph()
                     }) {
                         HStack {
                             Image(systemName: "chevron.left")

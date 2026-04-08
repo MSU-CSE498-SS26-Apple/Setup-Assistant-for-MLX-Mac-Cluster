@@ -267,10 +267,6 @@ struct DiscoveryView: View {
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
-//                                        .onAppear{
-//                                            handleGraphContinuePressed()
-//                                        }
-
                                 }
                                 Spacer().frame(height: 40)
                                 
