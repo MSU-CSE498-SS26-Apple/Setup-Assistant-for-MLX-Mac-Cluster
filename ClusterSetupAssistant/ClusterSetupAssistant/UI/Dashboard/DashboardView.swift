@@ -148,6 +148,9 @@ struct DashboardView: View {
     @State private var isCheckingBackend = false
     @State private var ignoredWarnings: Set<String> = []
     
+    // only check macOS once to reduce lag
+    @State private var checkedMacOS = false
+    
     private var refreshWarning: String {
         // another device has joined
         let devicePart = devices.devices
@@ -179,10 +182,6 @@ struct DashboardView: View {
             }
         }
         .animation(.default, value: panelMode)
-//        .onChange(of: devices.devices.map { $0.hostname }) { _, _ in
-//                // trigger refresh of warningsAndTips
-//                updateWarningsAndTips()
-//            }
         .onChange(of: refreshWarning) { _, _ in
             updateWarningsAndTips()
         }
@@ -499,56 +498,50 @@ struct DashboardView: View {
             var warningList: [WarningTip] = []
             
             // macOS check
-            let outdatedDevices = findOutdatedMacOSDevices()
-            
-            // get latest macOS
-//            let latestUpdate = await getLatestAvailableMacOSUpdate()
-//            
-//            if let update = latestUpdate  {
-//                warningList.append(
-//                    WarningTip(
-//                        id: "outdated_macOS_\(update)",
-//                        type: .warning,
-//                        message: "The macOS \(update) update is available. Update your device for optimized MLX performance "
-//                    )
-//                )
-//            }
-            
-            
-            if !outdatedDevices.isEmpty {
-                if outdatedDevices.count == 1 {
-                    let deviceName = outdatedDevices.first?.deviceName ?? "A device"
-                    warningList.append(
-                        WarningTip(
-                            id: "outdated_macOS_\(deviceName)",
-                            type: .warning,
-                            message: "\(deviceName) needs macOS 26.4 update"
-                        )
-                    )
-                } else {
-                    let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
-                    let namesString = displayNames.joined(separator: ", ")
-                    
-                    if outdatedDevices.count > 3 {
-                        let remainingCount = outdatedDevices.count - 3
+            if !checkedMacOS {
+                let outdated = findOutdatedMacOSDevices()
+                let outdatedDevices = outdated.outdatedDevices
+                let latestVer = outdated.latestVer
+                
+                if !outdatedDevices.isEmpty {
+                    if outdatedDevices.count == 1 {
+                        let deviceName = outdatedDevices.first?.deviceName ?? "A device"
                         warningList.append(
                             WarningTip(
-                                id: "outdated_macOS_\(namesString)",
+                                id: "outdated_macOS_\(deviceName)",
                                 type: .warning,
-                                message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS 26.4 update"
+                                message: "\(deviceName) needs macOS \(latestVer) update"
                             )
                         )
                     } else {
-                        warningList.append(
-                            WarningTip(
-                                id: "outdated_macOS_\(namesString)",
-                                type: .warning,
-                                message: "Multiple devices need macOS 26.4 update: \(namesString)"
+                        let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
+                        let namesString = displayNames.joined(separator: ", ")
+                        
+                        if outdatedDevices.count > 3 {
+                            let remainingCount = outdatedDevices.count - 3
+                            warningList.append(
+                                WarningTip(
+                                    id: "outdated_macOS_\(namesString)",
+                                    type: .warning,
+                                    message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS \(latestVer) update"
+                                )
                             )
-                        )
+                        } else {
+                            warningList.append(
+                                WarningTip(
+                                    id: "outdated_macOS_\(namesString)",
+                                    type: .warning,
+                                    message: "Multiple devices need macOS \(latestVer) update: \(namesString)"
+                                )
+                            )
+                        }
                     }
                 }
+                
+                checkedMacOS = true
+                
             }
+            
             
             if MacOSMismatch() {
                 warningList.append(
@@ -644,12 +637,80 @@ struct DashboardView: View {
         }
     }
 
+    // MARK: MacOS Tests
+    
     // compatible but not latest macOS
-    private func findOutdatedMacOSDevices() -> [DeviceInfo] {
-        let minimumVersion = (major: 26, minor: 2, patch: 0)
-        let latestVersion = (major: 26, minor: 4, patch: 0)
+    private func findOutdatedMacOSDevices() -> (outdatedDevices: [DeviceInfo], latestVer: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
+        process.arguments = ["-l"]
         
-        return devices.devices.filter { device in
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        
+        var latestVersionString: String?
+        var latestVersionTuple: (major: Int, minor: Int, patch: Int)?
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            
+            for line in lines {
+                if line.contains("Label:") && line.contains("macOS") {
+                    if let versionRange = line.range(of: "\\d+\\.\\d+\\.?\\d*", options: .regularExpression) {
+                        let version = String(line[versionRange])
+                        
+                        let components = version.split(separator: ".").map(String.init)
+                        guard components.count >= 2,
+                              let major = Int(components[0]),
+                              let minor = Int(components[1]) else {
+                            continue
+                        }
+                        
+                        let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
+                        
+                        if let currentHighest = latestVersionTuple {
+                            if major > currentHighest.major ||
+                               (major == currentHighest.major && minor > currentHighest.minor) ||
+                               (major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch) {
+                                latestVersionTuple = (major, minor, patch)
+                                latestVersionString = version
+                            }
+                        } else {
+                            latestVersionTuple = (major, minor, patch)
+                            latestVersionString = version
+                        }
+                    }
+                }
+            }
+            
+            if let version = latestVersionString {
+                print("Latest macOS update available: \(version)")
+            }
+            
+        } catch {
+            print("Failed to check for updates: \(error)")
+        }
+        
+        // use latest version or fall back
+        let latestVersion = latestVersionTuple ?? (major: 26, minor: 4, patch: 0)
+        
+        if latestVersionTuple == nil {
+            print("Could not determine latest macOS version from softwareupdate, falling back to 26.4.0")
+        }
+        
+        // latest verion to print in warnings sections
+        let latestVerStr = latestVersionString ?? "26.4"
+        
+        
+        let minimumVersion = (major: 26, minor: 2, patch: 0)
+        
+        let outdated = devices.devices.filter { device in
             let versionString = device.macOSVersion
             
             var cleanVersion = versionString
@@ -678,7 +739,26 @@ struct DashboardView: View {
             
             return meetsMinimum && belowLatest
         }
+        
+        return (outdated, latestVerStr)
     }
+    
+    private func MacOSMismatch() -> Bool{
+        if devices.devices.isEmpty {
+            return false
+        }
+        
+        let baseMacOS = devices.devices.first?.macOSVersion
+        for device in devices.devices {
+            if device.macOSVersion != baseMacOS {
+                return true
+            }
+        }
+        
+        return false
+    }
+    
+    // MARK: MLX Tests
     
     private func getLatestMLXVersion() async -> String? {
         let urlString = "https://pypi.org/pypi/mlx/json"
@@ -754,6 +834,58 @@ struct DashboardView: View {
         
     }
     
+    private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
+        print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
+        
+        let script = """
+        import mlx.core as mx
+        try:
+            metal_available = mx.metal.is_available()
+            device_info = mx.device_info()
+            device_name = device_info.get('device_name', 'unknown')
+            print(f"METAL_AVAILABLE:{metal_available}")
+            print(f"DEVICE_NAME:{device_name}")
+        except Exception as e:
+            print(f"ERROR:{e}")
+        """
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: interpreter.resolvedExecutablePath)
+        process.arguments = ["-c", script]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        
+        var metalAvailable = false
+        var deviceName: String? = nil
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            for line in lines {
+                if line.hasPrefix("METAL_AVAILABLE:") {
+                    let value = line.replacingOccurrences(of: "METAL_AVAILABLE:", with: "")
+                    metalAvailable = value.lowercased() == "true"
+                } else if line.hasPrefix("DEVICE_NAME:") {
+                    deviceName = line.replacingOccurrences(of: "DEVICE_NAME:", with: "")
+                }
+            }
+        } catch {
+            print("[MLX Backend] Failed: \(error)")
+        }
+        
+        return (metalAvailable, deviceName)
+    }
+    
+    
+    // MARK: Python Tests
+    
     func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
         let components = mlxVersion.split(separator: ".").map(String.init)
         guard components.count >= 2,
@@ -806,131 +938,5 @@ struct DashboardView: View {
             return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
         }
     }
-
-    private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
-        print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
-        
-        let script = """
-        import mlx.core as mx
-        try:
-            metal_available = mx.metal.is_available()
-            device_info = mx.device_info()
-            device_name = device_info.get('device_name', 'unknown')
-            print(f"METAL_AVAILABLE:{metal_available}")
-            print(f"DEVICE_NAME:{device_name}")
-        except Exception as e:
-            print(f"ERROR:{e}")
-        """
-        
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: interpreter.resolvedExecutablePath)
-        process.arguments = ["-c", script]
-        
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        
-        var metalAvailable = false
-        var deviceName: String? = nil
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-            
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            
-            let lines = output.components(separatedBy: .newlines)
-            for line in lines {
-                if line.hasPrefix("METAL_AVAILABLE:") {
-                    let value = line.replacingOccurrences(of: "METAL_AVAILABLE:", with: "")
-                    metalAvailable = value.lowercased() == "true"
-                } else if line.hasPrefix("DEVICE_NAME:") {
-                    deviceName = line.replacingOccurrences(of: "DEVICE_NAME:", with: "")
-                }
-            }
-        } catch {
-            print("[MLX Backend] Failed: \(error)")
-        }
-        
-        return (metalAvailable, deviceName)
-    }
-    
-    // get highest MacOS from computer
-    private func getLatestAvailableMacOSUpdate() async -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
-        process.arguments = ["-l"]
-        
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        
-        var latestVersion: String?
-        var highestVersion: (major: Int, minor: Int, patch: Int)?
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-            
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            
-            let lines = output.components(separatedBy: .newlines)
-            
-            for line in lines {
-                if line.contains("Label:") && line.contains("macOS") {
-                    if let versionRange = line.range(of: "\\d+\\.\\d+\\.?\\d*", options: .regularExpression) {
-                        let version = String(line[versionRange])
-                        
-                        let components = version.split(separator: ".").map(String.init)
-                        guard components.count >= 2,
-                              let major = Int(components[0]),
-                              let minor = Int(components[1]) else {
-                            continue
-                        }
-                        
-                        let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
-                        
-                        if let currentHighest = highestVersion {
-                            if major > currentHighest.major ||
-                               (major == currentHighest.major && minor > currentHighest.minor) ||
-                               (major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch) {
-                                highestVersion = (major, minor, patch)
-                                latestVersion = version
-                            }
-                        } else {
-                            highestVersion = (major, minor, patch)
-                            latestVersion = version
-                        }
-                    }
-                }
-            }
-            
-            if let version = latestVersion {
-                print("Latest macOS update available: \(version)")
-            }
-            
-        } catch {
-            print("Failed to check for updates: \(error)")
-        }
-        
-        return latestVersion
-    }
-    
-    private func MacOSMismatch() -> Bool{
-        if devices.devices.isEmpty {
-            return false
-        }
-        
-        let baseMacOS = devices.devices.first?.macOSVersion
-        for device in devices.devices {
-            if device.macOSVersion != baseMacOS {
-                return true
-            }
-        }
-        
-        return false
-    }
-    
 
 }
