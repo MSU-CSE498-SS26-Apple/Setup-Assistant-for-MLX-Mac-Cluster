@@ -71,9 +71,13 @@ import Metal
         guard result == KERN_SUCCESS else { return }
 
         // Estimating system RAM usage
-        let activeBytes = UInt64(stats.active_count) * UInt64(vm_page_size)
-        let wiredBytes = UInt64(stats.wire_count) * UInt64(vm_page_size)
-        let usedBytes = activeBytes + wiredBytes
+        let pageSize = UInt64(vm_page_size)
+
+        let activeBytes = UInt64(stats.active_count) * pageSize
+        let wiredBytes = UInt64(stats.wire_count) * pageSize
+        let compressedBytes = UInt64(stats.compressor_page_count) * pageSize
+
+        let usedBytes = activeBytes + wiredBytes + compressedBytes
 
         self.memoryUsage = Double(usedBytes) / 1_073_741_824.0 // Converting to Gigabytes
         self.memoryUsageString = String(format: "%.1f / %d GB", self.memoryUsage, self.totalMemoryGB)
