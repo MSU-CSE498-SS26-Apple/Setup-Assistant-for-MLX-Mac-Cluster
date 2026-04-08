@@ -123,9 +123,9 @@ struct DiscoveryView: View {
         if let pressedBy = clusterState.continuePressedByNode {
             return clusterState.localNodeID == pressedBy
         }
-        if fatalError {
-            return false
-        }
+//        if fatalError {
+//            return false
+//        }
         return true
     }
     

@@ -607,29 +607,29 @@ struct DashboardView: View {
                     }
                     
                     // check mlx and python mismatches
-                    if devices.devices.count > 1 {
-                        let mlxMismatch = MLXMismatch(interpreter: selectedInterpreter)
-                        
-                        if MLXMismatch(interpreter: selectedInterpreter) {
-                            warningList.append(
-                                WarningTip(
-                                    id: "MLX_mimatch_\((selectedInterpreter.displayName))",
-                                    type: .tip,
-                                    message: "Install the same MLX version across nodes to optimize MLX performance."
-                                )
-                            )
-                        }
-                        
-                        if PythonMismatch(interpreter: selectedInterpreter) {
-                            warningList.append(
-                                WarningTip(
-                                    id: "Python_mimatch_\((selectedInterpreter.displayName))",
-                                    type: .tip,
-                                    message: "Install the same Python version across nodes to optimize MLX performance."
-                                )
-                            )
-                        }
-                    }
+//                    if devices.devices.count > 1 {
+//                        let mlxMismatch = MLXMismatch(interpreter: selectedInterpreter)
+//                        
+//                        if MLXMismatch(interpreter: selectedInterpreter) {
+//                            warningList.append(
+//                                WarningTip(
+//                                    id: "MLX_mimatch_\((selectedInterpreter.displayName))",
+//                                    type: .tip,
+//                                    message: "Install the same MLX version across nodes to optimize MLX performance."
+//                                )
+//                            )
+//                        }
+//                        
+//                        if PythonMismatch(interpreter: selectedInterpreter) {
+//                            warningList.append(
+//                                WarningTip(
+//                                    id: "Python_mimatch_\((selectedInterpreter.displayName))",
+//                                    type: .tip,
+//                                    message: "Install the same Python version across nodes to optimize MLX performance."
+//                                )
+//                            )
+//                        }
+//                    }
                     
                     
                     // check mlx backend
