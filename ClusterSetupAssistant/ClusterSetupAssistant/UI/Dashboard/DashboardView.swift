@@ -116,6 +116,7 @@ struct DashboardView: View {
     @Environment(Devices.self) private var devices: Devices
     @Environment(DiscoveryService.self) private var discoveryService: DiscoveryService
     @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager: NavigationManager
     
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
@@ -146,6 +147,10 @@ struct DashboardView: View {
     @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
     @State private var isCheckingBackend = false
     @State private var ignoredWarnings: Set<String> = []
+    
+    // only check macOS once to reduce lag
+    @State private var checkedMacOS = false
+    @State private var macOSWarning: WarningTip?
     
     private var refreshWarning: String {
         // another device has joined
@@ -178,13 +183,12 @@ struct DashboardView: View {
             }
         }
         .animation(.default, value: panelMode)
-//        .onChange(of: devices.devices.map { $0.hostname }) { _, _ in
-//                // trigger refresh of warningsAndTips
-//                updateWarningsAndTips()
-//            }
         .onChange(of: refreshWarning) { _, _ in
             updateWarningsAndTips()
         }
+//        .onReceive(clusterState.$peers) { _ in
+//            updateWarningsAndTips()
+//        }
         
     }
 
@@ -377,7 +381,7 @@ struct DashboardView: View {
                 Spacer()
             }
             .padding()
-            .frame(width: 290, height: 300) // expand height if needed
+            .frame(width: 290, height: 300)
         }
 
     
@@ -411,6 +415,8 @@ struct DashboardView: View {
         guard leader == nil else { return }
 
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
+        newLeader.setNavigationManager(navigationManager)
+        newLeader.setPythonEnvironment(pythonEnvironment)
         leader = newLeader
         leaderHolder.leader = newLeader
         discoveryService.leader = newLeader
@@ -474,6 +480,9 @@ struct DashboardView: View {
                         }
                     }
                 )
+                
+                newPeer.setNavigationManager(navigationManager)
+                newPeer.setPythonEnvironment(pythonEnvironment)
 
                 self.peer = newPeer
                 newPeer.start()
@@ -507,87 +516,62 @@ struct DashboardView: View {
             var warningList: [WarningTip] = []
             
             // macOS check
-            let outdatedDevices = findOutdatedMacOSDevices()
-            
-            // get latest macOS
-//            let latestUpdate = await getLatestAvailableMacOSUpdate()
-//            
-//            if let update = latestUpdate  {
-//                warningList.append(
-//                    WarningTip(
-//                        id: "outdated_macOS_\(update)",
-//                        type: .warning,
-//                        message: "The macOS \(update) update is available. Update your device for optimized MLX performance "
-//                    )
-//                )
-//            }
-            
-            
-            if !outdatedDevices.isEmpty {
-                if outdatedDevices.count == 1 {
-                    let deviceName = outdatedDevices.first?.deviceName ?? "A device"
-                    warningList.append(
-                        WarningTip(
-                            id: "outdated_macOS_\(deviceName)",
-                            type: .warning,
-                            message: "\(deviceName) needs macOS 26.4 update"
-                        )
-                    )
-                } else {
-                    let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
-                    let namesString = displayNames.joined(separator: ", ")
-                    
-                    if outdatedDevices.count > 3 {
-                        let remainingCount = outdatedDevices.count - 3
-                        warningList.append(
+            if !checkedMacOS {
+                let outdated = findOutdatedMacOSDevices()
+                let outdatedDevices = outdated.outdatedDevices
+                let latestVer = outdated.latestVer
+                
+                if !outdatedDevices.isEmpty {
+                    if outdatedDevices.count == 1 {
+                        let deviceName = outdatedDevices.first?.deviceName ?? "A device"
+                        macOSWarning =
                             WarningTip(
-                                id: "outdated_macOS_\(namesString)",
+                                id: "outdated_macOS_\(deviceName)",
                                 type: .warning,
-                                message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS 26.4 update"
+                                message: "\(deviceName) needs macOS \(latestVer) update"
                             )
-                        )
                     } else {
-                        warningList.append(
-                            WarningTip(
-                                id: "outdated_macOS_\(namesString)",
-                                type: .warning,
-                                message: "Multiple devices need macOS 26.4 update: \(namesString)"
-                            )
-                        )
+                        let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
+                        let namesString = displayNames.joined(separator: ", ")
+                        
+                        if outdatedDevices.count > 3 {
+                            let remainingCount = outdatedDevices.count - 3
+                            macOSWarning =
+                                WarningTip(
+                                    id: "outdated_macOS_\(namesString)",
+                                    type: .warning,
+                                    message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS \(latestVer) update"
+                                )
+                            
+                        } else {
+                            macOSWarning =
+                                WarningTip(
+                                    id: "outdated_macOS_\(namesString)",
+                                    type: .warning,
+                                    message: "Multiple devices need macOS \(latestVer) update: \(namesString)"
+                                )
+                            
+                        }
                     }
                 }
+                checkedMacOS = true
             }
             
-            // MLX Checks
+            if let macOSWarning {
+                warningList.append(macOSWarning)
+            }
             
-//            /// Highest MLX version is not latest
-//            let latestMLXVersion = await getLatestMLXVersion()
-//            let (highestInstalledVersion, interpretersWithHighest) = findHighestInstalledMLXVersion()
-//
-//            if let latest = latestMLXVersion, let installed = highestInstalledVersion {
-//                if installed != latest {
-//                    if interpretersWithHighest.count == 1 {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: "MLX \(installed) is installed. Latest is \(latest). Run: pip install --upgrade mlx"
-//                            )
-//                        )
-//                    } else {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: "MLX \(installed) is installed in \(interpretersWithHighest.count) interpreters. Latest is \(latest). Run: pip install --upgrade mlx"
-//                            )
-//                        )
-//                    }
-//                }
-//            }
-//
-//            await MainActor.run {
-//                warningsAndTips = warningList
-//            }
-//
+            if MacOSMismatch() {
+                warningList.append(
+                    WarningTip(
+                        id: "mac_OS_mismatch_\(devices.devices)",
+                        type: .tip,
+                        message: "MacOS version consistency across devices is reccomended for distributed processes"
+                    )
+                )
+            }
+            
+            // MLX & Python Checks
             
             // Only check selected interpreter
             if let selectedInterpreter = pythonEnvironment.selectedInterpreter {
@@ -616,6 +600,32 @@ struct DashboardView: View {
                         )
                     }
                     
+                    // check mlx and python mismatches
+                    if devices.devices.count > 1 {
+                        let mlxMismatch = MLXMismatch(interpreter: selectedInterpreter)
+                        
+                        if MLXMismatch(interpreter: selectedInterpreter) {
+                            warningList.append(
+                                WarningTip(
+                                    id: "MLX_mimatch_\((selectedInterpreter.displayName))",
+                                    type: .tip,
+                                    message: "Install the same MLX version across nodes to optimize MLX performance."
+                                )
+                            )
+                        }
+                        
+                        if PythonMismatch(interpreter: selectedInterpreter) {
+                            warningList.append(
+                                WarningTip(
+                                    id: "Python_mimatch_\((selectedInterpreter.displayName))",
+                                    type: .tip,
+                                    message: "Install the same Python version across nodes to optimize MLX performance."
+                                )
+                            )
+                        }
+                    }
+                    
+                    
                     // check mlx backend
                     if mlxBackendInfo == nil || isCheckingBackend == false {
                         isCheckingBackend = true
@@ -638,16 +648,17 @@ struct DashboardView: View {
                     
                     
                     
-//                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
-//
-//                    if !compatibility.compatible {
-//                        warningList.append(
-//                            WarningTip(
-//                                type: .warning,
-//                                message: compatibility.reason
-//                            )
-//                        )
-//                    }
+                    let compatibility = isPythonCompatibleWithMLX(interpreter: selectedInterpreter, mlxVersion: mlxVersion)
+
+                    if !compatibility.compatible {
+                        warningList.append(
+                            WarningTip(
+                                id: "mlx_python_mismatch_\(selectedInterpreter.displayName)",
+                                type: .warning,
+                                message: compatibility.reason
+                            )
+                        )
+                    }
                 }
             }
             
@@ -670,12 +681,80 @@ struct DashboardView: View {
         }
     }
 
+    // MARK: MacOS Tests
+    
     // compatible but not latest macOS
-    private func findOutdatedMacOSDevices() -> [DeviceInfo] {
-        let minimumVersion = (major: 26, minor: 2, patch: 0)
-        let latestVersion = (major: 26, minor: 4, patch: 0)
+    private func findOutdatedMacOSDevices() -> (outdatedDevices: [DeviceInfo], latestVer: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
+        process.arguments = ["-l"]
         
-        return devices.devices.filter { device in
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        
+        var latestVersionString: String?
+        var latestVersionTuple: (major: Int, minor: Int, patch: Int)?
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8) ?? ""
+            
+            let lines = output.components(separatedBy: .newlines)
+            
+            for line in lines {
+                if line.contains("Label:") && line.contains("macOS") {
+                    if let versionRange = line.range(of: "\\d+\\.\\d+\\.?\\d*", options: .regularExpression) {
+                        let version = String(line[versionRange])
+                        
+                        let components = version.split(separator: ".").map(String.init)
+                        guard components.count >= 2,
+                              let major = Int(components[0]),
+                              let minor = Int(components[1]) else {
+                            continue
+                        }
+                        
+                        let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
+                        
+                        if let currentHighest = latestVersionTuple {
+                            if major > currentHighest.major ||
+                               (major == currentHighest.major && minor > currentHighest.minor) ||
+                               (major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch) {
+                                latestVersionTuple = (major, minor, patch)
+                                latestVersionString = version
+                            }
+                        } else {
+                            latestVersionTuple = (major, minor, patch)
+                            latestVersionString = version
+                        }
+                    }
+                }
+            }
+            
+            if let version = latestVersionString {
+                print("Latest macOS update available: \(version)")
+            }
+            
+        } catch {
+            print("Failed to check for updates: \(error)")
+        }
+        
+        // use latest version or fall back
+        let latestVersion = latestVersionTuple ?? (major: 26, minor: 4, patch: 0)
+        
+        if latestVersionTuple == nil {
+            print("Could not determine latest macOS version from softwareupdate, falling back to 26.4.0")
+        }
+        
+        // latest verion to print in warnings sections
+        let latestVerStr = latestVersionString ?? "26.4"
+        
+        
+        let minimumVersion = (major: 26, minor: 2, patch: 0)
+        
+        let outdated = devices.devices.filter { device in
             let versionString = device.macOSVersion
             
             var cleanVersion = versionString
@@ -704,7 +783,26 @@ struct DashboardView: View {
             
             return meetsMinimum && belowLatest
         }
+        
+        return (outdated, latestVerStr)
     }
+    
+    private func MacOSMismatch() -> Bool{
+        if devices.devices.isEmpty {
+            return false
+        }
+        
+        let baseMacOS = devices.devices.first?.macOSVersion
+        for device in devices.devices {
+            if device.macOSVersion != baseMacOS {
+                return true
+            }
+        }
+        
+        return false
+    }
+    
+    // MARK: MLX Tests
     
     private func getLatestMLXVersion() async -> String? {
         let urlString = "https://pypi.org/pypi/mlx/json"
@@ -780,71 +878,6 @@ struct DashboardView: View {
         
     }
     
-//    func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
-//        // Parse MLX version
-//        let components = mlxVersion.split(separator: ".").map(String.init)
-//        guard components.count >= 2,
-//              let major = Int(components[0]),
-//              let minor = Int(components[1]) else {
-//            return nil
-//        }
-//
-//        // MLX 0.31.x and 0.30.x require Python 3.10-3.12 [citation:4]
-//        if major == 0 && minor >= 30 {
-//            return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
-//        }
-//        // MLX 0.20.x - 0.29.x works with Python 3.9-3.11
-//        else if major == 0 && minor >= 20 {
-//            return (min: "3.9", recommended: "3.10 or 3.11", max: "3.11")
-//        }
-//        // Older MLX versions (0.10.x - 0.19.x)
-//        else if major == 0 && minor >= 10 {
-//            return (min: "3.8", recommended: "3.9 or 3.10", max: "3.10")
-//        }
-//        // Very old MLX versions (0.1.x - 0.9.x)
-//        else if major == 0 {
-//            return (min: "3.8", recommended: "3.8 or 3.9", max: "3.9")
-//        }
-//
-//        // Default fallback based on official docs [citation:4]
-//        return (min: "3.10", recommended: "3.11", max: "3.12")
-//    }
-//
-//    func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
-//        guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
-//            return (false, "Could not determine compatibility")
-//        }
-//
-//        let minComponents = bestVersion.min.split(separator: ".").map(String.init)
-//        let maxComponents = bestVersion.max.split(separator: ".").map(String.init)
-//
-//        guard minComponents.count >= 2,
-//              maxComponents.count >= 2,
-//              let minMajor = Int(minComponents[0]),
-//              let minMinor = Int(minComponents[1]),
-//              let maxMajor = Int(maxComponents[0]),
-//              let maxMinor = Int(maxComponents[1]) else {
-//            return (false, "Could not parse version requirements")
-//        }
-//
-//        let pythonMajor = interpreter.major
-//        let pythonMinor = interpreter.minor
-//
-//        let isMinCompatible = (pythonMajor > minMajor) ||
-//                              (pythonMajor == minMajor && pythonMinor >= minMinor)
-//        let isMaxCompatible = (pythonMajor < maxMajor) ||
-//                              (pythonMajor == maxMajor && pythonMinor <= maxMinor)
-//
-//        if isMinCompatible && isMaxCompatible {
-//            return (true, "Compatible - Python \(interpreter.version) works with MLX \(mlxVersion)")
-//        } else if pythonMajor < minMajor || (pythonMajor == minMajor && pythonMinor < minMinor) {
-//            return (false, "Python \(interpreter.version) is too old. MLX \(mlxVersion) requires Python \(bestVersion.min)+")
-//        } else {
-//            return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
-//        }
-//    }
-
-    // Add this to DashboardView
     private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
         print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
         
@@ -894,66 +927,111 @@ struct DashboardView: View {
         return (metalAvailable, deviceName)
     }
     
-    // get highest MacOS from computer
-    private func getLatestAvailableMacOSUpdate() async -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
-        process.arguments = ["-l"]
+    func MLXMismatch(interpreter: PythonInterpreter)-> Bool {
+        let currMLX = interpreter.mlxVersion
         
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        
-        var latestVersion: String?
-        var highestVersion: (major: Int, minor: Int, patch: Int)?
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
+        for peer in clusterState.peers {
             
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            
-            let lines = output.components(separatedBy: .newlines)
-            
-            for line in lines {
-                if line.contains("Label:") && line.contains("macOS") {
-                    if let versionRange = line.range(of: "\\d+\\.\\d+\\.?\\d*", options: .regularExpression) {
-                        let version = String(line[versionRange])
-                        
-                        let components = version.split(separator: ".").map(String.init)
-                        guard components.count >= 2,
-                              let major = Int(components[0]),
-                              let minor = Int(components[1]) else {
-                            continue
-                        }
-                        
-                        let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
-                        
-                        if let currentHighest = highestVersion {
-                            if major > currentHighest.major ||
-                               (major == currentHighest.major && minor > currentHighest.minor) ||
-                               (major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch) {
-                                highestVersion = (major, minor, patch)
-                                latestVersion = version
-                            }
-                        } else {
-                            highestVersion = (major, minor, patch)
-                            latestVersion = version
-                        }
-                    }
-                }
+            if let isSelf = peer["is_self"] as? Bool, isSelf {
+                continue
             }
             
-            if let version = latestVersion {
-                print("Latest macOS update available: \(version)")
+            // peer doesn't have MLX
+            guard let peerMLX = peer["mlx_version"] as? String else {
+                return true
             }
             
-        } catch {
-            print("Failed to check for updates: \(error)")
+            if peerMLX.isEmpty || peerMLX == "Not installed" {
+                return true
+            }
+            
+            // peer has MLX
+            if peerMLX != currMLX {
+                return true
+            }
         }
-        
-        return latestVersion
+        return false
     }
     
+    
+    // MARK: Python Tests
+    
+    func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
+        let components = mlxVersion.split(separator: ".").map(String.init)
+        guard components.count >= 2,
+              let major = Int(components[0]),
+              let minor = Int(components[1]) else {
+            return nil
+        }
+
+        // MLX 0.31.x and 0.30.x
+        if major == 0 && minor >= 30 {
+            return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
+        }
+        // MLX 0.20.x - 0.29.x
+        else if major == 0 && minor >= 20 {
+            return (min: "3.10", recommended: "3.10 or 3.11", max: "3.11")
+        }
+
+        // Default fallback based on official docs
+        return (min: "3.10", recommended: "3.11", max: "3.12")
+    }
+
+    func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
+        guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
+            return (false, "Could not determine compatibility")
+        }
+
+        let minComponents = bestVersion.min.split(separator: ".").map(String.init)
+        let maxComponents = bestVersion.max.split(separator: ".").map(String.init)
+
+        guard minComponents.count >= 2,
+              maxComponents.count >= 2,
+              let minMajor = Int(minComponents[0]),
+              let minMinor = Int(minComponents[1]),
+              let maxMajor = Int(maxComponents[0]),
+              let maxMinor = Int(maxComponents[1]) else {
+            return (false, "Could not parse version requirements")
+        }
+
+        let pythonMajor = interpreter.major
+        let pythonMinor = interpreter.minor
+
+        let isMinCompatible = (pythonMajor > minMajor) || (pythonMajor == minMajor && pythonMinor >= minMinor)
+        let isMaxCompatible = (pythonMajor < maxMajor) || (pythonMajor == maxMajor && pythonMinor <= maxMinor)
+
+        if isMinCompatible && isMaxCompatible {
+            return (true, "Compatible - Python \(interpreter.version) works with MLX \(mlxVersion)")
+        } else if pythonMajor < minMajor || (pythonMajor == minMajor && pythonMinor < minMinor) {
+            return (false, "Python \(interpreter.version) is too old. MLX \(mlxVersion) requires Python \(bestVersion.min)+")
+        } else {
+            return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
+        }
+    }
+    
+    func PythonMismatch(interpreter: PythonInterpreter)-> Bool {
+        let currPython = interpreter.version
+        
+        for peer in clusterState.peers {
+            if let isSelf = peer["is_self"] as? Bool, isSelf {
+                continue
+            }
+            
+            // peer doesn't have interpreter selected
+            guard let peerPython = peer["python_version"] as? String else {
+                return true
+            }
+            
+            if peerPython.isEmpty {
+                return true
+            }
+            
+            // peer has Python
+            if peerPython != currPython {
+                return true
+            }
+        }
+        return false
+    }
 
 }

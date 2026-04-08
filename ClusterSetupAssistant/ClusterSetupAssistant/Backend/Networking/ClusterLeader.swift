@@ -55,7 +55,14 @@ final class ClusterLeader {
     private let connectionLock = NSLock()
     static let helperServiceName = "edu.msu.cse.capstone.ClusterSetupAssistant.Helper"
     static var helperServicePlist: String { helperServiceName + ".plist" }
-        
+    
+    
+    // screen sync
+    private weak var navigationManager: NavigationManager?
+    
+    private weak var pythonEnvironment: PythonEnvironment?
+
+    
     
     // MARK: - Lifecycle
 
@@ -339,6 +346,18 @@ final class ClusterLeader {
                 guard let nodeID = json["node_id"] as? String else { return }
                 print("[ClusterLeader] Received request_continue from \(nodeID)")
                 self.broadcastContinuePressed(by: nodeID)
+                
+            case "request_launch_screen":
+                guard let nodeID = json["node_id"] as? String else { return }
+                print("[ClusterLeader] Received request_launch_screen from \(nodeID)")
+                //self.broadcastLaunchScreen(by: nodeID)
+                self.broadcastViewChange(to: .launch, pressedBy: nodeID)
+                
+            case "request_graph_screen":
+                guard let nodeID = json["node_id"] as? String else { return }
+                print("[ClusterLeader] Received request_graph_screen from \(nodeID)")
+                //self.broadcastLaunchScreen(by: nodeID)
+                self.broadcastViewChange(to: .graph, pressedBy: nodeID)
             
             case "launch_request":
                 guard
@@ -404,7 +423,29 @@ final class ClusterLeader {
         DispatchQueue.main.async {
             ClusterState.shared.continuePressedByNode = nodeID
         }
+        
+        if nodeID != self.nodeID {
+            navigationManager?.navigateTo(.graph)
+        }
+        
         print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
+    }
+    
+    func broadcastLaunchScreen(by nodeID: String) {
+        let message: [String: Any] = [
+            "type": "launch_screen",
+            "node_id": nodeID
+        ]
+        for (connection, _) in connectedPeers {
+            guard let connection else { continue }
+            sendJSON(message, over: connection)
+        }
+
+        if nodeID != self.nodeID {
+            navigationManager?.navigateTo(.launch)
+        }
+        
+        print("[ClusterLeader] Broadcasted launch_screen by \(nodeID)")
     }
 
     private func broadcastClusterState() {
@@ -1468,5 +1509,82 @@ final class ClusterLeader {
 
         return pairs
     }
+    // MARK: Interpreter
+    
+    func setPythonEnvironment(_ pythonEnv: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnv
+    }
+    
+    // MARK: Broadcasting View Change
+    
+    func setNavigationManager(_ manager: NavigationManager) {
+        self.navigationManager = manager
+    }
+    
+    func broadcastViewChange(to view: NavigationManager.ViewType, pressedBy pressedNodeID: String) {
+        let message: [String: Any] = [
+            "type": "view_change",
+            "view": view.rawValue,
+            "continue_pressed_by": pressedNodeID,
+            "timestamp": Date().timeIntervalSince1970
+        ]
+        
+        print("[ClusterLeader] Broadcasting view change to: \(view.rawValue) pressed by: \(pressedNodeID)")
+        
+        if pressedNodeID != self.nodeID {
+            navigationManager?.navigateTo(view)
+        }
+        
+        for (connection, _) in connectedPeers {
+            guard let connection else { continue }
+            sendJSON(message, over: connection)
+        }
+    }
+    
+    func leaderViewChanged(to view: NavigationManager.ViewType) {
+        let pressedID = nodeID
+        
+        // Update who pressed continue
+        DispatchQueue.main.async {
+            ClusterState.shared.continuePressedByNode = pressedID
+        }
+        
+        // Update leader navigation manager
+        navigationManager?.navigateTo(view)
+        
+        if view == .graph {
+            sendGraphToPeers()
+        }
+
+        broadcastViewChange(to: view, pressedBy: pressedID)
+    }
+    
+    func sendGraphToPeers() {
+        guard let graph = GraphState.shared.graph else {
+            print("[ClusterLeader] Cannot send graph - graph is nil")
+            return
+        }
+        
+        do {
+            let data = try JSONEncoder().encode(graph)
+            let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            
+            var message = json
+            message["type"] = "graph_update"
+            
+            print("[ClusterLeader] Sending graph_update to \(connectedPeers.count) peers")
+            print("[ClusterLeader] Graph has \(graph.nodes.count) nodes and \(graph.edges.count) edges")
+            
+            for (connection, _) in connectedPeers {
+                if let connection {
+                    sendJSON(message, over: connection)
+                }
+            }
+        } catch {
+            print("[ClusterLeader] Failed to send graph_update: \(error)")
+        }
+    }
+
+
 
 } // end ClusterLeader

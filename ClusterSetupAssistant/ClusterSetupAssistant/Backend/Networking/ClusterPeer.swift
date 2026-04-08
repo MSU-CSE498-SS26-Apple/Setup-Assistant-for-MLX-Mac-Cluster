@@ -25,6 +25,10 @@ final class ClusterPeer {
     private var didReceiveAck = false
     private var onDisconnect: (() -> Void)?
 
+    
+    private weak var navigationManager: NavigationManager?
+    private weak var pythonEnvironment: PythonEnvironment?
+    
     // xpc
     private var _helperConnection: NSXPCConnection?
     private let connectionLock = NSLock()
@@ -141,6 +145,20 @@ final class ClusterPeer {
         ], over: connection)
     }
     
+    func requestLaunchScreen() {
+        sendJSON([
+            "type": "request_launch_screen",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
+    func requestGraphScreen() {
+        sendJSON([
+            "type": "request_graph_screen",
+            "node_id": nodeID
+        ], over: connection)
+    }
+    
     private func sendPeerReady() {
         sendJSON([
             "type": "peer_ready",
@@ -169,6 +187,11 @@ final class ClusterPeer {
             "send_rate": ThroughputMonitor.shared.sendRateString,
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
+        
+        // interpreter info for warnings
+            let pythonInterpreter = pythonEnvironment?.selectedInterpreter
+            let pythonVersion = pythonInterpreter?.version ?? "None"
+            let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         let msg: [String: Any] = [
             "type": "peer_update",
@@ -176,7 +199,9 @@ final class ClusterPeer {
             "tb_ports": tbPortsPayload,
             "ifaceMap": extract_interface(),
             "ip_addresses": getIPAddresses(),
-            "telemetry": telemetryPayload
+            "telemetry": telemetryPayload,
+            "python_version": pythonVersion,
+            "mlx_version": mlxVersion
         ]
 
         let connectedCount = ports.filter { $0.connectedToUUID != nil }.count
@@ -207,6 +232,11 @@ final class ClusterPeer {
             "send_rate": ThroughputMonitor.shared.sendRateString,
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
+        
+        // Python interpreter info for warnings section
+        let pythonInterpreter = pythonEnvironment?.selectedInterpreter
+        let pythonVersion = pythonInterpreter?.version ?? "None"
+        let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
 
         var info: [String: Any] = [
             "type": "hello",
@@ -221,7 +251,9 @@ final class ClusterPeer {
             "unified_memory": SystemInfo.unifiedMemory,
             "ip_addresses": getIPAddresses(),
             "macOS_version": SystemInfo.operatingSystem,
-            "telemetry": telemetryPayload
+            "telemetry": telemetryPayload,
+            "python_version": pythonVersion,
+            "mlx_version": mlxVersion
         ]
 
         let processInfo = ProcessInfo.processInfo
@@ -350,6 +382,32 @@ final class ClusterPeer {
             default:
                 break
             }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: .requestGraphScreen,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self,
+                  let userInfo = notification.userInfo,
+                  let nodeID = userInfo["node_id"] as? String else { return }
+            
+            // Send request to leader
+            self.requestGraphScreen()
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: .requestLaunchScreen,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self,
+                  let userInfo = notification.userInfo,
+                  let nodeID = userInfo["node_id"] as? String else { return }
+            
+            // Send request to leader
+            self.requestLaunchScreen()
         }
     }
     
@@ -515,9 +573,38 @@ final class ClusterPeer {
                     ClusterState.shared.continuePressedByNode = nodeID
                 }
             }
+        
+            
+        case "view_change":
+            guard let viewRaw = json["view"] as? String,
+                  let view = NavigationManager.ViewType(rawValue: viewRaw),
+                let pressedNodeID = json["continue_pressed_by"] as? String else { return }
+            
+            
+            print("[Peer] Leader changed view to: \(view.rawValue)")
+            
+            DispatchQueue.main.async {
+                ClusterState.shared.continuePressedByNode = pressedNodeID
+                
+                if pressedNodeID != self.nodeID {
+                    self.navigationManager?.navigateTo(view)
+                }
+            }
+
 
         default:
             print("Unknown message type:", type)
         }
     }
+    
+    // MARK: View Change
+    func setNavigationManager(_ manager: NavigationManager) {
+        self.navigationManager = manager
+    }
+    
+    // MARK: Interpreters
+    func setPythonEnvironment(_ pythonEnv: PythonEnvironment) {
+        self.pythonEnvironment = pythonEnv
+    }
+
 }

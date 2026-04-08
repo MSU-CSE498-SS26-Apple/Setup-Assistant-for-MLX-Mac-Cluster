@@ -15,6 +15,7 @@ struct DiscoveryView: View {
     @Environment(Devices.self) var devices
     @Environment(LeaderHolder.self) private var leaderholder
     @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager
     
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
@@ -29,6 +30,7 @@ struct DiscoveryView: View {
     
     @State var selectedIndex: Int? = nil
     @State private var navigateToLaunch = false
+    @State private var navigateToGraph = false
     
     private func missingRingConnections(graph: GraphModel) -> [String] {
         let nodes = graph.nodes
@@ -121,7 +123,34 @@ struct DiscoveryView: View {
         if let pressedBy = clusterState.continuePressedByNode {
             return clusterState.localNodeID == pressedBy
         }
+        if fatalError {
+            return false
+        }
         return true
+    }
+    
+    private var showMain: Bool {
+        if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
+                return true
+        }
+        
+        return false
+    }
+    
+    private var fatalError: Bool {
+        if pythonEnvironment.installations.isEmpty {
+            return true
+        }
+        
+        if !pythonEnvironment.hasMLXAvailable {
+            return true
+        }
+        
+        if !incompatibleDevices.isEmpty {
+            return true
+        }
+        
+        return false
     }
     
     private var incompatibleDevices: [DeviceInfo] {
@@ -166,6 +195,38 @@ struct DiscoveryView: View {
                 object: nil,
                 userInfo: ["node_id": myID]
             )
+            
+            DispatchQueue.main.async {
+                ClusterState.shared.continuePressedByNode = myID
+            }
+        }
+    }
+    
+    private func handleLaunchContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.leaderViewChanged(to: .launch)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestLaunchScreen,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+            
+        }
+    }
+    
+    private func handleGraphContinuePressed() {
+        let myID = clusterState.localNodeID ?? localNodeID
+        if clusterState.isLeader || leaderholder.leader != nil {
+            leaderholder.leader?.leaderViewChanged(to: .graph)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestGraphScreen,
+                object: nil,
+                userInfo: ["node_id": myID]
+            )
+            
         }
     }
     
@@ -241,6 +302,17 @@ struct DiscoveryView: View {
                             }
                         }
                         
+                        if !incompatibleDevices.isEmpty {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text("Device(s) need MacOS 26.2 or higher")
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                            }
+                                .foregroundStyle(.red)
+                        
+                        }
+                        
                         Spacer()
 
 
@@ -248,8 +320,34 @@ struct DiscoveryView: View {
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
                         
-                        Spacer()
-                            .frame(height: 40)
+                        if showMain {
+                            Spacer()
+                                .frame(height: 40)
+                            
+                        } else {
+                            Spacer()
+                                .frame(height: 20)
+                            
+                            HStack(spacing: 20) {
+                                Image(systemName: "chart.xyaxis.line")
+                                    .foregroundColor(.blue)
+                                    .font(.system(size: 30))
+                                    .symbolEffect(.pulse)
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Confirm cluster topology to continue.")
+                                        .font(.headline)
+                                        .bold()
+                                    
+                                    if let graph = graphState.graph {
+                                        Text("\(graph.nodes.count) nodes detected")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 10)
+                        }
                     } else {
                         VStack(spacing: 0) {
                             if let graph = graphState.graph {
@@ -359,68 +457,98 @@ struct DiscoveryView: View {
 
                 HStack {
                     // back button graph to discovery
-                    if areNodesFound.b {
-                        Button {
-                            areNodesFound.b = false
-                        } label: {
-                            HStack {
-                                Image(systemName: "chevron.left")
-                                Text("Back")
+                    if showMain {
+                        if areNodesFound.b {
+                            Button {
+                                areNodesFound.b = false
+                            } label: {
+                                HStack {
+                                    Image(systemName: "chevron.left")
+                                    Text("Back")
+                                }
+                                    .frame(width: 100, height: 25)
                             }
+                            .controlSize(.large)
+                            .foregroundColor(.blue)
+                        }
+                        
+                        
+                        Button {
+                            dismissWindow(id: "setup")
+                        } label: {
+                            Text(!areNodesFound.b ? "Quit" : "Later")
                                 .frame(width: 100, height: 25)
                         }
                         .controlSize(.large)
-                        .foregroundColor(.blue)
-                    }
-                    
-                    
-                    Button {
-                        dismissWindow(id: "setup")
-                    } label: {
-                        Text(!areNodesFound.b ? "Quit" : "Later")
-                            .frame(width: 100, height: 25)
-                    }
-                    .controlSize(.large)
-                    
-                    Button {
-                        guard canContinue else { return }
+                        
+                        Button {
+                            guard canContinue else { return }
 
-                        handleContinuePressed()
+                            handleContinuePressed()
+                            handleGraphContinuePressed()
 
-                        if !areNodesFound.b {
+                            if !areNodesFound.b {
+                                startLeader()
+                                areNodesFound.b = true
+                                buildGraphAndContinue()
+                                return
+                            }
+
+                            let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                             startLeader()
-                            areNodesFound.b = true
+
+                            if nodeCount <= 1 {
+                                navigateToLaunch = true
+                                return
+                            }
+
                             buildGraphAndContinue()
-                            return
-                        }
+                            if let graph = graphState.graph {
+                                navigateToLaunch = isRingTopology(graph: graph, nodeCount: graph.nodes.count)
+                            } else {
+                                navigateToLaunch = false
+                            }
 
-                        let nodeCount = max(devices.devices.count, clusterState.totalPeers)
-                        startLeader()
-
-                        if nodeCount <= 1 {
-                            navigateToLaunch = true
-                            return
+                        } label: {
+                            Text("Continue")
+                                .frame(width: 100, height: 25)
                         }
-
-                        buildGraphAndContinue()
-                        if let graph = graphState.graph {
-                            navigateToLaunch = isRingTopology(graph: graph, nodeCount: graph.nodes.count)
-                        } else {
-                            navigateToLaunch = false
-                        }
-                    } label: {
-                        Text("Continue")
-                            .frame(width: 100, height: 25)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!canContinue)
-                    .opacity(canContinue ? 1.0 : 0.5)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!canContinue)
+                        .opacity(canContinue ? 1.0 : 0.5)
                 }
                 .frame(height: 80)
+                    
+                
             }
             .navigationDestination(isPresented: $navigateToLaunch) {
-                LaunchView()
+                if clusterState.continuePressedByNode == clusterState.localNodeID {
+                    LaunchView()
+                        .onAppear{
+                            handleLaunchContinuePressed()
+                        }
+                } else {
+                    PeerLaunchView()
+                }
+
+            }
+        }
+        .onChange(of: navigationManager.navigateToLaunch) { oldValue, newValue in
+            print("[DiscoveryView] navigateToLaunch changed to: \(newValue), isLeader: \(clusterState.isLeader)")
+            if newValue {
+                navigateToLaunch = true
+                print("navigating to: PeerLaunchView")
+            } else {
+                navigateToLaunch = false
+            }
+        }
+        .onChange(of: navigationManager.navigateToGraph) { oldValue, newValue in
+            print("[DiscoveryView] navigateToGraph changed to: \(newValue), isLeader: \(clusterState.isLeader)")
+            if newValue {
+                navigateToGraph = true
+            } else {
+                navigateToGraph = false
             }
         }
         .sheet(isPresented: $firstLaunch) {
@@ -723,5 +851,171 @@ struct DiscoveredDevicesView: View {
                 endPoint: .trailing
             )
         )
+    }
+}
+
+
+
+struct PeerGraphView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Devices.self) private var devices
+    @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
+    
+    var body: some View {
+        VStack {
+            Spacer()
+            
+            HStack {
+                Spacer()
+                
+                VStack(spacing: 30) {
+                    Text("Setting Up a Mac Cluster")
+                        .font(.largeTitle)
+                        .bold()
+                    
+                    DiscoveredDevicesView()
+                        .frame(height: 220)
+                    
+                    if pythonEnvironment.installations.isEmpty {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("There are no Python interpreters available on this device.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    } else if !pythonEnvironment.hasMLXAvailable {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("MLX is not installed on any Python interpreters.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    }
+                    
+                    HStack(spacing: 20) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 44))
+                            .symbolEffect(.pulse)
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Confirm cluster topology to continue.")
+                                .font(.title2)
+                                .bold()
+                            
+                            if let graph = graphState.graph {
+                                Text("\(graph.nodes.count) nodes detected")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 700)
+                
+                Spacer()
+                    .frame(width: 125)
+            }
+            
+            Spacer()
+            
+            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
+                .multilineTextAlignment(.center)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 500)
+                .padding(.bottom, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationBarBackButtonHidden(true)
+    }
+}
+
+struct PeerLaunchView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Devices.self) private var devices
+    @Environment(LeaderHolder.self) private var leaderholder
+    @Environment(PythonEnvironment.self) private var pythonEnvironment: PythonEnvironment
+    @Environment(NavigationManager.self) private var navigationManager: NavigationManager
+    
+    @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
+    
+    var body: some View {
+        VStack {
+            Spacer()
+            
+            HStack {
+                Spacer()
+                
+                VStack(spacing: 30) {
+                    Text("Mac Cluster Ready")
+                        .font(.largeTitle)
+                        .bold()
+                    
+                    DiscoveredDevicesView()
+                        .frame(height: 220)
+                    
+                    if pythonEnvironment.installations.isEmpty {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("There are no Python interpreters available on this device.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    } else if !pythonEnvironment.hasMLXAvailable {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("MLX is not installed on any Python interpreters.")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .foregroundStyle(.red)
+                    }
+                    
+                    HStack(spacing: 20) {
+                        Image(systemName: "checkmark.circle")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 44))
+                            .symbolEffect(.pulse)
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Cluster Ready to Launch")
+                                .font(.title2)
+                                .bold()
+                            
+                            if let graph = graphState.graph {
+                                Text("\(graph.nodes.count) nodes in cluster")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 700)
+                
+                Spacer()
+                    .frame(width: 125)
+            }
+            
+            Spacer()
+                .frame(height: 100)
+            
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationBarBackButtonHidden(true)
     }
 }

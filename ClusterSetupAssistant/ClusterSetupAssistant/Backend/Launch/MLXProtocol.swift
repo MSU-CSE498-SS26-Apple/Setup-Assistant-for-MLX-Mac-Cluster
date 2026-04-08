@@ -101,4 +101,6 @@ extension Notification.Name {
     static let mlxLaunchError = Notification.Name("mlxLaunchError")
     static let requestContinue = Notification.Name("requestContinue")
     static let requestLaunch = Notification.Name("requestLaunch")
+    static let requestLaunchScreen = Notification.Name("requestLaunchScreen")
+    static let requestGraphScreen = Notification.Name("requestGraphScreen")
 }
