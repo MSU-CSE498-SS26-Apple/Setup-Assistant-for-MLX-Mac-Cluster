@@ -150,6 +150,7 @@ struct DashboardView: View {
     
     // only check macOS once to reduce lag
     @State private var checkedMacOS = false
+    @State private var macOSWarning: WarningTip?
     
     private var refreshWarning: String {
         // another device has joined
@@ -506,42 +507,42 @@ struct DashboardView: View {
                 if !outdatedDevices.isEmpty {
                     if outdatedDevices.count == 1 {
                         let deviceName = outdatedDevices.first?.deviceName ?? "A device"
-                        warningList.append(
+                        macOSWarning =
                             WarningTip(
                                 id: "outdated_macOS_\(deviceName)",
                                 type: .warning,
                                 message: "\(deviceName) needs macOS \(latestVer) update"
                             )
-                        )
                     } else {
                         let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
                         let namesString = displayNames.joined(separator: ", ")
                         
                         if outdatedDevices.count > 3 {
                             let remainingCount = outdatedDevices.count - 3
-                            warningList.append(
+                            macOSWarning =
                                 WarningTip(
                                     id: "outdated_macOS_\(namesString)",
                                     type: .warning,
                                     message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS \(latestVer) update"
                                 )
-                            )
+                            
                         } else {
-                            warningList.append(
+                            macOSWarning =
                                 WarningTip(
                                     id: "outdated_macOS_\(namesString)",
                                     type: .warning,
                                     message: "Multiple devices need macOS \(latestVer) update: \(namesString)"
                                 )
-                            )
+                            
                         }
                     }
                 }
-                
                 checkedMacOS = true
-                
             }
             
+            if let macOSWarning {
+                warningList.append(macOSWarning)
+            }
             
             if MacOSMismatch() {
                 warningList.append(
@@ -553,7 +554,7 @@ struct DashboardView: View {
                 )
             }
             
-            // MLX Checks
+            // MLX & Python Checks
             
             // Only check selected interpreter
             if let selectedInterpreter = pythonEnvironment.selectedInterpreter {
@@ -581,6 +582,32 @@ struct DashboardView: View {
                             )
                         )
                     }
+                    
+                    // check mlx and python mismatches
+                    if devices.devices.count > 1 {
+                        let mlxMismatch = MLXMismatch(interpreter: selectedInterpreter)
+                        
+                        if MLXMismatch(interpreter: selectedInterpreter) {
+                            warningList.append(
+                                WarningTip(
+                                    id: "MLX_mimatch_\((selectedInterpreter.displayName))",
+                                    type: .tip,
+                                    message: "Install the same MLX version across nodes to optimize MLX performance."
+                                )
+                            )
+                        }
+                        
+                        if PythonMismatch(interpreter: selectedInterpreter) {
+                            warningList.append(
+                                WarningTip(
+                                    id: "Python_mimatch_\((selectedInterpreter.displayName))",
+                                    type: .tip,
+                                    message: "Install the same Python version across nodes to optimize MLX performance."
+                                )
+                            )
+                        }
+                    }
+                    
                     
                     // check mlx backend
                     if mlxBackendInfo == nil || isCheckingBackend == false {
@@ -883,6 +910,32 @@ struct DashboardView: View {
         return (metalAvailable, deviceName)
     }
     
+    func MLXMismatch(interpreter: PythonInterpreter)-> Bool {
+        let currMLX = interpreter.mlxVersion
+        
+        for peer in clusterState.peers {
+            
+            if let isSelf = peer["is_self"] as? Bool, isSelf {
+                continue
+            }
+            
+            // peer doesn't have MLX
+            guard let peerMLX = peer["mlx_version"] as? String else {
+                return true
+            }
+            
+            if peerMLX.isEmpty || peerMLX == "Not installed" {
+                return true
+            }
+            
+            // peer has MLX
+            if peerMLX != currMLX {
+                return true
+            }
+        }
+        return false
+    }
+    
     
     // MARK: Python Tests
     
@@ -937,6 +990,31 @@ struct DashboardView: View {
         } else {
             return (false, "Python \(interpreter.version) may not be compatible. MLX \(mlxVersion) works best with Python \(bestVersion.recommended)")
         }
+    }
+    
+    func PythonMismatch(interpreter: PythonInterpreter)-> Bool {
+        let currPython = interpreter.version
+        
+        for peer in clusterState.peers {
+            if let isSelf = peer["is_self"] as? Bool, isSelf {
+                continue
+            }
+            
+            // peer doesn't have interpreter selected
+            guard let peerPython = peer["python_version"] as? String else {
+                return true
+            }
+            
+            if peerPython.isEmpty {
+                return true
+            }
+            
+            // peer has Python
+            if peerPython != currPython {
+                return true
+            }
+        }
+        return false
     }
 
 }
