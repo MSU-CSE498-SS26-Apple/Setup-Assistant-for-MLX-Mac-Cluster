@@ -149,8 +149,7 @@ struct DashboardView: View {
     @State private var ignoredWarnings: Set<String> = []
     
     // only check macOS once to reduce lag
-    @State private var checkedMacOS = false
-    @State private var macOSWarning: WarningTip?
+    @State private var isLoadingWarnings = true
     
     private var refreshWarning: String {
         // another device has joined
@@ -379,6 +378,16 @@ struct DashboardView: View {
                 }
 
                 Spacer()
+                
+                if isLoadingWarnings {
+                    HStack {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Checking for warnings...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .padding()
             .frame(width: 290, height: 300)
@@ -513,53 +522,50 @@ struct DashboardView: View {
     
     private func updateWarningsAndTips() {
         Task {
+            isLoadingWarnings = true
             var warningList: [WarningTip] = []
             
             // macOS check
-            if !checkedMacOS {
-                let outdated = findOutdatedMacOSDevices()
+                let outdated = await findOutdatedMacOSDevicesAsync()
                 let outdatedDevices = outdated.outdatedDevices
                 let latestVer = outdated.latestVer
                 
                 if !outdatedDevices.isEmpty {
                     if outdatedDevices.count == 1 {
                         let deviceName = outdatedDevices.first?.deviceName ?? "A device"
-                        macOSWarning =
+                        warningList.append(
                             WarningTip(
                                 id: "outdated_macOS_\(deviceName)",
                                 type: .warning,
                                 message: "\(deviceName) needs macOS \(latestVer) update"
                             )
+                        )
                     } else {
                         let displayNames = outdatedDevices.prefix(3).map { $0.deviceName }
                         let namesString = displayNames.joined(separator: ", ")
                         
                         if outdatedDevices.count > 3 {
                             let remainingCount = outdatedDevices.count - 3
-                            macOSWarning =
+                            warningList.append(
                                 WarningTip(
                                     id: "outdated_macOS_\(namesString)",
                                     type: .warning,
                                     message: "\(namesString) and \(remainingCount) more device\(remainingCount > 1 ? "s" : "") need macOS \(latestVer) update"
                                 )
+                            )
                             
                         } else {
-                            macOSWarning =
+                            warningList.append(
                                 WarningTip(
                                     id: "outdated_macOS_\(namesString)",
                                     type: .warning,
                                     message: "Multiple devices need macOS \(latestVer) update: \(namesString)"
                                 )
+                            )
                             
                         }
                     }
                 }
-                checkedMacOS = true
-            }
-            
-            if let macOSWarning {
-                warningList.append(macOSWarning)
-            }
             
             if MacOSMismatch() {
                 warningList.append(
@@ -674,7 +680,7 @@ struct DashboardView: View {
                     )
                 )
             }
-            
+            isLoadingWarnings = false
             await MainActor.run {
                 warningsAndTips = warningList.filter { !ignoredWarnings.contains($0.id) }
             }
@@ -682,6 +688,14 @@ struct DashboardView: View {
     }
 
     // MARK: MacOS Tests
+    private func findOutdatedMacOSDevicesAsync() async -> (outdatedDevices: [DeviceInfo], latestVer: String) {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .background).async {
+                let result = self.findOutdatedMacOSDevices() // your existing function
+                continuation.resume(returning: result)
+            }
+        }
+    }
     
     // compatible but not latest macOS
     private func findOutdatedMacOSDevices() -> (outdatedDevices: [DeviceInfo], latestVer: String) {

@@ -466,7 +466,7 @@ struct DiscoveryView: View {
                                     Image(systemName: "chevron.left")
                                     Text("Back")
                                 }
-                                    .frame(width: 100, height: 25)
+                                .frame(width: 100, height: 25)
                             }
                             .controlSize(.large)
                             .foregroundColor(.blue)
@@ -483,32 +483,32 @@ struct DiscoveryView: View {
                         
                         Button {
                             guard canContinue else { return }
-
+                            
                             handleContinuePressed()
                             handleGraphContinuePressed()
-
+                            
                             if !areNodesFound.b {
                                 startLeader()
                                 areNodesFound.b = true
                                 buildGraphAndContinue()
                                 return
                             }
-
+                            
                             let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                             startLeader()
-
+                            
                             if nodeCount <= 1 {
                                 navigateToLaunch = true
                                 return
                             }
-
+                            
                             buildGraphAndContinue()
                             if let graph = graphState.graph {
                                 navigateToLaunch = isRingTopology(graph: graph, nodeCount: graph.nodes.count)
                             } else {
                                 navigateToLaunch = false
                             }
-
+                            
                         } label: {
                             Text("Continue")
                                 .frame(width: 100, height: 25)
@@ -517,6 +517,7 @@ struct DiscoveryView: View {
                         .controlSize(.large)
                         .disabled(!canContinue)
                         .opacity(canContinue ? 1.0 : 0.5)
+                    }
                 }
                 .frame(height: 80)
                     
