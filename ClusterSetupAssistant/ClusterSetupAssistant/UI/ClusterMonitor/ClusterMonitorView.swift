@@ -196,6 +196,7 @@ struct ClusterMonitorView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     Text("Cluster Health Status")
@@ -206,23 +207,37 @@ struct ClusterMonitorView: View {
                     
                     LazyVGrid(columns: columns, spacing: 24) {
                         ForEach(clusterNodes) { node in
-                            NodeCardView(node: node,
-                                         throughput: throughput,
-                                         thermals: thermals,
-                                         memoryStats: memoryStats,
-                                         gpuStats: gpuStats)
+                            NodeCardView(
+                                node: node,
+                                throughput: throughput,
+                                thermals: thermals,
+                                memoryStats: memoryStats,
+                                gpuStats: gpuStats
+                            )
                         }
                     }
                     .padding(.horizontal)
                 }
                 .padding(.bottom, 40)
             }
-            .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    Button(action: {dismiss()}) {
-                        Label("Back", systemImage: "chevron.left")
+
+            HStack {
+                Button(action: { dismiss() }) {
+                    HStack {
+                        Image(systemName: "chevron.left")
+                        Text("Back")
                     }
+                    .frame(width: 100, height: 25)
                 }
+                .controlSize(.large)
+                .foregroundColor(.blue)
+
+                Spacer()
             }
+            .frame(height: 48)
+            .padding(.horizontal, 32)
+            .padding(.bottom, 6)
+        }
+        .navigationBarBackButtonHidden(true)
     }
 }
