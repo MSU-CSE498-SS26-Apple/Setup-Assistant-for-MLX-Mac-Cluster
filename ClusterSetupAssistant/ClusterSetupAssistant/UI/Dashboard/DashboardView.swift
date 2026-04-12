@@ -122,6 +122,7 @@ struct DashboardView: View {
     @State private var hasStartedDiscovery = false
     @State private var showGraph = false
     @State private var localNodeID = UUID().uuidString
+    @State private var isSetupWindowOpen = false
 
     @Environment(AreNodesFound.self) private var areNodesFound
     @Environment(LeaderHolder.self) private var leaderHolder
@@ -138,6 +139,7 @@ struct DashboardView: View {
     @State private var warningsAndTips: [WarningTip] = []
     
     @ObservedObject private var clusterState = ClusterState.shared
+    @ObservedObject private var graphState = GraphState.shared
 
     var isSetup: Bool {
         nodeState != .notSetup && nodeState != .setupInProgress
@@ -152,6 +154,43 @@ struct DashboardView: View {
     
     // only check macOS once to reduce lag
     @State private var isLoadingWarnings = true
+    
+    @State private var hasStartedSetupFlow = false
+
+    private var clusterReadyForLaunch: Bool {
+        guard let graph = graphState.graph else { return false }
+
+        let nodeCount = graph.nodes.count
+        if nodeCount == 0 { return false }
+
+        if nodeCount == 1 { return true }
+
+        if nodeCount == 2 {
+            return graph.edges.count == 1
+        }
+
+        guard graph.edges.count == nodeCount else { return false }
+
+        var degree = Array(repeating: 0, count: nodeCount)
+
+        for edge in graph.edges {
+            guard edge.from < nodeCount, edge.to < nodeCount else { return false }
+            degree[edge.from] += 1
+            degree[edge.to] += 1
+        }
+
+        return degree.allSatisfy { $0 == 2 }
+    }
+
+    private var clusterMenuTitle: String {
+        if clusterReadyForLaunch {
+            return "Launch Job"
+        } else if hasStartedSetupFlow {
+            return "Setup Cluster…"
+        } else {
+            return "Cluster Settings..."
+        }
+    }
     
     private var refreshWarning: String {
         // another device has joined
@@ -269,16 +308,26 @@ struct DashboardView: View {
                 .onHover { hovering in
                     isWarningsHovering = hovering
                 }
+                
+                .disabled(isSetupWindowOpen)
+                .opacity(isSetupWindowOpen ? 0.5 : 1.0)
 
                 // Cluster Settings button
                 Button(action: {
-                    self.startLeader()
-                    // Add new data
-                    nodeState = .setupInProgress
-                    openWindow(id: "setup")
+                    hasStartedSetupFlow = true
+
+                    if clusterReadyForLaunch {
+                        openWindow(id: "setup")
+                        navigationManager.navigateToLaunch = true
+                    } else {
+                        navigationManager.navigateToLaunch = false
+                        self.startLeader()
+                        nodeState = .setupInProgress
+                        openWindow(id: "setup")
+                    }
                 }) {
                     HStack {
-                        Text(isSetup ? "Cluster Settings..." : "Setup Cluster…")
+                        Text(clusterMenuTitle)
                         Spacer()
                     }
                         .frame(width: 260, height: 15)
@@ -294,6 +343,23 @@ struct DashboardView: View {
                 .onHover { hovering in
                     IsSetupHovering = hovering
                 }
+//                    HStack {
+//                        Text(isSetup ? "Cluster Settings..." : "Setup Cluster…")
+//                        Spacer()
+//                    }
+//                        .frame(width: 260, height: 15)
+//                        .padding(.horizontal, 10)
+//                        .padding(.vertical, 3)
+//
+//                        .background(
+//                            RoundedRectangle(cornerRadius: 6)
+//                                .fill(IsSetupHovering ? Color.gray.opacity(0.15) : Color.clear)
+//                        )
+//                }
+//                .buttonStyle(.plain)
+//                .onHover { hovering in
+//                    IsSetupHovering = hovering
+//                }
                 
                 // quit button
                 Button(action: {
