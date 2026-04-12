@@ -449,8 +449,30 @@ struct DiscoveryView: View {
                         scheduleGraphRebuild()
                     }
                 }
-                .onReceive(clusterState.$totalPeers) { _ in
-                    // just triggers UI refresh when ACK updates totalPeers
+                .onReceive(clusterState.$peers) { peers in
+                    if peers.isEmpty {
+                        let discoveryDevices = discoveryService.devices.map { device in
+                            DeviceInfo(
+                                tbConnections: "",
+                                ifaceMap: "",
+                                deviceName: device.name,
+                                modelName: "",
+                                hostname: device.name,
+                                chipName: "",
+                                unifiedMemory: "",
+                                macOSVersion: ""
+                            )
+                        }
+
+                        devices.devices = discoveryDevices
+                        print("[DEBUG] Using discovery devices:", discoveryDevices.map { $0.deviceName })
+                    } else {
+                        updateDevicesFromCluster(peers)
+                    }
+
+                    if areNodesFound.b {
+                        scheduleGraphRebuild()
+                    }
                 }
 
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
