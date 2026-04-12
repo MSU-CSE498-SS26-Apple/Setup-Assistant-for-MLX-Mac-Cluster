@@ -443,13 +443,13 @@ struct DiscoveryView: View {
                 }
                 .frame(height: 10)
                 .animation(.easeInOut(duration: 1), value: areNodesFound.b)
-                .onReceive(clusterState.$peers) { peers in
-                    updateDevicesFromCluster(peers)
-                    
-                    if areNodesFound.b {
-                        scheduleGraphRebuild()
-                    }
-                }
+//                .onReceive(clusterState.$peers) { peers in
+//                    updateDevicesFromCluster(peers)
+//                    
+//                    if areNodesFound.b {
+//                        scheduleGraphRebuild()
+//                    }
+//                }
                 .onReceive(clusterState.$peers) { peers in
                     if peers.isEmpty {
                         let discoveryDevices = discoveryService.devices.map { device in
@@ -490,6 +490,10 @@ struct DiscoveryView: View {
                     if showMain {
                         if areNodesFound.b {
                             Button {
+                                navigationManager.navigateToLaunch = false
+                                navigationManager.navigateToGraph = false
+                                navigateToLaunch = false
+                                navigateToGraph = false
                                 areNodesFound.b = false
                             } label: {
                                 HStack {
@@ -504,6 +508,11 @@ struct DiscoveryView: View {
                         
                         // quit
                         Button {
+                            navigationManager.navigateToLaunch = false
+                            navigationManager.navigateToGraph = false
+                            navigateToLaunch = false
+                            navigateToGraph = false
+
                             if !areNodesFound.b {
                                 NSApp.terminate(nil)
                             } else {
@@ -593,6 +602,12 @@ struct DiscoveryView: View {
             Button("Ok", role: .cancel) { }
         } message: {
             Text(errorState.errorMessage ?? "Unknown error occurred")
+        }
+        .onDisappear {
+            navigationManager.navigateToLaunch = false
+            navigationManager.navigateToGraph = false
+            navigateToLaunch = false
+            navigateToGraph = false
         }
     }
     
@@ -1052,5 +1067,8 @@ struct PeerLaunchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationBarBackButtonHidden(true)
+        .onDisappear {
+            navigationManager.navigateToLaunch = false
+        }
     }
 }

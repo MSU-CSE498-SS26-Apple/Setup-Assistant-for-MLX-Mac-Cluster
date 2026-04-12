@@ -409,6 +409,7 @@ struct LaunchView: View {
 
                 HStack(spacing: 12) {
                     Button(action: {
+                        navigationManager.navigateToLaunch = false
                         dismiss()
                         handleBackToGraph()
                     }) {
@@ -537,6 +538,9 @@ struct LaunchView: View {
             let status = note.userInfo?["status"] as? String ?? ""
             let msg    = note.userInfo?["message"] as? String ?? ""
             lastStatusLine = "\(nodeID): \(status) \(msg)"
+        }
+        .onDisappear {
+            navigationManager.navigateToLaunch = false
         }
     }
 }
