@@ -232,7 +232,7 @@ struct DiscoveryView: View {
     
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
-            devices.devices = peers.compactMap { peer in
+            let updatedDevices: [DeviceInfo] = peers.compactMap { peer in
                 guard let hostname = peer["hostname"] as? String else { return nil }
                 
                 let tb = (peer["tbConnections"] as? String) ?? ""
@@ -253,6 +253,14 @@ struct DiscoveryView: View {
                     macOSVersion: macOSVersion
                 )
             }
+
+            if !updatedDevices.isEmpty {
+                devices.devices = updatedDevices
+            }
+
+            print("[DEBUG] cluster peers:", peers.count,
+                  "updatedDevices:", updatedDevices.count,
+                  "final devices:", devices.devices.count)
         }
     }
     
