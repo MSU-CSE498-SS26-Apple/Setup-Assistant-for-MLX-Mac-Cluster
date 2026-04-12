@@ -6,7 +6,7 @@
 import Foundation
 import SystemConfiguration
 
-// MARK: system_profiler model
+// MARK: - system_profiler model
 
 private struct ThunderboltRoot: Decodable {
     let SPThunderboltDataType: [ThunderboltDevice]
@@ -14,7 +14,7 @@ private struct ThunderboltRoot: Decodable {
 
 private struct ThunderboltDevice: Decodable {
     let domain_uuid_key: String?
-    let receptacle_1_tag: ThunderboltReceptacle
+    let receptacle_1_tag: ThunderboltReceptacle?
     let _items: [ThunderboltItem]?
 }
 
@@ -29,7 +29,8 @@ private struct ThunderboltItem: Decodable {
 enum ThunderboltDiscovery {
 
     /// Discovers local Thunderbolt ports and their peer connections.
-    /// Using `system_profiler SPThunderboltDataType` and `SCNetworkInterfaceCopyAll` for getting interface names
+    /// Uses `system_profiler SPThunderboltDataType` for port/connection info
+    /// and `SCNetworkInterfaceCopyAll` for BSD interface names.
     static func discoverLocalPorts() throws -> [TBPort] {
         let ifaceMap = thunderboltInterfaceMap()
 
@@ -56,9 +57,10 @@ enum ThunderboltDiscovery {
         for device in root.SPThunderboltDataType {
             guard let uuid = device.domain_uuid_key, !uuid.isEmpty else { continue }
 
-            let tag = device.receptacle_1_tag.receptacle_id_key
-            guard let iface = ifaceMap["Thunderbolt \(tag)"] else {
-                print("[ThunderboltDiscovery] No interface for 'Thunderbolt \(tag)' — skipping")
+            // receptacle_1_tag may be absent on some Type7 device tree nodes
+            guard let tag = device.receptacle_1_tag?.receptacle_id_key,
+                  let iface = ifaceMap["Thunderbolt \(tag)"] else {
+                print("[ThunderboltDiscovery] No interface for device \(uuid) — skipping")
                 continue
             }
 
@@ -72,8 +74,8 @@ enum ThunderboltDiscovery {
         return ports
     }
 
-    /// Finds all Thunderbolt network interfaces and returns them by name.
-    /// e.g. "Thunderbolt 1" maps to its system name "en5"
+    /// Builds a map of Thunderbolt display name → BSD interface name.
+    /// e.g. "Thunderbolt 1" → "en5"
     private static func thunderboltInterfaceMap() -> [String: String] {
         var map: [String: String] = [:]
         guard let all = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] else { return map }

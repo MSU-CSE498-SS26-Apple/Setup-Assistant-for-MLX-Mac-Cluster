@@ -14,6 +14,22 @@ final class ThunderboltMonitor {
     private var registeredObjects: [io_object_t] = []
     private var selfPtr: UnsafeMutableRawPointer?
 
+    // Match notifications: fires when a new link object appears (plug-in)
+    private static let matchClasses = [
+        "IOThunderboltXDomainLink",
+        "AppleThunderboltIPService",   // MBP↔MBP peer links on Type7 hardware
+    ]
+
+    // Interest notifications: fires on any state change including unplug
+    private static let interestClasses = [
+        "IOThunderboltControllerType7", // M4 / Mac16,x
+        "AppleThunderboltNHIType7",
+        "IOThunderboltSwitchType7",
+        "IOThunderboltControllerType5", // M1/M2/M3
+        "IOThunderboltControllerType3", // Intel
+        "IOThunderboltSwitch",
+    ]
+
     init(onChange: @escaping ([TBPort]) -> Void) {
         self.onChange = onChange
     }
@@ -28,11 +44,10 @@ final class ThunderboltMonitor {
         let runLoopSource = IONotificationPortGetRunLoopSource(port).takeUnretainedValue()
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .defaultMode)
 
-        // Single retained self pointer shared by all callbacks
         selfPtr = Unmanaged.passRetained(self).toOpaque()
         guard let selfPtr else { return }
-        let xdomainDict = IOServiceMatching("IOThunderboltXDomainLink") as NSMutableDictionary
-        var addedIterator: io_iterator_t = 0
+
+        // MARK: Matching notifications (plug-in events)
 
         let addCallback: IOServiceMatchingCallback = { refcon, iterator in
             guard let refcon else { return }
@@ -45,81 +60,96 @@ final class ThunderboltMonitor {
             monitor.portStateChanged()
         }
 
-        let addResult = IOServiceAddMatchingNotification(
-            port,
-            kIOMatchedNotification,
-            xdomainDict,
-            addCallback,
-            selfPtr,
-            &addedIterator
-        )
-
-        if addResult == KERN_SUCCESS {
-            // Drain to arm — required or future callbacks won't fire
-            var s = IOIteratorNext(addedIterator)
-            while s != 0 { IOObjectRelease(s); s = IOIteratorNext(addedIterator) }
-            registeredObjects.append(addedIterator)
-            print("[ThunderboltMonitor] Watching for XDomain link appearances (plug-in)")
-        } else {
-            print("[ThunderboltMonitor] Failed to register XDomain match notification: \(addResult)")
-        }
-        
-        let interestCallback: IOServiceInterestCallback = { refcon, _, _, _ in
+        let removeCallback: IOServiceMatchingCallback = { refcon, iterator in
             guard let refcon else { return }
             let monitor = Unmanaged<ThunderboltMonitor>.fromOpaque(refcon).takeUnretainedValue()
+            var service = IOIteratorNext(iterator)
+            while service != 0 {
+                IOObjectRelease(service)
+                service = IOIteratorNext(iterator)
+            }
             monitor.portStateChanged()
         }
 
-        var controllerIterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(
-            kIOMainPortDefault,
-            IOServiceMatching("IOThunderboltControllerType5"),
-            &controllerIterator
-        ) == KERN_SUCCESS else {
-            print("[ThunderboltMonitor] No TB controllers found")
-            return
-        }
-        defer { IOObjectRelease(controllerIterator) }
-
-        var controllerCount = 0
-        var controller = IOIteratorNext(controllerIterator)
-        while controller != 0 {
-            var interestNotification: io_object_t = 0
-            let result = IOServiceAddInterestNotification(
-                port,
-                controller,
-                kIOGeneralInterest,
-                interestCallback,
-                selfPtr,
-                &interestNotification
+        for className in Self.matchClasses {
+            // Appeared
+            var addIterator: io_iterator_t = 0
+            let addResult = IOServiceAddMatchingNotification(
+                port, kIOMatchedNotification,
+                IOServiceMatching(className),
+                addCallback, selfPtr, &addIterator
             )
-            if result == KERN_SUCCESS {
-                registeredObjects.append(interestNotification)
-                controllerCount += 1
-            } else {
-                print("[ThunderboltMonitor] Failed to register interest on controller: \(result)")
+            if addResult == KERN_SUCCESS {
+                var s = IOIteratorNext(addIterator)
+                while s != 0 { IOObjectRelease(s); s = IOIteratorNext(addIterator) }
+                registeredObjects.append(addIterator)
+                print("[ThunderboltMonitor] Watching matched: \(className)")
             }
-            IOObjectRelease(controller)
-            controller = IOIteratorNext(controllerIterator)
+
+            // Terminated (unplug)
+            var removeIterator: io_iterator_t = 0
+            let removeResult = IOServiceAddMatchingNotification(
+                port, kIOTerminatedNotification,
+                IOServiceMatching(className),
+                removeCallback, selfPtr, &removeIterator
+            )
+            if removeResult == KERN_SUCCESS {
+                var s = IOIteratorNext(removeIterator)
+                while s != 0 { IOObjectRelease(s); s = IOIteratorNext(removeIterator) }
+                registeredObjects.append(removeIterator)
+                print("[ThunderboltMonitor] Watching terminated: \(className)")
+            }
         }
 
-        print("[ThunderboltMonitor] Started — watching \(controllerCount) controller(s) for unplug + XDomain for plug-in")
+        // MARK: Interest notifications (state changes on controllers/switches)
 
-        // Initial scan
+        let interestCallback: IOServiceInterestCallback = { refcon, _, _, _ in
+            guard let refcon else { return }
+            Unmanaged<ThunderboltMonitor>.fromOpaque(refcon)
+                .takeUnretainedValue()
+                .portStateChanged()
+        }
+
+        var totalInterestCount = 0
+
+        for className in Self.interestClasses {
+            var classIterator: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(
+                kIOMainPortDefault,
+                IOServiceMatching(className),
+                &classIterator
+            ) == KERN_SUCCESS else { continue }
+
+            var service = IOIteratorNext(classIterator)
+            while service != 0 {
+                var notification: io_object_t = 0
+                if IOServiceAddInterestNotification(
+                    port, service, kIOGeneralInterest,
+                    interestCallback, selfPtr, &notification
+                ) == KERN_SUCCESS {
+                    registeredObjects.append(notification)
+                    totalInterestCount += 1
+                }
+                IOObjectRelease(service)
+                service = IOIteratorNext(classIterator)
+            }
+            IOObjectRelease(classIterator)
+        }
+
+        print("[ThunderboltMonitor] Started — interest notifications on \(totalInterestCount) object(s)")
+
         portStateChanged()
     }
 
     func stop() {
-        for obj in registeredObjects {
-            IOObjectRelease(obj)
-        }
+        for obj in registeredObjects { IOObjectRelease(obj) }
         registeredObjects.removeAll()
 
         if let port = notificationPort {
             IONotificationPortDestroy(port)
             notificationPort = nil
         }
-        
+
         if let ptr = selfPtr {
             Unmanaged<ThunderboltMonitor>.fromOpaque(ptr).release()
             selfPtr = nil
@@ -134,15 +164,35 @@ final class ThunderboltMonitor {
         Task { [weak self] in
             guard let self else { return }
 
-            try? await Task.sleep(for: .milliseconds(250))
+            // Poll until state stabilizes — MBP↔MBP negotiation takes longer
+            // than Mac↔peripheral, so a fixed 250ms is not enough.
+            var lastConnectedUUIDs: Set<String> = []
+            var stableCount = 0
 
-            let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+            for attempt in 1...12 {
+                try? await Task.sleep(for: .milliseconds(attempt == 1 ? 300 : 250))
 
-            print("[ThunderboltMonitor] Port state changed – \(ports.count) port(s), \(ports.filter { $0.connectedToUUID != nil }.count) connected")
+                let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+                let connectedUUIDs = Set(ports.compactMap(\.connectedToUUID))
 
-            await MainActor.run {
-                self.onChange?(ports)
+                print("[ThunderboltMonitor] Poll \(attempt)/12 — \(ports.count) port(s), \(connectedUUIDs.count) connected")
+
+                if connectedUUIDs == lastConnectedUUIDs {
+                    stableCount += 1
+                    if stableCount >= 2 {
+                        print("[ThunderboltMonitor] Stable after \(attempt) polls")
+                        await MainActor.run { self.onChange?(ports) }
+                        return
+                    }
+                } else {
+                    stableCount = 0
+                    lastConnectedUUIDs = connectedUUIDs
+                }
             }
+
+            // Timed out — emit whatever we last saw
+            let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
+            await MainActor.run { self.onChange?(ports) }
         }
     }
 
@@ -150,4 +200,3 @@ final class ThunderboltMonitor {
         stop()
     }
 }
-
