@@ -455,15 +455,14 @@ struct DiscoveryView: View {
                             DeviceInfo(
                                 tbConnections: "",
                                 ifaceMap: "",
-                                deviceName: device.name,
-                                modelName: "",
+                                deviceName: device.name.replacingOccurrences(of: "Cluster Setup Assistant - ", with: ""),
+                                modelName: "Mac",
                                 hostname: device.name,
-                                chipName: "",
+                                chipName: "Apple Silicon",
                                 unifiedMemory: "",
-                                macOSVersion: ""
+                                macOSVersion: "" 
                             )
                         }
-
                         devices.devices = discoveryDevices
                         print("[DEBUG] Using discovery devices:", discoveryDevices.map { $0.deviceName })
                     } else {
