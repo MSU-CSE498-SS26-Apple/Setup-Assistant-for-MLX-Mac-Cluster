@@ -8,6 +8,7 @@
 import SwiftUI
 import Network
 import Foundation
+import AppKit
 
 enum NodeState {
     case notSetup
@@ -144,6 +145,7 @@ struct DashboardView: View {
 
     @State private var IsSetupHovering = false
     @State private var isWarningsHovering = false
+    @State private var isQuitHovering = false
     @State private var mlxBackendInfo: (metalAvailable: Bool, deviceName: String?)?
     @State private var isCheckingBackend = false
     @State private var ignoredWarnings: Set<String> = []
@@ -291,6 +293,27 @@ struct DashboardView: View {
                 .buttonStyle(.plain)
                 .onHover { hovering in
                     IsSetupHovering = hovering
+                }
+                
+                // quit button
+                Button(action: {
+                    NSApp.terminate(nil)
+                }) {
+                    HStack {
+                        Text("Quit")
+                        Spacer()
+                    }
+                    .frame(width: 260, height: 15)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(isQuitHovering ? Color.gray.opacity(0.15) : Color.clear)
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isQuitHovering = hovering
                 }
             }
             .frame(width: 260)

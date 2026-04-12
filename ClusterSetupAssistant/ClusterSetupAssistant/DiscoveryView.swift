@@ -9,6 +9,7 @@
 
 import SwiftUI
 import Network
+import AppKit
 
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
@@ -501,9 +502,13 @@ struct DiscoveryView: View {
                             .foregroundColor(.blue)
                         }
                         
-                        
+                        // quit
                         Button {
-                            dismissWindow(id: "setup")
+                            if !areNodesFound.b {
+                                NSApp.terminate(nil)
+                            } else {
+                                dismissWindow(id: "setup")
+                            }
                         } label: {
                             Text(!areNodesFound.b ? "Quit" : "Later")
                                 .frame(width: 100, height: 25)
