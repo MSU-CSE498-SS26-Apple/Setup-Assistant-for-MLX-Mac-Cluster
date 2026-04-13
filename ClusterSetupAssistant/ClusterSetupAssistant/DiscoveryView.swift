@@ -856,9 +856,7 @@ struct DiscoveredDevicesView: View {
                 ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
                     VStack(spacing: 10) {
                         DeviceItem(
-                            modelName: d.modelName,
-                            chipName: d.chipName,
-                            unifiedMemory: d.unifiedMemory,
+                            device: d,
                             isExpanded: selectedIndex == idx
                         )
                         .id(idx)

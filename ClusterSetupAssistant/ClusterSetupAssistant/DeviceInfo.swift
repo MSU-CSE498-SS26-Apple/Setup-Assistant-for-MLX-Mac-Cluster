@@ -8,52 +8,41 @@
 import SwiftUI
 
 struct DeviceItem: View {
-    /// Internal model name eg.: Mac16,1
-    let modelName: String
-    /// Apple silicon chip name
-    let chipName: String
-    /// Unified Memory in GB
-    let unifiedMemory: String
+    let device: DeviceInfo
     var isExpanded: Bool = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
             HStack(alignment: .center) {
-                Image(nsImage: NSImage(named: MacIdentifier.identifier[modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
+                Image(nsImage: NSImage(named: MacIdentifier.identifier[device.modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 100, height: 100)
                     .fixedSize()
-
                 if isExpanded {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(MacIdentifier.identifier[modelName]?[1] ?? "Mac")
+                        Text(MacIdentifier.identifier[device.modelName]?[1] ?? "Mac")
                             .font(.title3)
                             .fontWeight(.bold)
-
-                        Text(chipName)
+                        Text(device.chipName)
                             .font(.body)
                             .foregroundColor(.secondary)
-
-                        Text(unifiedMemory)
+                        Text(device.unifiedMemory)
                             .font(.body)
                             .foregroundColor(.secondary)
                     }
-                        .transition(
-                            .opacity.combined(with: .move(edge: .trailing))
-                        )
-                        .frame(width: 100)
+                    .transition(
+                        .opacity.combined(with: .move(edge: .trailing))
+                    )
+                    .frame(width: 100)
                 }
             }
             .padding(.vertical, 25)
             .padding(.horizontal, isExpanded ? 40 : 25)
-                .glassEffectWithFallback()
-                .animation(.easeInOut(duration: 0.25), value: isExpanded)
-//
-//            Text(device.name)
-//                .offset(y: 25)
+            .glassEffectWithFallback()
+            .animation(.easeInOut(duration: 0.25), value: isExpanded)
         }
-            .fixedSize()
+        .fixedSize()
     }
 }
 
