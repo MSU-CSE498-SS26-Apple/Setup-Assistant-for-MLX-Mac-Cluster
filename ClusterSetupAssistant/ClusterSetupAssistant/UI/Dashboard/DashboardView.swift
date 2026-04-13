@@ -372,9 +372,10 @@ struct DashboardView: View {
                     .frame(width: 260, height: 15)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
+                    .foregroundColor(isQuitHovering ? .red : .primary)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(isQuitHovering ? Color.gray.opacity(0.15) : Color.clear)
+                            .fill(isQuitHovering ? Color.red.opacity(0.15) : Color.clear)
                     )
                 }
                 .buttonStyle(.plain)
