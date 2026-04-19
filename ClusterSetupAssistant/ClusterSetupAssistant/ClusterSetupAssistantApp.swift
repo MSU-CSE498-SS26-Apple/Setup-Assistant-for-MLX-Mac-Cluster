@@ -37,6 +37,11 @@ var gApp: ClusterSetupAssistantApp?
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var setupWindow: NSWindow?
+    var leaderDiscoveryTimer: Timer?
+
+    // Must be stored so ARC doesn't deallocate them
+    var peer: ClusterPeer?
+    var leader: ClusterLeader?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         print("[DEBUG] applicationDidFinishLaunching fired")
@@ -82,19 +87,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         self.setupWindow = window
         print("[DEBUG] Setup window created and shown")
 
-        // Wait briefly for Bonjour to discover an existing leader before deciding our role
+        // After 1.5s decide role based on whether a leader exists on the network
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self else { return }
-            if ClusterState.shared.isConnectedAsPeer {
-                print("[DEBUG] Already connected as peer — skipping role decision")
-                return
-            }
+            if ClusterState.shared.isConnectedAsPeer { return }
+
             if let leaderDevice = app.discoveryService.devices.first(where: { $0.isLeader }) {
                 print("[DEBUG] Found existing leader '\(leaderDevice.name)' — connecting as peer")
                 self.startPeer(leaderDevice: leaderDevice, app: app)
             } else {
                 print("[DEBUG] No leader found after 1.5s — becoming leader")
                 self.startLeader(app: app)
+            }
+        }
+
+        // Poll every 0.5s for up to 10s to catch a late-discovered leader
+        var pollCount = 0
+        leaderDiscoveryTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            pollCount += 1
+
+            if ClusterState.shared.isConnectedAsPeer || self.leader != nil || pollCount > 20 {
+                timer.invalidate()
+                self.leaderDiscoveryTimer = nil
+                return
+            }
+
+            if let leaderDevice = app.discoveryService.devices.first(where: { $0.isLeader }) {
+                print("[DEBUG] Poll \(pollCount): Found leader '\(leaderDevice.name)' — connecting as peer")
+                timer.invalidate()
+                self.leaderDiscoveryTimer = nil
+                self.startPeer(leaderDevice: leaderDevice, app: app)
             }
         }
     }
@@ -104,7 +127,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("[DEBUG] Already a peer — skipping startLeader")
             return
         }
-        guard app.leaderHolder.leader == nil else {
+        guard leader == nil, app.leaderHolder.leader == nil else {
             print("[DEBUG] Leader already exists — skipping startLeader")
             return
         }
@@ -113,6 +136,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: app.devices)
         newLeader.setNavigationManager(app.navigationManager)
         newLeader.setPythonEnvironment(app.pythonEnvironment)
+
+        self.leader = newLeader  // retain it
 
         DispatchQueue.main.async {
             app.leaderHolder.leader = newLeader
@@ -132,7 +157,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startPeer(leaderDevice: Device, app: ClusterSetupAssistantApp) {
-        // Skip if this device is somehow seeing itself
+        guard !ClusterState.shared.isConnectedAsPeer else {
+            print("[DEBUG] Already connecting as peer — skipping duplicate startPeer")
+            return
+        }
         if leaderDevice.id == app.discoveryService.leaderID { return }
         if leaderDevice.name == Host.current().localizedName { return }
 
@@ -148,15 +176,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let localNodeID = UUID().uuidString
 
         connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
             switch state {
             case .ready:
                 print("[DEBUG] Peer TCP ready — joining cluster")
                 let newPeer = ClusterPeer(
                     connection: connection,
                     nodeID: localNodeID,
-                    onDisconnect: {
+                    onDisconnect: { [weak self] in
+                        DispatchQueue.main.async {
+                            ClusterState.shared.isConnectedAsPeer = false
+                            self?.peer = nil
+                        }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                            guard let self, app.leaderHolder.leader == nil else { return }
+                            guard let self, self.leader == nil else { return }
                             if let leader = app.discoveryService.devices.first(where: { $0.isLeader }) {
                                 self.startPeer(leaderDevice: leader, app: app)
                             }
@@ -165,7 +198,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 newPeer.setNavigationManager(app.navigationManager)
                 newPeer.setPythonEnvironment(app.pythonEnvironment)
+                self.peer = newPeer  // retain it so ARC doesn't deallocate
                 newPeer.start()
+
             case .failed(let error):
                 print("[DEBUG] Peer connection failed: \(error)")
                 DispatchQueue.main.async {
