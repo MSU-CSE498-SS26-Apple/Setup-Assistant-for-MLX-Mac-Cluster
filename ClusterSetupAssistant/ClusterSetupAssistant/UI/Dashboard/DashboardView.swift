@@ -311,54 +311,6 @@ struct DashboardView: View {
                 .disabled(isSetupWindowOpen)
                 .opacity(isSetupWindowOpen ? 0.5 : 1.0)
 
-                // Cluster Settings button
-                Button(action: {
-                    hasStartedSetupFlow = true
-
-                    if clusterReadyForLaunch {
-                        openWindow(id: "setup")
-                        navigationManager.navigateToLaunch = true
-                    } else {
-                        navigationManager.navigateToLaunch = false
-                        self.startLeader()
-                        nodeState = .setupInProgress
-                        openWindow(id: "setup")
-                    }
-                }) {
-                    HStack {
-                        Text(clusterMenuTitle)
-                        Spacer()
-                    }
-                        .frame(width: 260, height: 15)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(IsSetupHovering ? Color.gray.opacity(0.15) : Color.clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    IsSetupHovering = hovering
-                }
-//                    HStack {
-//                        Text(isSetup ? "Cluster Settings..." : "Setup Cluster…")
-//                        Spacer()
-//                    }
-//                        .frame(width: 260, height: 15)
-//                        .padding(.horizontal, 10)
-//                        .padding(.vertical, 3)
-//
-//                        .background(
-//                            RoundedRectangle(cornerRadius: 6)
-//                                .fill(IsSetupHovering ? Color.gray.opacity(0.15) : Color.clear)
-//                        )
-//                }
-//                .buttonStyle(.plain)
-//                .onHover { hovering in
-//                    IsSetupHovering = hovering
-//                }
                 
                 // quit button
                 Button(action: {
@@ -387,11 +339,7 @@ struct DashboardView: View {
         }
         .frame(width: 290)
         .onAppear {
-            print("[DEBUG] DashboardView onAppear fired")
-            startIfNeeded()
-            print("[DEBUG] Calling openWindow(id: setup)")
-            openWindow(id: "setup")
-            print("[DEBUG] openWindow called")
+            // Discovery is now handled automatically on launch via AppDelegate
         }
         .onChange(of: discoveryService.devices) { _, newDevices in
             guard peer == nil, leader == nil else { return }
