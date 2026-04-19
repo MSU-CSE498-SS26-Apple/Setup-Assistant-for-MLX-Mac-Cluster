@@ -32,7 +32,7 @@ struct DeviceInfo : Identifiable {
     var b: Bool = false
 }
 
-// Global reference set in App.init() so AppDelegate can reach it
+// Global reference set in App.init() so AppDelegate can reach dependencies
 var gApp: ClusterSetupAssistantApp?
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -55,9 +55,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // Replicate exactly what the dashboard "Setup Cluster" button does
-        startLeader(app: app)
-
+        // Show the window immediately
         let contentView = DiscoveryView()
             .environment(app.devices)
             .environment(app.areNodesFound)
@@ -81,18 +79,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-
         self.setupWindow = window
         print("[DEBUG] Setup window created and shown")
+
+        // Wait briefly for Bonjour to discover an existing leader before deciding our role
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self else { return }
+            if ClusterState.shared.isConnectedAsPeer {
+                print("[DEBUG] Already connected as peer — skipping role decision")
+                return
+            }
+            if let leaderDevice = app.discoveryService.devices.first(where: { $0.isLeader }) {
+                print("[DEBUG] Found existing leader '\(leaderDevice.name)' — connecting as peer")
+                self.startPeer(leaderDevice: leaderDevice, app: app)
+            } else {
+                print("[DEBUG] No leader found after 1.5s — becoming leader")
+                self.startLeader(app: app)
+            }
+        }
     }
 
     private func startLeader(app: ClusterSetupAssistantApp) {
-        // Don't become leader if already connected as peer
         guard !ClusterState.shared.isConnectedAsPeer else {
             print("[DEBUG] Already a peer — skipping startLeader")
             return
         }
-
         guard app.leaderHolder.leader == nil else {
             print("[DEBUG] Leader already exists — skipping startLeader")
             return
@@ -118,6 +129,54 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 print("[DEBUG] Leader started: \(newLeader.name)")
             }
         )
+    }
+
+    private func startPeer(leaderDevice: Device, app: ClusterSetupAssistantApp) {
+        // Skip if this device is somehow seeing itself
+        if leaderDevice.id == app.discoveryService.leaderID { return }
+        if leaderDevice.name == Host.current().localizedName { return }
+
+        DispatchQueue.main.async {
+            ClusterState.shared.isConnectedAsPeer = true
+        }
+
+        let params = NWParameters.tcp
+        params.includePeerToPeer = true
+        params.prohibitedInterfaceTypes = [.wiredEthernet]
+
+        let connection = NWConnection(to: leaderDevice.endpoint, using: params)
+        let localNodeID = UUID().uuidString
+
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready:
+                print("[DEBUG] Peer TCP ready — joining cluster")
+                let newPeer = ClusterPeer(
+                    connection: connection,
+                    nodeID: localNodeID,
+                    onDisconnect: {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            guard let self, app.leaderHolder.leader == nil else { return }
+                            if let leader = app.discoveryService.devices.first(where: { $0.isLeader }) {
+                                self.startPeer(leaderDevice: leader, app: app)
+                            }
+                        }
+                    }
+                )
+                newPeer.setNavigationManager(app.navigationManager)
+                newPeer.setPythonEnvironment(app.pythonEnvironment)
+                newPeer.start()
+            case .failed(let error):
+                print("[DEBUG] Peer connection failed: \(error)")
+                DispatchQueue.main.async {
+                    ClusterState.shared.isConnectedAsPeer = false
+                }
+            default:
+                break
+            }
+        }
+
+        connection.start(queue: .main)
     }
 }
 
