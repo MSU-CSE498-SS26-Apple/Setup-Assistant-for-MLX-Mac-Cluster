@@ -131,7 +131,6 @@ struct DashboardView: View {
     @State private var leader: ClusterLeader?
     @State private var peer: ClusterPeer?
     @State private var statusText: String = "Not connected"
-    
     @Environment(\.openWindow) private var openWindow
     
     @State var nodeState: NodeState = .ready
@@ -388,7 +387,11 @@ struct DashboardView: View {
         }
         .frame(width: 290)
         .onAppear {
+            print("[DEBUG] DashboardView onAppear fired")
             startIfNeeded()
+            print("[DEBUG] Calling openWindow(id: setup)")
+            openWindow(id: "setup")
+            print("[DEBUG] openWindow called")
         }
         .onChange(of: discoveryService.devices) { _, newDevices in
             guard peer == nil, leader == nil else { return }
