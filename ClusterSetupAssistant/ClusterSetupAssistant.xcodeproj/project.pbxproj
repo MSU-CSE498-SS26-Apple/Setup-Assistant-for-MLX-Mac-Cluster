@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		395707FE2F79F19C001A8683 /* Helper in Resources */ = {isa = PBXBuildFile; fileRef = 395707E92F79EE18001A8683 /* Helper */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		395707FC2F79F189001A8683 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A9CECB052F2BE1F8001B1274 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 395707E82F79EE18001A8683;
+			remoteInfo = Helper;
+		};
 		A9CECB1B2F2BE1FA001B1274 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A9CECB052F2BE1F8001B1274 /* Project object */;
@@ -23,13 +34,67 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		395707E72F79EE18001A8683 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = /usr/share/man/man1/;
+			dstSubfolderSpec = 0;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+		};
+		395707F92F79F13A001A8683 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		395707E92F79EE18001A8683 /* Helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = Helper; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClusterSetupAssistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB1A2F2BE1FA001B1274 /* ClusterSetupAssistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterSetupAssistantUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		395707F72F79F0E5001A8683 /* Exceptions for "Helper" folder in "ClusterSetupAssistant" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				HelperProtocol.swift,
+			);
+			target = A9CECB0C2F2BE1F8001B1274 /* ClusterSetupAssistant */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		395707FB2F79F14D001A8683 /* Exceptions for "Helper" folder in "Copy Files" phase from "ClusterSetupAssistant" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			attributesByRelativePath = {
+				edu.msu.cse.capstone.ClusterSetupAssistant.Helper.plist = (CodeSignOnCopy, );
+			};
+			buildPhase = 395707F92F79F13A001A8683 /* CopyFiles */;
+			membershipExceptions = (
+				edu.msu.cse.capstone.ClusterSetupAssistant.Helper.plist,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		395707EA2F79EE18001A8683 /* Helper */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				395707F72F79F0E5001A8683 /* Exceptions for "Helper" folder in "ClusterSetupAssistant" target */,
+				395707FB2F79F14D001A8683 /* Exceptions for "Helper" folder in "Copy Files" phase from "ClusterSetupAssistant" target */,
+			);
+			path = Helper;
+			sourceTree = "<group>";
+		};
 		A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ClusterSetupAssistant;
@@ -48,6 +113,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		395707E62F79EE18001A8683 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A9CECB0A2F2BE1F8001B1274 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -78,6 +150,7 @@
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
 				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
 				A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
+				395707EA2F79EE18001A8683 /* Helper */,
 				A9CECB0E2F2BE1F8001B1274 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -88,6 +161,7 @@
 				A9CECB0D2F2BE1F8001B1274 /* ClusterSetupAssistant.app */,
 				A9CECB1A2F2BE1FA001B1274 /* ClusterSetupAssistantTests.xctest */,
 				A9CECB242F2BE1FA001B1274 /* ClusterSetupAssistantUITests.xctest */,
+				395707E92F79EE18001A8683 /* Helper */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -95,17 +169,41 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		395707E82F79EE18001A8683 /* Helper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 395707EF2F79EE18001A8683 /* Build configuration list for PBXNativeTarget "Helper" */;
+			buildPhases = (
+				395707E52F79EE18001A8683 /* Sources */,
+				395707E62F79EE18001A8683 /* Frameworks */,
+				395707E72F79EE18001A8683 /* CopyFiles */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				395707EA2F79EE18001A8683 /* Helper */,
+			);
+			name = Helper;
+			packageProductDependencies = (
+			);
+			productName = Helper;
+			productReference = 395707E92F79EE18001A8683 /* Helper */;
+			productType = "com.apple.product-type.tool";
+		};
 		A9CECB0C2F2BE1F8001B1274 /* ClusterSetupAssistant */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A9CECB2E2F2BE1FA001B1274 /* Build configuration list for PBXNativeTarget "ClusterSetupAssistant" */;
 			buildPhases = (
 				A9CECB092F2BE1F8001B1274 /* Sources */,
 				A9CECB0A2F2BE1F8001B1274 /* Frameworks */,
-				A9CECB0B2F2BE1F8001B1274 /* Resources */,
+				846D99692F3AD56300C51C43 /* Resources */,
+				395707F92F79F13A001A8683 /* CopyFiles */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				395707FD2F79F189001A8683 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
@@ -144,7 +242,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A9CECB342F2BE1FA001B1274 /* Build configuration list for PBXNativeTarget "ClusterSetupAssistantUITests" */;
 			buildPhases = (
-				A9CECB202F2BE1FA001B1274 /* Sources */,
 				A9CECB212F2BE1FA001B1274 /* Frameworks */,
 				A9CECB222F2BE1FA001B1274 /* Resources */,
 			);
@@ -173,6 +270,9 @@
 				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
+					395707E82F79EE18001A8683 = {
+						CreatedOnToolsVersion = 26.2;
+					};
 					A9CECB0C2F2BE1F8001B1274 = {
 						CreatedOnToolsVersion = 26.2;
 					};
@@ -203,15 +303,17 @@
 				A9CECB0C2F2BE1F8001B1274 /* ClusterSetupAssistant */,
 				A9CECB192F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
 				A9CECB232F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
+				395707E82F79EE18001A8683 /* Helper */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A9CECB0B2F2BE1F8001B1274 /* Resources */ = {
+		846D99692F3AD56300C51C43 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				395707FE2F79F19C001A8683 /* Helper in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -232,6 +334,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		395707E52F79EE18001A8683 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A9CECB092F2BE1F8001B1274 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -246,16 +355,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A9CECB202F2BE1FA001B1274 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		395707FD2F79F189001A8683 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 395707E82F79EE18001A8683 /* Helper */;
+			targetProxy = 395707FC2F79F189001A8683 /* PBXContainerItemProxy */;
+		};
 		A9CECB1C2F2BE1FA001B1274 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A9CECB0C2F2BE1F8001B1274 /* ClusterSetupAssistant */;
@@ -269,6 +376,36 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		395707ED2F79EE18001A8683 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_OUTPUT_FORMAT = binary;
+				PRODUCT_BUNDLE_IDENTIFIER = edu.msu.cse.capstone.ClusterSetupAssistant.Helper;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		395707EE2F79EE18001A8683 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_OUTPUT_FORMAT = binary;
+				PRODUCT_BUNDLE_IDENTIFIER = edu.msu.cse.capstone.ClusterSetupAssistant.Helper;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 		A9CECB2C2F2BE1FA001B1274 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -392,18 +529,23 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/EmbeddedRuntime",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 15.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = edu.msu.cse.capstone.ClusterSetupAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -422,18 +564,23 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/EmbeddedRuntime",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 15.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = edu.msu.cse.capstone.ClusterSetupAssistant;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -526,6 +673,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		395707EF2F79EE18001A8683 /* Build configuration list for PBXNativeTarget "Helper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				395707ED2F79EE18001A8683 /* Debug */,
+				395707EE2F79EE18001A8683 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A9CECB082F2BE1F8001B1274 /* Build configuration list for PBXProject "ClusterSetupAssistant" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

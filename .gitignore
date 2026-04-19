@@ -219,8 +219,24 @@ __marimo__/
 .DS_Store
 **/.DS_Store
 
+# Xcode user-specific files
+*.xcuserstate
+xcuserdata/
 
-# Xcode user data
-**/xcuserdata/
-**/*.xcuserstate
-**/xcschememanagement.plist
+# Xcode build artifacts
+DerivedData/
+build/
+
+# Xcode workspace settings
+*.xccheckout
+*.xcscmblueprint
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+#Python framework
+Python.framework/
+Contents/Frameworks/Python.framework/
+*.app/
+**/Contents/Frameworks/
