@@ -198,7 +198,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 newPeer.setNavigationManager(app.navigationManager)
                 newPeer.setPythonEnvironment(app.pythonEnvironment)
-                self.peer = newPeer  // retain it so ARC doesn't deallocate
+                self.peer = newPeer  // retain so ARC doesn't deallocate
+
+                // Wire up notification handlers so UI actions on this device
+                // correctly forward to the leader via this peer connection.
+                // DashboardView's own peer property is nil since we manage it here.
+                NotificationCenter.default.addObserver(
+                    forName: .requestLaunch,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    guard
+                        let folderURL = note.userInfo?["folderURL"] as? URL,
+                        let entryPointURL = note.userInfo?["entryPointURL"] as? URL
+                    else { return }
+                    let profile = note.userInfo?["profile"] as? MemoryProfile ?? .balanced
+                    self?.peer?.requestLaunch(folderURL: folderURL, entryPointURL: entryPointURL, profile: profile)
+                }
+
+                NotificationCenter.default.addObserver(
+                    forName: .requestContinue,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.peer?.requestContinue()
+                }
+
                 newPeer.start()
 
             case .failed(let error):
