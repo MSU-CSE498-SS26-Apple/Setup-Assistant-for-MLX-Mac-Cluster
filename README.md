@@ -111,8 +111,6 @@ git clone <your-repo-url>
 cd ClusterSetupAssistant
 ```
 
-Then continue with:
-
 ### 2. Open the project in Xcode
 Open the project file in Xcode.
 
