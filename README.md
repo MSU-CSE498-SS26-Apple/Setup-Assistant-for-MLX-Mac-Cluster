@@ -1,6 +1,6 @@
-# Cluster Setup Assistant
+# Setup Assistant for MLX Mac Cluster
 
-Cluster Setup Assistant is a macOS application that simplifies the process of discovering, visualizing, and launching distributed MLX workloads across multiple Mac devices. It is designed to make small-scale distributed computing more accessible for demos, experimentation, and educational use.
+Setup Assistant for MLX Mac Cluster is a macOS application that simplifies the process of discovering, visualizing, and launching distributed MLX workloads across multiple Mac devices. It is designed to make small-scale distributed computing more accessible for demos, experimentation, and educational use.
 
 The app automatically detects nearby Macs participating in the cluster, builds a live topology graph based on connectivity, and provides a guided workflow for launching Python-based MLX jobs across connected devices.
 
@@ -19,7 +19,7 @@ The app automatically detects nearby Macs participating in the cluster, builds a
 
 ## Overview
 
-Distributed computing can be difficult to demonstrate in a simple and visual way, especially when setup requires manual configuration across multiple machines. Cluster Setup Assistant addresses this by combining device discovery, topology visualization, environment validation, and distributed job launching into one interface.
+Distributed computing can be difficult to demonstrate in a simple and visual way, especially when setup requires manual configuration across multiple machines. Setup Assistant addresses this by combining device discovery, topology visualization, environment validation, and distributed job launching into one interface.
 
 This project is especially useful for:
 - teaching distributed systems concepts
@@ -71,7 +71,7 @@ This project is especially useful for:
 
 ## Motivation
 
-This project was created to make distributed computing on Macs easier to demonstrate and understand. Rather than manually configuring multiple devices one by one, Cluster Setup Assistant gives users a visual and guided experience for building a small cluster.
+This project was created to make distributed computing on Macs easier to demonstrate and understand. Rather than manually configuring multiple devices one by one, Setup Assistant gives users a visual and guided experience for building a small cluster.
 
 For educators, it helps turn distributed systems concepts into something interactive and visible. For developers, it reduces setup friction when experimenting with MLX across multiple Apple Silicon devices.
 
@@ -103,6 +103,12 @@ For educators, it helps turn distributed systems concepts into something interac
 ---
 
 ## Installation
+
+To use Setup Assistant, each participating Mac should have Python 3 and MLX installed.  
+
+To build the app from the source code, refer to the following steps:
+
+### Running from Source
 
 ### 1. Clone the repository
 
@@ -224,8 +230,9 @@ Then verify with python3 -c "import mlx"
 
 ## Future Work
 
-* Currently, the MLX Cluster Setup Assistant only supports ring backend. To further expand, other backends such as JACCL, NCCL, and MPI will be supported.
-* Enabling RDMA for low latency communication 
+* Currently, Setup Assistant only supports ring backend
+* Future versions of the app will support other backends such as JACCL, NCCL, and MPI
+* Enabling RDMA for low latency communication, which is needed for JACCL
 
 ---
 
