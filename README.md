@@ -106,10 +106,10 @@ For educators, it helps turn distributed systems concepts into something interac
 
 ### 1. Clone the repository
 
-type three backticks, then bash
+```bash
 git clone <your-repo-url>
 cd ClusterSetupAssistant
-type three backticks again
+```
 
 Then continue with:
 
@@ -125,21 +125,21 @@ Build the app and run it on each Mac that should participate in the cluster.
 
 Make sure Python 3 is installed:
 
-type three backticks, then bash
+```bash
 python3 --version
-type three backticks
+```
 
 Install MLX if needed:
 
-type three backticks, then bash
+```bash
 pip install mlx
-type three backticks
+```
 
 Verify MLX installation:
 
-type three backticks, then bash
+```bash
 python3 -c "import mlx"
-type three backticks
+```
 
 The app checks for Python and MLX automatically before launching distributed jobs.
 
