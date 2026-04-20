@@ -114,8 +114,9 @@ To build the app from the source code, refer to the following steps:
 
 ```bash
 git clone <your-repo-url>
-cd ClusterSetupAssistant
+cd <your-repo-name>
 ```
+> Note: Replace placeholder repo URL and name when the public GitHub repo is created
 
 ### 2. Open the project in Xcode
 Open the project file in Xcode.
