@@ -8,9 +8,9 @@
 import Foundation
 
 enum MemoryProfile: String, CaseIterable, Identifiable {
-    case highPerformance = "High Performance"
-    case balanced = "Balanced"
     case conserve = "Conserve Resources"
+    case balanced = "Balanced"
+    case highPerformance = "High Performance"
     
     var id: String { self.rawValue }
 
