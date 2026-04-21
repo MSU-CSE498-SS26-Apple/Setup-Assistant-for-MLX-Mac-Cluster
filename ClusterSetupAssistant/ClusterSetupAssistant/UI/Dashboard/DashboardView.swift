@@ -553,10 +553,13 @@ struct DashboardView: View {
     
     private func updateWarningsAndTips() {
         Task {
-            isLoadingWarnings = true
+            await MainActor.run {
+                isLoadingWarnings = true
+            }
+            
             var warningList: [WarningTip] = []
             
-            // macOS check
+            // macOS checks
                 let outdated = await findOutdatedMacOSDevicesAsync()
                 let outdatedDevices = outdated.outdatedDevices
                 let latestVer = outdated.latestVer
@@ -637,6 +640,29 @@ struct DashboardView: View {
                         )
                     }
                     
+                    // mismatch versions between nodes check
+//                    if devices.devices.count > 1 {
+//                        if MLXMismatch(interpreter: selectedInterpreter) {
+//                            warningList.append(
+//                                WarningTip(
+//                                    id: "MLX_mismatch_\(selectedInterpreter.displayName)",
+//                                    type: .tip,
+//                                    message: "Install the same MLX version across nodes to optimize MLX performance."
+//                                )
+//                            )
+//                        }
+//                        
+//                        if PythonMismatch(interpreter: selectedInterpreter) {
+//                            warningList.append(
+//                                WarningTip(
+//                                    id: "Python_mismatch_\(selectedInterpreter.displayName)",
+//                                    type: .tip,
+//                                    message: "Install the same Python version across nodes to optimize MLX performance."
+//                                )
+//                            )
+//                        }
+//                    }
+                    
                     
                     // check mlx backend
                     if mlxBackendInfo == nil || isCheckingBackend == false {
@@ -686,8 +712,9 @@ struct DashboardView: View {
                     )
                 )
             }
-            isLoadingWarnings = false
+            
             await MainActor.run {
+                isLoadingWarnings = false
                 warningsAndTips = warningList.filter { !ignoredWarnings.contains($0.id) }
             }
         }
@@ -703,7 +730,7 @@ struct DashboardView: View {
         }
     }
     
-    // compatible but not latest macOS
+    // checks for compatible but not latest macOS
     private func findOutdatedMacOSDevices() -> (outdatedDevices: [DeviceInfo], latestVer: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
@@ -717,7 +744,18 @@ struct DashboardView: View {
         
         do {
             try process.run()
-            process.waitUntilExit()
+            
+            let timeout: TimeInterval = 15
+            let start = Date()
+            
+            while process.isRunning {
+                if Date().timeIntervalSince(start) > timeout {
+                    print("softwareupdate retrieval timed out-- using 26.4.1 as most recent update")
+                    process.terminate()
+                    break
+                }
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
+            }
             
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             let output = String(data: data, encoding: .utf8) ?? ""
@@ -762,14 +800,15 @@ struct DashboardView: View {
         }
         
         // use latest version or fall back
-        let latestVersion = latestVersionTuple ?? (major: 26, minor: 4, patch: 0)
+        let fallbackVersion = (major: 26, minor: 4, patch: 1)
+        let latestVersion = latestVersionTuple ?? fallbackVersion
         
         if latestVersionTuple == nil {
-            print("Could not determine latest macOS version from softwareupdate, falling back to 26.4.0")
+            print("Could not determine latest macOS version from softwareupdate, falling back to 26.4.1")
         }
         
         // latest verion to print in warnings sections
-        let latestVerStr = latestVersionString ?? "26.4"
+        let latestVerStr = latestVersionString ?? "26.4.1"
         
         
         let minimumVersion = (major: 26, minor: 2, patch: 0)
@@ -807,6 +846,7 @@ struct DashboardView: View {
         return (outdated, latestVerStr)
     }
     
+    // check for macOS mismatch between devices
     private func MacOSMismatch() -> Bool{
         if devices.devices.isEmpty {
             return false
@@ -824,6 +864,7 @@ struct DashboardView: View {
     
     // MARK: MLX Tests
     
+    // programmatically retrieve latest MLX version
     private func getLatestMLXVersion() async -> String? {
         let urlString = "https://pypi.org/pypi/mlx/json"
         guard let url = URL(string: urlString) else {
@@ -847,6 +888,7 @@ struct DashboardView: View {
         return nil
     }
     
+    // check if device can use metal
     private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
         print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
         
@@ -896,6 +938,7 @@ struct DashboardView: View {
         return (metalAvailable, deviceName)
     }
     
+    // check for MLX version mismatch between devices
     func MLXMismatch(interpreter: PythonInterpreter)-> Bool {
         let currMLX = interpreter.mlxVersion
         
@@ -925,6 +968,7 @@ struct DashboardView: View {
     
     // MARK: Python Tests
     
+    // return the best python version for a version of MLX
     func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
         let components = mlxVersion.split(separator: ".").map(String.init)
         guard components.count >= 2,
@@ -946,6 +990,7 @@ struct DashboardView: View {
         return (min: "3.10", recommended: "3.11", max: "3.12")
     }
 
+    // check if the installed python is compatible with the installed MLX
     func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
         guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
             return (false, "Could not determine compatibility")
@@ -978,6 +1023,7 @@ struct DashboardView: View {
         }
     }
     
+    // check for python version mismatches between nodes
     func PythonMismatch(interpreter: PythonInterpreter)-> Bool {
         let currPython = interpreter.version
         
