@@ -424,7 +424,7 @@ struct LaunchView: View {
                     
                     NavigationLink(destination: ClusterMonitorView()) {
                         HStack(spacing: 6) {
-                            Image(systemName: "server.rack")
+                            Image(systemName: "chart.xyaxis.line")
                                 .font(.system(size: 13))
                             Text("Cluster Health")
                         }
