@@ -37,10 +37,6 @@ final class PythonEnvironment {
         installations.contains { $0.mlxAvailable }
     }
 
-    var interpretersWithMLX: [PythonInterpreter] {
-        installations.filter { $0.mlxAvailable }
-    }
-
     init() {
         Task {
             await discoverInterpreters()
@@ -83,14 +79,6 @@ final class PythonEnvironment {
                 selectedInterpreter = mlxInterpreter
             }
         }
-    }
-
-    /// Returns an updated copy of `interpreter` with its MLX availability checked.
-    @MainActor
-    func checkMLXForInterpreter(_ interpreter: PythonInterpreter) async -> PythonInterpreter {
-        let discovery = PythonInterpreterDiscovery()
-        let (available, version) = discovery.checkMLX(at: interpreter.resolvedExecutablePath)
-        return interpreter.withMLXInfo(available: available, version: version)
     }
 
     private func onInterpreterChanged(_ interpreter: PythonInterpreter) {

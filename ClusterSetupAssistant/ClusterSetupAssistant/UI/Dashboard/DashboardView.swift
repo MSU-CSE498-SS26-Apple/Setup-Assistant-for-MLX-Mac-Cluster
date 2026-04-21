@@ -637,31 +637,6 @@ struct DashboardView: View {
                         )
                     }
                     
-                    // check mlx and python mismatches
-//                    if devices.devices.count > 1 {
-//                        let mlxMismatch = MLXMismatch(interpreter: selectedInterpreter)
-//                        
-//                        if MLXMismatch(interpreter: selectedInterpreter) {
-//                            warningList.append(
-//                                WarningTip(
-//                                    id: "MLX_mimatch_\((selectedInterpreter.displayName))",
-//                                    type: .tip,
-//                                    message: "Install the same MLX version across nodes to optimize MLX performance."
-//                                )
-//                            )
-//                        }
-//                        
-//                        if PythonMismatch(interpreter: selectedInterpreter) {
-//                            warningList.append(
-//                                WarningTip(
-//                                    id: "Python_mimatch_\((selectedInterpreter.displayName))",
-//                                    type: .tip,
-//                                    message: "Install the same Python version across nodes to optimize MLX performance."
-//                                )
-//                            )
-//                        }
-//                    }
-                    
                     
                     // check mlx backend
                     if mlxBackendInfo == nil || isCheckingBackend == false {
@@ -870,57 +845,6 @@ struct DashboardView: View {
         }
         
         return nil
-    }
-    
-    private func findHighestInstalledMLXVersion() -> (version: String?, interpreters: [PythonInterpreter]) {
-        
-        // testing
-        // return ("0.30.0",[])
-        
-        var highestVersion: (major: Int, minor: Int, patch: Int)?
-        var interpretersWithHighest: [PythonInterpreter] = []
-        
-        for interpreter in pythonEnvironment.installations {
-            guard interpreter.mlxAvailable,
-                  let versionString = interpreter.mlxVersion,
-                  versionString != "installed" else {
-                continue
-            }
-            
-            let components = versionString.split(separator: ".").map(String.init)
-            
-            guard components.count >= 2,
-                  let major = Int(components[0]),
-                  let minor = Int(components[1]) else {
-                continue
-            }
-            
-            let patch = components.count > 2 ? Int(components[2]) ?? 0 : 0
-            
-            // get highest
-            if let currentHighest = highestVersion {
-                if major > currentHighest.major {
-                    highestVersion = (major, minor, patch)
-                    interpretersWithHighest = [interpreter]
-                } else if major == currentHighest.major && minor > currentHighest.minor {
-                    highestVersion = (major, minor, patch)
-                    interpretersWithHighest = [interpreter]
-                } else if major == currentHighest.major && minor == currentHighest.minor && patch > currentHighest.patch {
-                    highestVersion = (major, minor, patch)
-                    interpretersWithHighest = [interpreter]
-                } else if major == currentHighest.major && minor == currentHighest.minor && patch == currentHighest.patch {
-                    interpretersWithHighest.append(interpreter)
-                }
-            } else {
-                highestVersion = (major, minor, patch)
-                interpretersWithHighest = [interpreter]
-            }
-        }
-        
-        let versionString = highestVersion.map { "\($0.major).\($0.minor).\($0.patch)" }
-        return (versionString, interpretersWithHighest)
-        
-        
     }
     
     private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {

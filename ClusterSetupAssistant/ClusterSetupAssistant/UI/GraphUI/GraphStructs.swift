@@ -66,18 +66,6 @@ extension CGRect {
     }
 }
 
-struct OldNode: Identifiable {
-    var id: UUID = UUID()
-    var title: String
-    var frame: CGRect
-}
-
-struct OldEdge: Identifiable {
-    var id: UUID = UUID()
-    var source: Node.ID
-    var destination: Node.ID
-}
-
 struct Node: Codable, Identifiable {
     var id: UUID { hostUUID }
     var index: Int

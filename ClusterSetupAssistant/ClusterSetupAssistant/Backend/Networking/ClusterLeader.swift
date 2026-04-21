@@ -350,13 +350,11 @@ final class ClusterLeader {
             case "request_launch_screen":
                 guard let nodeID = json["node_id"] as? String else { return }
                 print("[ClusterLeader] Received request_launch_screen from \(nodeID)")
-                //self.broadcastLaunchScreen(by: nodeID)
                 self.broadcastViewChange(to: .launch, pressedBy: nodeID)
                 
             case "request_graph_screen":
                 guard let nodeID = json["node_id"] as? String else { return }
                 print("[ClusterLeader] Received request_graph_screen from \(nodeID)")
-                //self.broadcastLaunchScreen(by: nodeID)
                 self.broadcastViewChange(to: .graph, pressedBy: nodeID)
             
             case "launch_request":
@@ -429,23 +427,6 @@ final class ClusterLeader {
         }
         
         print("[ClusterLeader] Broadcasted continue_pressed by \(nodeID)")
-    }
-    
-    func broadcastLaunchScreen(by nodeID: String) {
-        let message: [String: Any] = [
-            "type": "launch_screen",
-            "node_id": nodeID
-        ]
-        for (connection, _) in connectedPeers {
-            guard let connection else { continue }
-            sendJSON(message, over: connection)
-        }
-
-        if nodeID != self.nodeID {
-            navigationManager?.navigateTo(.launch)
-        }
-        
-        print("[ClusterLeader] Broadcasted launch_screen by \(nodeID)")
     }
 
     private func broadcastClusterState() {
@@ -1483,32 +1464,6 @@ final class ClusterLeader {
         return assets
     }
     
-    // MARK: - Topology
-
-    private func buildCablePairs(
-        from tbHosts: [TBHost]
-    ) -> [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] {
-
-        let sorted = tbHosts.sorted { $0.hostUUID < $1.hostUUID }
-        var pairs: [(rankA: Int, ifaceA: String, rankB: Int, ifaceB: String)] = []
-
-        for (rankA, hostA) in sorted.enumerated() {
-            for portA in hostA.ports {
-                guard let connectedToUUID = portA.connectedToUUID else { continue }
-                for (rankB, hostB) in sorted.enumerated() {
-                    if rankB <= rankA { continue }
-                    for portB in hostB.ports {
-                        guard let back = portB.connectedToUUID else { continue }
-                        if portB.portUUID == connectedToUUID && back == portA.portUUID {
-                            pairs.append((rankA, portA.interface, rankB, portB.interface))
-                        }
-                    }
-                }
-            }
-        }
-
-        return pairs
-    }
     // MARK: Interpreter
     
     func setPythonEnvironment(_ pythonEnv: PythonEnvironment) {
