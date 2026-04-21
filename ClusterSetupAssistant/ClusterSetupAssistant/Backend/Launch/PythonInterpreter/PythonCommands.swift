@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// Python menu bar commands
+/// Adds a **Python** menu to the macOS menu bar for selecting an interpreter and refreshing installations.
 struct PythonCommands: Commands {
 
     @Bindable var pythonEnvironment: PythonEnvironment
@@ -27,9 +27,9 @@ struct PythonCommands: Commands {
                                 }
                                 Image(systemName: "exclamationmark.circle")
                             }
-                            
+
                             Spacer()
-                            
+
                             Text("Python \(interpreter.version) – \(interpreter.installRoot)")
                         }
                             .tag(Optional(interpreter))
@@ -39,14 +39,14 @@ struct PythonCommands: Commands {
                                    "MLX is not installed in this interpreter") :
                                   "Checking MLX availability...")
 
-                        
+
                     }
                 }
                 .pickerStyle(.inline)
             }
-            
+
             Divider()
-            
+
             Button("Refresh Interpreters and MLX installations") {
                 let _ = pythonEnvironment.refreshIfNeeded()
             }

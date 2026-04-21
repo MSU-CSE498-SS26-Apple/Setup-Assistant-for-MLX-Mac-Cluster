@@ -14,7 +14,7 @@ import ServiceManagement
 private let kServiceType = "_csa._tcp"
 private let kAppName     = "Cluster Setup Assistant"
 
-// Represents a single peer discovered on the local network.
+/// A peer discovered on the local network via Bonjour.
 struct Device: Identifiable, Hashable {
 
     let id: String
@@ -31,8 +31,10 @@ struct Device: Identifiable, Hashable {
     }
 }
 
-// Advertises this device and discovers peers via Bonjour.
-// Instantiating once at the app level and pass through the environment.
+/// Advertises this device and discovers peers via Bonjour over Wi-Fi peer-to-peer.
+///
+/// Instantiate once at app startup and pass through the SwiftUI environment.
+/// Discovery starts automatically on `init()`
 @Observable
 final class DiscoveryService {
 
@@ -95,11 +97,12 @@ final class DiscoveryService {
         }
         self.discoveryMonitor?.start()
     }
-    
-    func start() {
-        Logger.discovery.info("[DiscoveryService] start() called — no-op, already running from init()")
-    }
 
+    /// Re-advertises this device as the cluster leader and begins accepting TCP peer connections.
+    ///
+    /// Tears down the existing Bonjour listener, restarts it with `ldr=1` in the TXT record,
+    /// then calls `onReady` once the listener is live and `onConnection` for each incoming peer.
+    /// Subsequent calls while a transition is already in progress are ignored.
     func becomeLeader(
         onConnection: ((NWConnection) -> Void)? = nil,
         onReady: (() -> Void)? = nil

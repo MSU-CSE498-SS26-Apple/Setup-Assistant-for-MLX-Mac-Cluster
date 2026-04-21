@@ -434,16 +434,6 @@ struct DashboardView: View {
             .frame(width: 290, height: 300)
         }
 
-    
-    
-    func startIfNeeded() {
-        guard !hasStartedDiscovery else { return }
-        hasStartedDiscovery = true
-
-        discoveryService.start()
-        connect()
-    }
-
     func connect() {
         statusText = "Searching for cluster leader..."
 

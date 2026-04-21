@@ -5,7 +5,11 @@
 //  Created by Marco Antonio de Oliveira Batista on 2/18/26.
 //
 
-enum MacIdentifier{
+/// Maps Apple hardware model strings to `[humanReadableName, imageAssetName]`.
+///
+/// Used by the UI to display the correct device name and image for each cluster node.
+/// The image asset name corresponds to an asset in the app's asset catalog.
+enum MacIdentifier {
     static var identifier: [String : [String]] = {
         [
             "iMac9,1": ["iMac (20-inch / 24-inch, Early 2009)", "iMac"],

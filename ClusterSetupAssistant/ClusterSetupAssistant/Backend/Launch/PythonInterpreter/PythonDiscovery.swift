@@ -9,6 +9,9 @@ import Foundation
 
 // MARK: - Models
 
+/// A Python interpreter installation discovered on the local machine.
+///
+/// Produced by ``PythonInterpreterDiscovery`` and managed by ``PythonEnvironment``.
 public struct PythonInterpreter: Hashable, Identifiable, Comparable {
     public var id: String { resolvedExecutablePath }
 
@@ -20,22 +23,23 @@ public struct PythonInterpreter: Hashable, Identifiable, Comparable {
     public let minor: Int
     public let patch: Int
     public let source: InterpreterSource
-    
+
     public private(set) var mlxAvailable: Bool = false
     public private(set) var mlxVersion: String?
+    /// `false` until an MLX availability check has been run for this interpreter.
     public private(set) var mlxCheckCompleted: Bool = false
-
 
     public var displayName: String {
         "Python \(version) - \(installRoot)"
     }
-    
+
     public static func < (lhs: Self, rhs: Self) -> Bool {
         if lhs.major != rhs.major { return lhs.major < rhs.major }
         if lhs.minor != rhs.minor { return lhs.minor < rhs.minor }
         return lhs.patch < rhs.patch
     }
-    
+
+    /// Returns a copy of this interpreter with MLX availability fields populated.
     public func withMLXInfo(available: Bool, version: String?) -> PythonInterpreter {
         var copy = self
         copy.mlxAvailable = available
@@ -43,7 +47,8 @@ public struct PythonInterpreter: Hashable, Identifiable, Comparable {
         copy.mlxCheckCompleted = true
         return copy
     }
-    
+
+    /// Short status string for use in the interpreter picker (e.g. `"MLX 0.22.0"` or `"MLX not installed"`).
     public var mlxStatusText: String {
         guard mlxCheckCompleted else { return "Checking MLX..." }
         if mlxAvailable {
@@ -55,9 +60,9 @@ public struct PythonInterpreter: Hashable, Identifiable, Comparable {
             return "MLX not installed"
         }
     }
-
 }
 
+/// Where a Python interpreter was installed from.
 public enum InterpreterSource: Hashable {
     case system
     case homebrew
@@ -71,8 +76,9 @@ public enum InterpreterSource: Hashable {
 // MARK: - Discovery
 
 /// Discovers Python interpreters by scanning PATH, known install roots, framework versions,
-/// and conda environments. All work is synchronous
-/// For async use `PythonEnvironment`
+/// and conda environments. Work is synchronous.
+///
+/// For async use, see ``PythonEnvironment``.
 public final class PythonInterpreterDiscovery {
     private static let minimumMajor = 3
     private static let minimumMinor = 10
@@ -80,6 +86,7 @@ public final class PythonInterpreterDiscovery {
 
     public init() {}
 
+    /// Returns all valid Python 3.10+ interpreters found on this machine, deduplicated and sorted newest-first.
     public func discover() -> [PythonInterpreter] {
         let condaEnvs = scanCondaEnvironments()
 
@@ -98,7 +105,7 @@ public final class PythonInterpreterDiscovery {
                 print("[PythonDiscovery] Skipped \(path): \(reason)")
             }
         }
-        
+
         var seen = Set<String>()
         return results
             .filter { seen.insert($0.resolvedExecutablePath).inserted }.sorted().reversed()
@@ -350,61 +357,61 @@ private extension PythonInterpreterDiscovery {
 // MARK: - MLX Detection
 
 extension PythonInterpreterDiscovery {
-    
-    // Check if a specific Python interpreter has MLX installed
+
+    /// Returns whether MLX is available in the given interpreter, along with its version string.
     public func checkMLX(for interpreter: PythonInterpreter) -> (available: Bool, version: String?) {
         return checkMLX(at: interpreter.resolvedExecutablePath)
     }
-    
-    // Check MLX at a specific Python path
+
+    /// Runs `import mlx.core` in the interpreter at `path` and returns its availability and version.
     public func checkMLX(at path: String) -> (available: Bool, version: String?) {
         print("[MLX Check] Checking MLX at path: \(path)")
-        
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["-c", "import mlx.core as mx; print(mx.__version__)"]
-        
+
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        
+
         do {
             try process.run()
             process.waitUntilExit()
-            
+
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             let output = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            
+
             if process.terminationStatus == 0 && !output.isEmpty {
                 print("[MLX Check] Found MLX version: \(output)")
                 return (true, output)
             }
-            
+
             // check for error
             let errorData = pipe.fileHandleForReading.readDataToEndOfFile()
             let errorOutput = String(data: errorData, encoding: .utf8) ?? ""
             if !errorOutput.isEmpty {
                 print("[MLX Check] Error output: \(errorOutput)")
             }
-            
+
         } catch {
             print("[MLX Check] Failed to run process: \(error)")
         }
-        
+
         print("[MLX Check] MLX not found at path: \(path)")
         return (false, nil)
     }
-    
-    // check MLX for multiple interpreters
+
+    /// Runs an MLX check for each interpreter and returns updated copies with results filled in.
     public func checkMLXForInterpreters(_ interpreters: [PythonInterpreter]) -> [PythonInterpreter] {
         return interpreters.map { interpreter in
             let (available, version) = checkMLX(at: interpreter.resolvedExecutablePath)
             return interpreter.withMLXInfo(available: available, version: version)
         }
     }
-    
-    // discovery + MLX check
+
+    /// Convenience that calls ``discover()`` then ``checkMLXForInterpreters(_:)`` in one step.
     public func discoverWithMLX() -> [PythonInterpreter] {
         let interpreters = discover()
         return checkMLXForInterpreters(interpreters).sorted().reversed()
