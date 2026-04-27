@@ -4,13 +4,16 @@
 //
 //  Created by Madhur Varshney on 1/25/26.
 //
-//  This is the main screen for node discovery and where everything dynamic happens.
-//
 
 import SwiftUI
 import Network
 import AppKit
 
+/// The main screen for device discovery and cluster assembly.
+///
+/// Shows discovered devices and transitions to the Thunderbolt topology graph
+/// once the user taps Continue. Also serves as the `NavigationStack` root,
+/// pushing ``LaunchView`` or ``PeerLaunchView`` when the cluster is ready.
 struct DiscoveryView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(Devices.self) var devices
@@ -21,7 +24,9 @@ struct DiscoveryView: View {
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
     
+    // Debounced graph rebuild, cancelled and rescheduled on rapid peer updates.
     @State private var graphRebuildWorkItem: DispatchWorkItem?
+    // Locked in on first build so node order stays stable across rebuilds.
     @State private var frozenNodeOrder: [String]? = nil
     
     @Environment(AreNodesFound.self) private var areNodesFound
@@ -33,6 +38,9 @@ struct DiscoveryView: View {
     @State private var navigateToLaunch = false
     @State private var navigateToGraph = false
     
+    // MARK: - Topology Helpers
+
+    /// Returns device-pair descriptions for ring edges that are missing.
     private func missingRingConnections(graph: GraphModel) -> [String] {
         let nodes = graph.nodes
         let nodeCount = nodes.count
@@ -66,7 +74,6 @@ struct DiscoveryView: View {
         for i in 0..<nodeCount {
             let a = nodes[i]
             let b = nodes[(i + 1) % nodeCount]
-
             if !existingEdges.contains(edgeKey(a.hostUUID, b.hostUUID)) {
                 missing.append("\(a.deviceName) and \(b.deviceName)")
             }
@@ -75,34 +82,30 @@ struct DiscoveryView: View {
         return missing
     }
     
+    /// Returns `true` when every node has exactly 2 Thunderbolt connections (degree-2 ring).
+    ///
+    /// For a 2-node cluster, a single shared edge is sufficient.
     private func isRingTopology(graph: GraphModel, nodeCount: Int) -> Bool {
         if nodeCount <= 1 { return false }
+        if nodeCount == 2 { return graph.edges.count == 1 }
 
-        // 2-node: one connection between the two macs
-        if nodeCount == 2 {
-            return graph.edges.count == 1
-        }
-
-        // for 3+ nodes, a ring should have exactly N edges
         guard graph.edges.count == nodeCount else { return false }
 
         var degree = Array(repeating: 0, count: nodeCount)
-
         for edge in graph.edges {
             guard edge.from < nodeCount, edge.to < nodeCount else { return false }
             degree[edge.from] += 1
             degree[edge.to] += 1
         }
 
-        // every node in a ring should have degree 2
         return degree.allSatisfy { $0 == 2 }
     }
 
+    /// Returns the names of devices that have fewer Thunderbolt connections than required.
     private func devicesNeedingReconnect(graph: GraphModel, nodeCount: Int) -> [String] {
         guard nodeCount > 1 else { return [] }
 
         var degree = Array(repeating: 0, count: nodeCount)
-
         for edge in graph.edges {
             guard edge.from < nodeCount, edge.to < nodeCount else { continue }
             degree[edge.from] += 1
@@ -110,62 +113,48 @@ struct DiscoveryView: View {
         }
 
         if nodeCount == 2 {
-            return degree.enumerated()
-                .filter { $0.element < 1 }
-                .map { graph.nodes[$0.offset].deviceName }
+            return degree.enumerated().filter { $0.element < 1 }.map { graph.nodes[$0.offset].deviceName }
         }
-
-        return degree.enumerated()
-            .filter { $0.element < 2 }
-            .map { graph.nodes[$0.offset].deviceName }
+        return degree.enumerated().filter { $0.element < 2 }.map { graph.nodes[$0.offset].deviceName }
     }
     
+    // MARK: - State Helpers
+
+    /// `true` if this device is the one that pressed Continue (or no one has yet).
     private var canContinue: Bool {
         if let pressedBy = clusterState.continuePressedByNode {
             return clusterState.localNodeID == pressedBy
         }
-//        if fatalError {
-//            return false
-//        }
         return true
     }
     
+    /// `true` when this device should show the primary UI rather than the "waiting" state.
     private var showMain: Bool {
         if clusterState.continuePressedByNode == nil || clusterState.continuePressedByNode == clusterState.localNodeID {
-                return true
+            return true
         }
-        
         return false
     }
     
+    /// `true` when a blocking environment issue prevents the cluster from launching.
     private var fatalError: Bool {
-        if pythonEnvironment.installations.isEmpty {
-            return true
-        }
-        
-        if !pythonEnvironment.hasMLXAvailable {
-            return true
-        }
-        
+        if pythonEnvironment.installations.isEmpty { return true }
+        if !pythonEnvironment.hasMLXAvailable { return true }
         return false
     }
     
     private var incompatibleDevices: [DeviceInfo] { [] }
     
+    // MARK: - Continue Handlers
+
+    /// Broadcasts or posts a continue event depending on whether this device is the leader.
     private func handleContinuePressed() {
         let myID = clusterState.localNodeID ?? localNodeID
         if clusterState.isLeader || leaderholder.leader != nil {
             leaderholder.leader?.broadcastContinuePressed(by: myID)
         } else {
-            NotificationCenter.default.post(
-                name: .requestContinue,
-                object: nil,
-                userInfo: ["node_id": myID]
-            )
-            
-            DispatchQueue.main.async {
-                ClusterState.shared.continuePressedByNode = myID
-            }
+            NotificationCenter.default.post(name: .requestContinue, object: nil, userInfo: ["node_id": myID])
+            DispatchQueue.main.async { ClusterState.shared.continuePressedByNode = myID }
         }
     }
     
@@ -174,12 +163,7 @@ struct DiscoveryView: View {
         if clusterState.isLeader || leaderholder.leader != nil {
             leaderholder.leader?.leaderViewChanged(to: .launch)
         } else {
-            NotificationCenter.default.post(
-                name: .requestLaunchScreen,
-                object: nil,
-                userInfo: ["node_id": myID]
-            )
-            
+            NotificationCenter.default.post(name: .requestLaunchScreen, object: nil, userInfo: ["node_id": myID])
         }
     }
     
@@ -188,27 +172,20 @@ struct DiscoveryView: View {
         if clusterState.isLeader || leaderholder.leader != nil {
             leaderholder.leader?.leaderViewChanged(to: .graph)
         } else {
-            NotificationCenter.default.post(
-                name: .requestGraphScreen,
-                object: nil,
-                userInfo: ["node_id": myID]
-            )
-            
+            NotificationCenter.default.post(name: .requestGraphScreen, object: nil, userInfo: ["node_id": myID])
         }
     }
     
+    // MARK: - Device List
+
+    /// Converts raw peer dictionaries from `ClusterState` into `DeviceInfo` and updates the store.
     private func updateDevicesFromCluster(_ peers: [[String: Any]]) {
         DispatchQueue.main.async {
             let updatedDevices: [DeviceInfo] = peers.compactMap { peer in
                 guard let hostname = peer["hostname"] as? String else { return nil }
-                
                 let tb = (peer["tbConnections"] as? String) ?? ""
                 let iface = (peer["ifaceMap"] as? String) ?? ""
-                
-                let macOSVersion = peer["macOS_version"] as? String ??
-                                    peer["os_version"] as? String ??
-                                    "Unknown"
-                
+                let macOSVersion = peer["macOS_version"] as? String ?? peer["os_version"] as? String ?? "Unknown"
                 return DeviceInfo(
                     tbConnections: tb,
                     ifaceMap: iface,
@@ -220,99 +197,63 @@ struct DiscoveryView: View {
                     macOSVersion: macOSVersion
                 )
             }
-
-            if !updatedDevices.isEmpty {
-                devices.devices = updatedDevices
-            }
-
-            print("[DEBUG] cluster peers:", peers.count,
-                  "updatedDevices:", updatedDevices.count,
-                  "final devices:", devices.devices.count)
+            if !updatedDevices.isEmpty { devices.devices = updatedDevices }
+            print("[DEBUG] cluster peers:", peers.count, "updatedDevices:", updatedDevices.count, "final devices:", devices.devices.count)
         }
     }
     
     @State var firstLaunch: Bool = true
-    
     @State private var errorState = ErrorState.shared
     
+    // MARK: - Body
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack {
                     if !areNodesFound.b {
-                        Spacer()
-                            .frame(height: 45)
-                        
-                        Text("Setting Up a Mac Cluster")
-                            .font(.largeTitle)
-                            .bold()
-                            .frame(height: 30)
-                        
-                        Spacer()
-                            .frame(height: 55 - 30)
+                        Spacer().frame(height: 45)
+                        Text("Setting Up a Mac Cluster").font(.largeTitle).bold().frame(height: 30)
+                        Spacer().frame(height: 55 - 30)
                         DiscoveredDevicesView()
-                        
-                        Spacer()
-                            .frame(height: 30 - 20)
+                        Spacer().frame(height: 30 - 20)
                         
                         if pythonEnvironment.installations.isEmpty {
                             HStack {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                 Text("There are no Python interpreters available on this device.")
-                                    .font(.caption)
-                                    .fontWeight(.medium)
-                            }
-                                .foregroundStyle(.red)
-                                                    
+                                    .font(.caption).fontWeight(.medium)
+                            }.foregroundStyle(.red)
                         } else {
-                            // no mlx on any interpreter
                             if !pythonEnvironment.hasMLXAvailable {
                                 HStack {
                                     Image(systemName: "exclamationmark.triangle.fill")
                                     Text("MLX is not installed on any Python interpreters.")
-                                        .font(.caption)
-                                        .fontWeight(.medium)
-                                }
-                                    .foregroundStyle(.red)
+                                        .font(.caption).fontWeight(.medium)
+                                }.foregroundStyle(.red)
                             }
                         }
                         
-
-                        
                         Spacer()
-
 
                         Text("To add a device to the Mac Cluster, make sure it is powered on with Wi-Fi enabled and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
                         
                         if showMain {
-                            Spacer()
-                                .frame(height: 40)
-                            
+                            Spacer().frame(height: 40)
                         } else {
-                            Spacer()
-                                .frame(height: 20)
-                            
+                            Spacer().frame(height: 20)
                             HStack(spacing: 20) {
                                 Image(systemName: "chart.xyaxis.line")
-                                    .foregroundColor(.blue)
-                                    .font(.system(size: 30))
-                                    .symbolEffect(.pulse)
-                                
+                                    .foregroundColor(.blue).font(.system(size: 30)).symbolEffect(.pulse)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Confirm cluster topology to continue.")
-                                        .font(.headline)
-                                        .bold()
-                                    
+                                    Text("Confirm cluster topology to continue.").font(.headline).bold()
                                     if let graph = graphState.graph {
-                                        Text("\(graph.nodes.count) nodes detected")
-                                            .font(.subheadline)
-                                            .foregroundColor(.secondary)
+                                        Text("\(graph.nodes.count) nodes detected").font(.subheadline).foregroundColor(.secondary)
                                     }
                                 }
-                            }
-                            .padding(.bottom, 10)
+                            }.padding(.bottom, 10)
                         }
                     } else {
                         VStack(spacing: 0) {
@@ -329,88 +270,56 @@ struct DiscoveryView: View {
 
                                 if nodeCount <= 1 {
                                     VStack(spacing: 4) {
-                                        Text("Single-Device Mode")
-                                            .font(.title2)
-                                            .bold()
-                                        Text("MLX will run locally on this Mac.")
-                                            .font(.body)
-                                            .foregroundStyle(.secondary)
+                                        Text("Single-Device Mode").font(.title2).bold()
+                                        Text("MLX will run locally on this Mac.").font(.body).foregroundStyle(.secondary)
                                         Text("Connect another Mac via Thunderbolt to enable distributed job launch.")
-                                            .font(.body)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(height: 100)
+                                            .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                    }.frame(height: 100)
                                 } else if ringDetected {
-                                    Text("Ring Topology Detected")
-                                        .font(.largeTitle)
-                                        .bold()
-                                        .frame(height: 60)
+                                    Text("Ring Topology Detected").font(.largeTitle).bold().frame(height: 60)
                                 } else if !missingConnections.isEmpty {
                                     VStack(spacing: 4) {
-                                        Text("Connection Interrupted")
-                                            .font(.title2)
-                                            .bold()
-                                            .foregroundStyle(.red)
+                                        Text("Connection Interrupted").font(.title2).bold().foregroundStyle(.red)
                                         Text("Reconnect Thunderbolt cable(s) between: \(missingConnections.joined(separator: "; "))")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(height: 60)
+                                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                    }.frame(height: 60)
                                 } else {
                                     VStack(spacing: 4) {
-                                        Text("No Thunderbolt Connections Detected")
-                                            .font(.title2)
-                                            .bold()
+                                        Text("No Thunderbolt Connections Detected").font(.title2).bold()
                                         Text("Connect Thunderbolt cables between devices")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(height: 60)
+                                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                    }.frame(height: 60)
                                 }
-                                
                             } else {
-                                ProgressView("Building topology…")
-                                    .frame(width: 600, height: 360)
+                                ProgressView("Building topology…").frame(width: 600, height: 360)
                             }
-                            
                             Spacer().frame(height: 30)
-                        }
-                        .frame(width: 700, height: 460)
+                        }.frame(width: 700, height: 460)
                     }
                 }
                 .frame(height: 460)
                 .animation(.easeInOut(duration: 0.5), value: areNodesFound.b)
                 .onChange(of: areNodesFound.b) { oldValue, newValue in
-                    if newValue {
-                        buildGraphAndContinue()
-                    }
+                    if newValue { buildGraphAndContinue() }
                 }
                 
                 ZStack {
                     if !areNodesFound.b {
                         Text("Click continue once all your devices are connected.")
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity)
+                            .foregroundColor(.secondary).multilineTextAlignment(.center).transition(.opacity)
                     }
                 }
                 .frame(height: 10)
                 .animation(.easeInOut(duration: 1), value: areNodesFound.b)
                 .onReceive(clusterState.$peers) { peers in
+                    // Fall back to Bonjour-discovered names when no TCP peers have checked in yet.
                     if peers.isEmpty {
                         let discoveryDevices = discoveryService.devices.map { device in
                             DeviceInfo(
-                                tbConnections: "",
-                                ifaceMap: "",
+                                tbConnections: "", ifaceMap: "",
                                 deviceName: device.name.replacingOccurrences(of: "Cluster Setup Assistant - ", with: ""),
-                                modelName: "Mac",
-                                hostname: device.name,
-                                chipName: "Apple Silicon",
-                                unifiedMemory: "",
-                                macOSVersion: ""
+                                modelName: "Mac", hostname: device.name,
+                                chipName: "Apple Silicon", unifiedMemory: "", macOSVersion: ""
                             )
                         }
                         devices.devices = discoveryDevices
@@ -418,10 +327,7 @@ struct DiscoveryView: View {
                     } else {
                         updateDevicesFromCluster(peers)
                     }
-
-                    if areNodesFound.b {
-                        scheduleGraphRebuild()
-                    }
+                    if areNodesFound.b { scheduleGraphRebuild() }
                 }
 
                 let nodeCount = max(devices.devices.count, clusterState.totalPeers)
@@ -429,13 +335,10 @@ struct DiscoveryView: View {
                 if clusterState.continuePressedByNode != nil &&
                    clusterState.continuePressedByNode != clusterState.localNodeID {
                     Text("Another device is setting up the cluster…")
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.bottom, 6)
+                        .foregroundColor(.secondary).multilineTextAlignment(.center).padding(.bottom, 6)
                 }
 
                 HStack {
-                    // back button graph to discovery
                     if showMain {
                         if areNodesFound.b {
                             Button {
@@ -445,37 +348,24 @@ struct DiscoveryView: View {
                                 navigateToGraph = false
                                 areNodesFound.b = false
                             } label: {
-                                HStack {
-                                    Image(systemName: "chevron.left")
-                                    Text("Back")
-                                }
-                                .frame(width: 100, height: 25)
+                                HStack { Image(systemName: "chevron.left"); Text("Back") }
+                                    .frame(width: 100, height: 25)
                             }
-                            .controlSize(.large)
-                            .foregroundColor(.blue)
+                            .controlSize(.large).foregroundColor(.blue)
                         }
                         
-                        // quit
                         Button {
                             navigationManager.navigateToLaunch = false
                             navigationManager.navigateToGraph = false
                             navigateToLaunch = false
                             navigateToGraph = false
-
-                            if !areNodesFound.b {
-                                NSApp.terminate(nil)
-                            } else {
-                                dismissWindow(id: "setup")
-                            }
+                            if !areNodesFound.b { NSApp.terminate(nil) } else { dismissWindow(id: "setup") }
                         } label: {
-                            Text(!areNodesFound.b ? "Quit" : "Later")
-                                .frame(width: 100, height: 25)
-                        }
-                        .controlSize(.large)
+                            Text(!areNodesFound.b ? "Quit" : "Later").frame(width: 100, height: 25)
+                        }.controlSize(.large)
                         
                         Button {
                             guard canContinue else { return }
-                            
                             handleContinuePressed()
                             handleGraphContinuePressed()
                             
@@ -489,10 +379,7 @@ struct DiscoveryView: View {
                             let nodeCount = max(devices.devices.count, clusterState.totalPeers)
                             startLeader()
                             
-                            if nodeCount <= 1 {
-                                navigateToLaunch = true
-                                return
-                            }
+                            if nodeCount <= 1 { navigateToLaunch = true; return }
                             
                             buildGraphAndContinue()
                             if let graph = graphState.graph {
@@ -500,53 +387,33 @@ struct DiscoveryView: View {
                             } else {
                                 navigateToLaunch = false
                             }
-                            
                         } label: {
-                            Text("Continue")
-                                .frame(width: 100, height: 25)
+                            Text("Continue").frame(width: 100, height: 25)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(!canContinue)
-                        .opacity(canContinue ? 1.0 : 0.5)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(!canContinue).opacity(canContinue ? 1.0 : 0.5)
                     }
                 }
                 .frame(height: 80)
-                    
-                
             }
             .navigationDestination(isPresented: $navigateToLaunch) {
                 if clusterState.continuePressedByNode == clusterState.localNodeID {
-                    LaunchView()
-                        .onAppear{
-                            handleLaunchContinuePressed()
-                        }
+                    LaunchView().onAppear { handleLaunchContinuePressed() }
                 } else {
                     PeerLaunchView()
                 }
-
             }
         }
         .onChange(of: navigationManager.navigateToLaunch) { oldValue, newValue in
             print("[DiscoveryView] navigateToLaunch changed to: \(newValue), isLeader: \(clusterState.isLeader)")
-            if newValue {
-                navigateToLaunch = true
-                print("navigating to: PeerLaunchView")
-            } else {
-                navigateToLaunch = false
-            }
+            navigateToLaunch = newValue
+            if newValue { print("navigating to: PeerLaunchView") }
         }
         .onChange(of: navigationManager.navigateToGraph) { oldValue, newValue in
             print("[DiscoveryView] navigateToGraph changed to: \(newValue), isLeader: \(clusterState.isLeader)")
-            if newValue {
-                navigateToGraph = true
-            } else {
-                navigateToGraph = false
-            }
+            navigateToGraph = newValue
         }
-        .sheet(isPresented: $firstLaunch) {
-            IntroView(show: $firstLaunch)
-        }
+        .sheet(isPresented: $firstLaunch) { IntroView(show: $firstLaunch) }
         .alert("Cluster Setup Error", isPresented: $errorState.showError) {
             Button("Ok", role: .cancel) { }
         } message: {
@@ -560,14 +427,15 @@ struct DiscoveryView: View {
         }
     }
     
+    // MARK: - Leader Setup
+
+    /// Promotes this device to leader if not already a peer and no leader exists.
     func startLeader() {
         guard !ClusterState.shared.isConnectedAsPeer else {
-            print("[DiscoveryView] Already a peer — skipping startLeader")
-            return
+            print("[DiscoveryView] Already a peer — skipping startLeader"); return
         }
         guard leaderholder.leader == nil else {
-            print("[DiscoveryView] Leader already exists — skipping")
-            return
+            print("[DiscoveryView] Leader already exists — skipping"); return
         }
 
         let newLeader = ClusterLeader(nodeID: localNodeID, devices: devices)
@@ -575,16 +443,17 @@ struct DiscoveryView: View {
         discoveryService.leader = newLeader
 
         discoveryService.becomeLeader(
-            onConnection: { connection in
-                newLeader.handleIncomingConnection(connection)
-            },
-            onReady: {
-                newLeader.start()
-                newLeader.name = Host.current().localizedName ?? "This Mac"
-            }
+            onConnection: { newLeader.handleIncomingConnection($0) },
+            onReady: { newLeader.start(); newLeader.name = Host.current().localizedName ?? "This Mac" }
         )
     }
     
+    // MARK: - Graph
+
+    /// Builds the topology graph from current peer state and updates `GraphState`.
+    ///
+    /// Node order is frozen after the first successful build so the layout stays
+    /// stable as peers send updates.
     private func buildGraphAndContinue() {
         do {
             let peers = ClusterState.shared.peers
@@ -598,85 +467,64 @@ struct DiscoveryView: View {
             
             let nodes = TCPGraphAdapter.makeHostInfos(from: peers)
             let tbHosts = TCPGraphAdapter.makeTBHosts(from: nodes, peers: peers)
-            
             let newGraph = try FinalGraph.buildGraph(nodes: nodes, tbHosts: tbHosts)
-
 
             if frozenNodeOrder == nil {
                 frozenNodeOrder = newGraph.nodes.map { $0.hostUUID }
             }
 
             if let order = frozenNodeOrder {
-
-
                 let reorderedNodes: [HostInfo] = order.compactMap { uuid in
                     newGraph.nodes.first { $0.hostUUID == uuid }
                 }
 
                 var indexMap: [String: Int] = [:]
-                for (i, node) in reorderedNodes.enumerated() {
-                    indexMap[node.hostUUID] = i
-                }
+                for (i, node) in reorderedNodes.enumerated() { indexMap[node.hostUUID] = i }
 
                 let reorderedEdges: [GraphEdge] = newGraph.edges.compactMap { edge in
                     let fromUUID = newGraph.nodes[edge.from].hostUUID
                     let toUUID   = newGraph.nodes[edge.to].hostUUID
-
-                    guard let newFrom = indexMap[fromUUID],
-                          let newTo   = indexMap[toUUID] else { return nil }
-
-                    return GraphEdge(
-                        from: newFrom,
-                        to: newTo,
-                        weight: edge.weight,
-                        type: edge.type
-                    )
+                    guard let newFrom = indexMap[fromUUID], let newTo = indexMap[toUUID] else { return nil }
+                    return GraphEdge(from: newFrom, to: newTo, weight: edge.weight, type: edge.type)
                 }
 
-                let updatedGraph = GraphModel(
+                GraphState.shared.update(graph: GraphModel(
                     nodes: reorderedNodes,
                     matrix: newGraph.matrix,
                     edges: reorderedEdges,
                     ipAssignments: newGraph.ipAssignments
-                )
-
-                GraphState.shared.update(graph: updatedGraph)
+                ))
             }
-            
         } catch {
             GraphState.shared.fail(error)
         }
     }
     
+    /// Debounces graph rebuilds triggered by rapid peer updates (0.35 s delay).
     func scheduleGraphRebuild() {
         print("[DiscoveryView] scheduleGraphRebuild() called")
         graphRebuildWorkItem?.cancel()
-        
-        let item = DispatchWorkItem {
-            buildGraphAndContinue()
-        }
+        let item = DispatchWorkItem { buildGraphAndContinue() }
         graphRebuildWorkItem = item
-        
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
     }
     
+    /// Converts a `GraphModel` into a renderable ``Graph`` with positions based on available geometry.
+    ///
+    /// Layout by node count: 1 = centered, 2 = side by side, 3 = triangle,
+    /// even N = two rows, odd N > 3 = offset two rows.
     private func ConvertGraph(size: CGSize, graph: GraphModel) -> Graph {
-        
         let graphNodes = graph.nodes
         let nodeCount = graphNodes.count
-        
         let centerX = size.width / 2
         let centerY = size.height / 2
-        
         let horizontalSpacing = size.width * 0.3
         let verticalSpacing = size.height * 0.55
         
         func rowXs(items: Int) -> [CGFloat] {
             let totalWidth = CGFloat(items - 1) * horizontalSpacing
             let startX = centerX - totalWidth / 2
-            return (0..<items).map {
-                startX + CGFloat($0) * horizontalSpacing
-            }
+            return (0..<items).map { startX + CGFloat($0) * horizontalSpacing }
         }
         
         var points: [CGPoint] = []
@@ -684,104 +532,68 @@ struct DiscoveryView: View {
         switch nodeCount {
         case 1:
             points = [CGPoint(x: centerX, y: centerY)]
-            
         case 2:
-            let xs = rowXs(items: 2)
-            points = xs.map { CGPoint(x: $0, y: centerY) }
-
+            points = rowXs(items: 2).map { CGPoint(x: $0, y: centerY) }
         case 3:
             let topY = centerY - verticalSpacing / 2
             let bottomY = centerY + verticalSpacing / 2
-            let leftX = centerX - horizontalSpacing / 2
-            let rightX = centerX + horizontalSpacing / 2
-
             // Triangle: top center, bottom-left, bottom-right
             points = [
                 CGPoint(x: centerX, y: topY),
-                CGPoint(x: leftX, y: bottomY),
-                CGPoint(x: rightX, y: bottomY)
+                CGPoint(x: centerX - horizontalSpacing / 2, y: bottomY),
+                CGPoint(x: centerX + horizontalSpacing / 2, y: bottomY)
             ]
-            
         case let n where n % 2 == 0:
-            let columns = n / 2
-            let xs = rowXs(items: columns)
-            
+            let xs = rowXs(items: n / 2)
             let topY = centerY - verticalSpacing / 2
             let bottomY = centerY + verticalSpacing / 2
-            
-            points =
-            xs.map { CGPoint(x: $0, y: topY) } +
-            xs.reversed().map { CGPoint(x: $0, y: bottomY) }
-            
+            points = xs.map { CGPoint(x: $0, y: topY) } + xs.reversed().map { CGPoint(x: $0, y: bottomY) }
         default:
             let topCount = nodeCount / 2
-            let bottomCount = topCount + 1
-            
             let topY = centerY - verticalSpacing / 2
             let bottomY = centerY + verticalSpacing / 2
-            
-            let topXs = rowXs(items: topCount)
-            let bottomXs = rowXs(items: bottomCount)
-            
-            points =
-            topXs.map { CGPoint(x: $0, y: topY) } +
-            bottomXs.reversed().map { CGPoint(x: $0, y: bottomY) }
+            points = rowXs(items: topCount).map { CGPoint(x: $0, y: topY) }
+                   + rowXs(items: topCount + 1).reversed().map { CGPoint(x: $0, y: bottomY) }
         }
         
         let circleSize = CGSize(width: 100, height: 120)
-        
         var nodes: [Node] = []
         var edges: [Edge] = []
         
         for (index, gNode) in graphNodes.enumerated() {
-            
             guard index < points.count else { continue }
-            
             let pos = points[index]
-            
             let circleFrame = CGRect(
-                origin: CGPoint(x: pos.x - circleSize.width / 2,
-                                y: pos.y - circleSize.height / 2),
+                origin: CGPoint(x: pos.x - circleSize.width / 2, y: pos.y - circleSize.height / 2),
                 size: circleSize
             )
-            
-            let newNode = Node(
+            nodes.append(Node(
                 index: index,
                 hostUUID: UUID(uuidString: gNode.hostUUID) ?? UUID(),
-                ip: gNode.ip,
-                name: gNode.deviceName,
-                modelName: gNode.modelName,
-                wifiConnected: false,
-                wifiMAC: "",
-                wifiSSID: "",
-                frame: circleFrame
-            )
-            
-            nodes.append(newNode)
+                ip: gNode.ip, name: gNode.deviceName, modelName: gNode.modelName,
+                wifiConnected: false, wifiMAC: "", wifiSSID: "", frame: circleFrame
+            ))
         }
         
         for edge in graph.edges {
-            
-            guard edge.from < nodes.count,
-                  edge.to < nodes.count else { continue }
-            
-            let sourceNode = nodes[edge.from]
-            let destNode = nodes[edge.to]
-            
-            edges.append(
-                Edge(
-                    source: sourceNode.id,
-                    destination: destNode.id,
-                    type: edge.type,
-                    weight: edge.weight
-                )
-            )
+            guard edge.from < nodes.count, edge.to < nodes.count else { continue }
+            edges.append(Edge(
+                source: nodes[edge.from].id,
+                destination: nodes[edge.to].id,
+                type: edge.type, weight: edge.weight
+            ))
         }
         
         return Graph(nodes: nodes, edges: edges)
     }
 }
 
+// MARK: - Supporting Views
+
+/// A horizontally scrolling carousel of discovered cluster devices.
+///
+/// Tapping a card expands it to show chip and memory details.
+/// The list fades at both edges using a gradient mask.
 struct DiscoveredDevicesView: View {
     @Environment(Devices.self) private var devices
     @State private var selectedIndex: Int? = 0
@@ -790,13 +602,9 @@ struct DiscoveredDevicesView: View {
     
     private func calculateOffset(for idx: Int) -> CGFloat {
         guard let selected = selectedIndex else { return 0 }
-        if idx < selected {
-            return -itemWidth/2
-        } else if idx > selected {
-            return itemWidth/2
-        } else {
-            return 0
-        }
+        if idx < selected { return -itemWidth/2 }
+        if idx > selected { return itemWidth/2 }
+        return 0
     }
     
     var body: some View {
@@ -804,16 +612,9 @@ struct DiscoveredDevicesView: View {
             LazyHStack(spacing: 25) {
                 ForEach(Array(devices.devices.enumerated()), id: \.offset) { idx, d in
                     VStack(spacing: 10) {
-                        DeviceItem(
-                            device: d,
-                            isExpanded: selectedIndex == idx
-                        )
-                        .id(idx)
-                        .onTapGesture {
-                            withAnimation {
-                                selectedIndex = idx
-                            }
-                        }
+                        DeviceItem(device: d, isExpanded: selectedIndex == idx)
+                            .id(idx)
+                            .onTapGesture { withAnimation { selectedIndex = idx } }
                         Text(d.deviceName)
                             .frame(width: itemWidth)
                             .font(.system(size: 11 * 1.2))
@@ -837,15 +638,13 @@ struct DiscoveredDevicesView: View {
                     .init(color: .black, location: 0.7),
                     .init(color: .clear, location: 1.0),
                 ],
-                startPoint: .leading,
-                endPoint: .trailing
+                startPoint: .leading, endPoint: .trailing
             )
         )
     }
 }
 
-
-
+/// Shown on peer devices while the leader is confirming the cluster topology.
 struct PeerGraphView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Devices.self) private var devices
@@ -858,78 +657,51 @@ struct PeerGraphView: View {
     var body: some View {
         VStack {
             Spacer()
-            
             HStack {
                 Spacer()
-                
                 VStack(spacing: 30) {
-                    Text("Setting Up a Mac Cluster")
-                        .font(.largeTitle)
-                        .bold()
-                    
-                    DiscoveredDevicesView()
-                        .frame(height: 220)
+                    Text("Setting Up a Mac Cluster").font(.largeTitle).bold()
+                    DiscoveredDevicesView().frame(height: 220)
                     
                     if pythonEnvironment.installations.isEmpty {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
                             Text("There are no Python interpreters available on this device.")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundStyle(.red)
+                                .font(.caption).fontWeight(.medium)
+                        }.foregroundStyle(.red)
                     } else if !pythonEnvironment.hasMLXAvailable {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
                             Text("MLX is not installed on any Python interpreters.")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundStyle(.red)
+                                .font(.caption).fontWeight(.medium)
+                        }.foregroundStyle(.red)
                     }
                     
                     HStack(spacing: 20) {
                         Image(systemName: "chart.xyaxis.line")
-                            .foregroundColor(.blue)
-                            .font(.system(size: 44))
-                            .symbolEffect(.pulse)
-                        
+                            .foregroundColor(.blue).font(.system(size: 44)).symbolEffect(.pulse)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Confirm cluster topology to continue.")
-                                .font(.title2)
-                                .bold()
-                            
+                            Text("Confirm cluster topology to continue.").font(.title2).bold()
                             if let graph = graphState.graph {
-                                Text("\(graph.nodes.count) nodes detected")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
+                                Text("\(graph.nodes.count) nodes detected").font(.subheadline).foregroundColor(.secondary)
                             }
                         }
-                    }
-                    .padding(.vertical, 10)
-                    
+                    }.padding(.vertical, 10)
                 }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 700)
-                
-                Spacer()
-                    .frame(width: 125)
+                .multilineTextAlignment(.center).frame(maxWidth: 700)
+                Spacer().frame(width: 125)
             }
-            
             Spacer()
-
             Text("To add a device to the Mac Cluster, make sure it is powered on with Wi-Fi enabled and has this app opened.")
-                .multilineTextAlignment(.center)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(width: 500)
-                .padding(.bottom, 40)
+                .multilineTextAlignment(.center).font(.caption).foregroundColor(.secondary)
+                .frame(width: 500).padding(.bottom, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationBarBackButtonHidden(true)
     }
 }
 
+/// Shown on peer devices while waiting for the leader to initiate the MLX launch.
 struct PeerLaunchView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Devices.self) private var devices
@@ -943,72 +715,44 @@ struct PeerLaunchView: View {
     var body: some View {
         VStack {
             Spacer()
-            
             HStack {
                 Spacer()
-                
                 VStack(spacing: 30) {
-                    Text("Mac Cluster Ready")
-                        .font(.largeTitle)
-                        .bold()
-                    
-                    DiscoveredDevicesView()
-                        .frame(height: 220)
+                    Text("Mac Cluster Ready").font(.largeTitle).bold()
+                    DiscoveredDevicesView().frame(height: 220)
                     
                     if pythonEnvironment.installations.isEmpty {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
                             Text("There are no Python interpreters available on this device.")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundStyle(.red)
+                                .font(.caption).fontWeight(.medium)
+                        }.foregroundStyle(.red)
                     } else if !pythonEnvironment.hasMLXAvailable {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
                             Text("MLX is not installed on any Python interpreters.")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundStyle(.red)
+                                .font(.caption).fontWeight(.medium)
+                        }.foregroundStyle(.red)
                     }
                     
                     HStack(spacing: 20) {
                         Image(systemName: "checkmark.circle")
-                            .foregroundColor(.blue)
-                            .font(.system(size: 44))
-                            .symbolEffect(.pulse)
-                        
+                            .foregroundColor(.blue).font(.system(size: 44)).symbolEffect(.pulse)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Cluster Ready to Launch")
-                                .font(.title2)
-                                .bold()
-                            
+                            Text("Cluster Ready to Launch").font(.title2).bold()
                             if let graph = graphState.graph {
-                                Text("\(graph.nodes.count) nodes in cluster")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
+                                Text("\(graph.nodes.count) nodes in cluster").font(.subheadline).foregroundColor(.secondary)
                             }
                         }
-                    }
-                    .padding(.vertical, 10)
-                    
+                    }.padding(.vertical, 10)
                 }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 700)
-                
-                Spacer()
-                    .frame(width: 125)
+                .multilineTextAlignment(.center).frame(maxWidth: 700)
+                Spacer().frame(width: 125)
             }
-            
-            Spacer()
-                .frame(height: 100)
-            
+            Spacer().frame(height: 100)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationBarBackButtonHidden(true)
-        .onDisappear {
-            navigationManager.navigateToLaunch = false
-        }
+        .onDisappear { navigationManager.navigateToLaunch = false }
     }
 }
