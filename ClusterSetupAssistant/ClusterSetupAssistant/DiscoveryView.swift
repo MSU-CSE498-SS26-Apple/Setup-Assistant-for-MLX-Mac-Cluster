@@ -147,44 +147,10 @@ struct DiscoveryView: View {
             return true
         }
         
-        if !incompatibleDevices.isEmpty {
-            return true
-        }
-        
         return false
     }
     
-    private var incompatibleDevices: [DeviceInfo] {
-            let minimumMajor = 26
-            let minimumMinor = 2
-            
-            return devices.devices.filter { device in
-                let versionString = device.macOSVersion
-                
-                // Remove prefix
-                var cleanVersion = versionString
-                if cleanVersion.hasPrefix("Version ") {
-                    cleanVersion = String(cleanVersion.dropFirst("Version ".count))
-                }
-                
-                cleanVersion = cleanVersion.components(separatedBy: " (").first ?? cleanVersion
-                
-                let components = cleanVersion.split(separator: ".").map(String.init)
-                
-                guard components.count >= 2,
-                      let major = Int(components[0]),
-                      let minor = Int(components[1]) else {
-                    print("Failed to parse version: \(versionString) -> \(cleanVersion)")
-                    return true
-                }
-                
-                //print("Device: \(device.deviceName), parsed version: \(major).\(minor), incompatible: \(major < minimumMajor || (major == minimumMajor && minor < minimumMinor))")
-                
-                if major < minimumMajor { return true }
-                if major == minimumMajor && minor < minimumMinor { return true }
-                return false
-            }
-        }
+    private var incompatibleDevices: [DeviceInfo] { [] }
     
     private func handleContinuePressed() {
         let myID = clusterState.localNodeID ?? localNodeID
@@ -311,21 +277,12 @@ struct DiscoveryView: View {
                             }
                         }
                         
-                        if !incompatibleDevices.isEmpty {
-                            HStack {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                Text("Device(s) need MacOS 26.2 or higher")
-                                    .font(.caption)
-                                    .fontWeight(.medium)
-                            }
-                                .foregroundStyle(.red)
-                        
-                        }
+
                         
                         Spacer()
 
 
-                        Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
+                        Text("To add a device to the Mac Cluster, make sure it is powered on with Wi-Fi enabled and has this app opened.")
                             .multilineTextAlignment(.center)
                             .frame(width: 350, height: 60)
                         
@@ -360,7 +317,6 @@ struct DiscoveryView: View {
                     } else {
                         VStack(spacing: 0) {
                             if let graph = graphState.graph {
-//                                let hasConnections = !graph.edges.isEmpty
                                 GeometryReader { geo in
                                     let UIGraph = ConvertGraph(size: geo.size, graph: graph)
                                     GraphView(graph: UIGraph)
@@ -443,13 +399,6 @@ struct DiscoveryView: View {
                 }
                 .frame(height: 10)
                 .animation(.easeInOut(duration: 1), value: areNodesFound.b)
-//                .onReceive(clusterState.$peers) { peers in
-//                    updateDevicesFromCluster(peers)
-//                    
-//                    if areNodesFound.b {
-//                        scheduleGraphRebuild()
-//                    }
-//                }
                 .onReceive(clusterState.$peers) { peers in
                     if peers.isEmpty {
                         let discoveryDevices = discoveryService.devices.map { device in
@@ -461,7 +410,7 @@ struct DiscoveryView: View {
                                 hostname: device.name,
                                 chipName: "Apple Silicon",
                                 unifiedMemory: "",
-                                macOSVersion: "" 
+                                macOSVersion: ""
                             )
                         }
                         devices.devices = discoveryDevices
@@ -880,13 +829,6 @@ struct DiscoveredDevicesView: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $selectedIndex, anchor: .center)
         .frame(width: 950)
-        //        .onChange(of: devices.count) { oldCount, newCount in
-        //            if newCount > oldCount {
-        //                withAnimation {
-        //                    selectedIndex = newCount - 1
-        //                }
-        //            }
-        //        }
         .mask(
             LinearGradient(
                 stops: [
@@ -975,8 +917,8 @@ struct PeerGraphView: View {
             }
             
             Spacer()
-            
-            Text("To add a device to the Mac Cluster, make sure it is powered on, running macOS 26.2 or later, with Wi-Fi enabled, and has this app opened.")
+
+            Text("To add a device to the Mac Cluster, make sure it is powered on with Wi-Fi enabled and has this app opened.")
                 .multilineTextAlignment(.center)
                 .font(.caption)
                 .foregroundColor(.secondary)
