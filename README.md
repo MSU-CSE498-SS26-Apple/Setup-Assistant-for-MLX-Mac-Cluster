@@ -113,10 +113,9 @@ To build the app from the source code, refer to the following steps:
 ### 1. Clone the repository
 
 ```bash
-git clone <your-repo-url>
-cd <your-repo-name>
+git clone https://github.com/MSU-CSE498-SS26-Apple/Setup-Assistant-for-MLX-Mac-Cluster.git
+cd Setup-Assistant-for-MLX-Mac-Cluster
 ```
-> Note: Replace placeholder repo URL and name when the public GitHub repo is created
 
 ### 2. Open the project in Xcode
 Open the project file in Xcode.
