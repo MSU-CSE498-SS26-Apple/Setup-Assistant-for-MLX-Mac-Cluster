@@ -9,7 +9,7 @@
 import os
 import Foundation
 
-// Logger needs to be extended to cover the different sections of the app
+/// Logger needs to be extended to cover the different sections of the app
 extension Logger {
     private static var subsystem = Bundle.main.bundleIdentifier ?? "edu.msu.cse.capstone.ClusterSetupAssistant"
 

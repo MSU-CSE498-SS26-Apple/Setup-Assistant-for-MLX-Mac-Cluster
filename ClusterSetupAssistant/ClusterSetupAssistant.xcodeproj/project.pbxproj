@@ -100,16 +100,6 @@
 			path = ClusterSetupAssistant;
 			sourceTree = "<group>";
 		};
-		A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ClusterSetupAssistantTests;
-			sourceTree = "<group>";
-		};
-		A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ClusterSetupAssistantUITests;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -148,8 +138,6 @@
 			isa = PBXGroup;
 			children = (
 				A9CECB0F2F2BE1F8001B1274 /* ClusterSetupAssistant */,
-				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
-				A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
 				395707EA2F79EE18001A8683 /* Helper */,
 				A9CECB0E2F2BE1F8001B1274 /* Products */,
 			);
@@ -228,9 +216,6 @@
 			dependencies = (
 				A9CECB1C2F2BE1FA001B1274 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-				A9CECB1D2F2BE1FA001B1274 /* ClusterSetupAssistantTests */,
-			);
 			name = ClusterSetupAssistantTests;
 			packageProductDependencies = (
 			);
@@ -249,9 +234,6 @@
 			);
 			dependencies = (
 				A9CECB262F2BE1FA001B1274 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				A9CECB272F2BE1FA001B1274 /* ClusterSetupAssistantUITests */,
 			);
 			name = ClusterSetupAssistantUITests;
 			packageProductDependencies = (

@@ -22,7 +22,7 @@ final class ClusterState: ObservableObject {
     @Published var thunderboltPorts: [TBPort] = []
     @Published var continuePressedByNode: String? = nil
 
-    // This keeps track of each node's telemetry data so live charts can be displayed for other nodes
+    /// This keeps track of each node's telemetry data so live charts can be displayed for other nodes
     @Published var telemetryHistory: [String: [String: [TelemetryPoint]]] = [:]
 
     var hasLeader: Bool { leaderNodeID != nil }
@@ -73,7 +73,7 @@ final class ClusterState: ObservableObject {
         }
     }
 
-    // Function to grab and record each node's telemetry data to this node's telemetry tracker
+    /// Function to grab and record each node's telemetry data to this node's telemetry tracker
     private func recordTelemetry(nodeID: String, metric: String, rawString: String?, time: Date) {
         guard let raw = rawString else { return }
 

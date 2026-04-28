@@ -35,7 +35,6 @@ struct TelemetryChart: View {
         }
         .chartXAxis(.hidden)
         .chartYScale(domain: 0...100)
-        // This extra stuff is to add the markings on the y axis
         .chartYAxis {
             AxisMarks(position: .trailing, values: [0, 100]) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))

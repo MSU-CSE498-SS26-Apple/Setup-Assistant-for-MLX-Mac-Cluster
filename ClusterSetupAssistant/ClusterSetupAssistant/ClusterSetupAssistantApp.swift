@@ -32,14 +32,14 @@ struct DeviceInfo : Identifiable {
     var b: Bool = false
 }
 
-// Global reference set in App.init() so AppDelegate can reach dependencies
+/// Global reference set in App.init() so AppDelegate can reach dependencies
 var gApp: ClusterSetupAssistantApp?
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var setupWindow: NSWindow?
     var leaderDiscoveryTimer: Timer?
 
-    // Must be stored so ARC doesn't deallocate them
+    /// Must be stored so ARC doesn't deallocate them
     var peer: ClusterPeer?
     var leader: ClusterLeader?
 
@@ -60,7 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // Show the window immediately
+        /// Show the window immediately
         let contentView = DiscoveryView()
             .environment(app.devices)
             .environment(app.areNodesFound)
@@ -87,7 +87,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         self.setupWindow = window
         print("[DEBUG] Setup window created and shown")
 
-        // After 1.5s decide role based on whether a leader exists on the network
+        /// After 1.5s decide role based on whether a leader exists on the network
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self else { return }
             if ClusterState.shared.isConnectedAsPeer { return }
@@ -101,7 +101,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Poll every 0.5s for up to 10s to catch a late-discovered leader
+        /// Poll every 0.5s for up to 10s to catch a late-discovered leader
         var pollCount = 0
         leaderDiscoveryTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
@@ -137,7 +137,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         newLeader.setNavigationManager(app.navigationManager)
         newLeader.setPythonEnvironment(app.pythonEnvironment)
 
-        self.leader = newLeader  // retain it
+        self.leader = newLeader  /// retain it
 
         DispatchQueue.main.async {
             app.leaderHolder.leader = newLeader
@@ -200,9 +200,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 newPeer.setPythonEnvironment(app.pythonEnvironment)
                 self.peer = newPeer  // retain so ARC doesn't deallocate
 
-                // Wire up notification handlers so UI actions on this device
-                // correctly forward to the leader via this peer connection.
-                // DashboardView's own peer property is nil since we manage it here.
+                /// Wire up notification handlers so UI actions on this device
+                /// correctly forward to the leader via this peer connection.
+                /// DashboardView's own peer property is nil since we manage it here.
                 NotificationCenter.default.addObserver(
                     forName: .requestLaunch,
                     object: nil,
@@ -272,7 +272,7 @@ struct ClusterSetupAssistantApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        // Keep this so openWindow(id: "setup") from DashboardView still works
+        /// Keep this so openWindow(id: "setup") from DashboardView still works
         WindowGroup(id: "setup") {
             DiscoveryView()
                 .environment(devices)

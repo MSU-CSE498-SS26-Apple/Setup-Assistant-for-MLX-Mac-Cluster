@@ -86,7 +86,7 @@ extension WarningTip.TipType {
     }
 }
 
-// reusable ignore button
+// Reusable ignore button
 struct IgnoreButton: View {
     let tipID: String
     let onIgnore: (String) -> Void
@@ -151,7 +151,7 @@ struct DashboardView: View {
     @State private var isCheckingBackend = false
     @State private var ignoredWarnings: Set<String> = []
     
-    // only check macOS once to reduce lag
+    // Only check macOS once to reduce lag
     @State private var isLoadingWarnings = true
     
     @State private var hasStartedSetupFlow = false
@@ -225,15 +225,9 @@ struct DashboardView: View {
         .onChange(of: refreshWarning) { _, _ in
             updateWarningsAndTips()
         }
-//        .onReceive(clusterState.$peers) { _ in
-//            updateWarningsAndTips()
-//        }
         
     }
 
-
-    
-    
     var dashboardMain: some View {
         VStack {
             VStack (spacing: 6) {
@@ -275,7 +269,7 @@ struct DashboardView: View {
                 
                 Divider()
                 
-                // Warnings & Tips button
+                /// Warnings & Tips button
                 Button(action: {
                     withAnimation {
                         panelMode = .warnings
@@ -312,7 +306,7 @@ struct DashboardView: View {
                 .opacity(isSetupWindowOpen ? 0.5 : 1.0)
 
                 
-                // quit button
+                /// Quit button
                 Button(action: {
                     NSApp.terminate(nil)
                 }) {
@@ -339,7 +333,7 @@ struct DashboardView: View {
         }
         .frame(width: 290)
         .onAppear {
-            // Discovery is now handled automatically on launch via AppDelegate
+            /// Discovery is now handled automatically on launch via AppDelegate
         }
         .onChange(of: discoveryService.devices) { _, newDevices in
             guard peer == nil, leader == nil else { return }
@@ -437,7 +431,7 @@ struct DashboardView: View {
     func connect() {
         statusText = "Searching for cluster leader..."
 
-        // Try immediately
+        /// Try immediately
         if let leaderDevice = discoveryService.devices.first(where: { $0.isLeader }) {
             startPeer(leaderDevice)
             return
@@ -445,7 +439,7 @@ struct DashboardView: View {
     }
 
     func startLeader() {
-        // if we're already connected as a peer, don't become a leader
+        /// If we're already connected as a peer, don't become a leader
         guard !ClusterState.shared.isConnectedAsPeer else {
             print("[DashboardView] Already a peer — skipping startLeader, just opening window")
             return
@@ -486,7 +480,7 @@ struct DashboardView: View {
                return
            }
         
-        // set immediately so we know we're a peer as soon as we try to connect
+        ///Set immediately so we know we're a peer as soon as we try to connect
         DispatchQueue.main.async {
             ClusterState.shared.isConnectedAsPeer = true
         }
@@ -559,7 +553,7 @@ struct DashboardView: View {
             
             var warningList: [WarningTip] = []
             
-            // macOS checks
+            /// MacOS checks
                 let outdated = await findOutdatedMacOSDevicesAsync()
                 let outdatedDevices = outdated.outdatedDevices
                 let latestVer = outdated.latestVer
@@ -611,12 +605,12 @@ struct DashboardView: View {
                 )
             }
             
-            // MLX & Python Checks
+            /// MLX & Python Checks
             
-            // Only check selected interpreter
+            /// Only check selected interpreter
             if let selectedInterpreter = pythonEnvironment.selectedInterpreter {
                 
-                // Check if MLX is installed
+                /// Check if MLX is installed
                 if !selectedInterpreter.mlxAvailable {
                     warningList.append(
                         WarningTip(
@@ -627,7 +621,7 @@ struct DashboardView: View {
                     )
                 } else if let mlxVersion = selectedInterpreter.mlxVersion, mlxVersion != "installed" {
                     
-                    // Check if MLX version is latest
+                    /// Check if MLX version is latest
                     let latestMLXVersion = await getLatestMLXVersion()
                     
                     if let latest = latestMLXVersion, mlxVersion != latest {
@@ -640,31 +634,7 @@ struct DashboardView: View {
                         )
                     }
                     
-                    // mismatch versions between nodes check
-//                    if devices.devices.count > 1 {
-//                        if MLXMismatch(interpreter: selectedInterpreter) {
-//                            warningList.append(
-//                                WarningTip(
-//                                    id: "MLX_mismatch_\(selectedInterpreter.displayName)",
-//                                    type: .tip,
-//                                    message: "Install the same MLX version across nodes to optimize MLX performance."
-//                                )
-//                            )
-//                        }
-//                        
-//                        if PythonMismatch(interpreter: selectedInterpreter) {
-//                            warningList.append(
-//                                WarningTip(
-//                                    id: "Python_mismatch_\(selectedInterpreter.displayName)",
-//                                    type: .tip,
-//                                    message: "Install the same Python version across nodes to optimize MLX performance."
-//                                )
-//                            )
-//                        }
-//                    }
-                    
-                    
-                    // check mlx backend
+                    /// Check MLX backend
                     if mlxBackendInfo == nil || isCheckingBackend == false {
                         isCheckingBackend = true
                         let backendInfo = await checkMLXBackend(for: selectedInterpreter)
@@ -700,10 +670,10 @@ struct DashboardView: View {
                 }
             }
             
-            // Storage check
+            /// Storage check
             let total_memory = clusterState.totalMemory
             if total_memory < 16 {
-                // Add storage related warnings here if needed
+                /// Add storage related warnings here if needed
                 warningList.append(
                     WarningTip(
                         id: "small_RAM_\(clusterState.totalMemory)",
@@ -730,7 +700,7 @@ struct DashboardView: View {
         }
     }
     
-    // checks for compatible but not latest macOS
+    /// Checks for compatible but not latest macOS
     private func findOutdatedMacOSDevices() -> (outdatedDevices: [DeviceInfo], latestVer: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
@@ -799,7 +769,7 @@ struct DashboardView: View {
             print("Failed to check for updates: \(error)")
         }
         
-        // use latest version or fall back
+        /// Use latest version or fall back
         let fallbackVersion = (major: 26, minor: 4, patch: 1)
         let latestVersion = latestVersionTuple ?? fallbackVersion
         
@@ -807,7 +777,7 @@ struct DashboardView: View {
             print("Could not determine latest macOS version from softwareupdate, falling back to 26.4.1")
         }
         
-        // latest verion to print in warnings sections
+        /// Latest verion to print in warnings sections
         let latestVerStr = latestVersionString ?? "26.4.1"
         
         
@@ -846,7 +816,7 @@ struct DashboardView: View {
         return (outdated, latestVerStr)
     }
     
-    // check for macOS mismatch between devices
+    /// Check for macOS mismatch between devices
     private func MacOSMismatch() -> Bool{
         if devices.devices.isEmpty {
             return false
@@ -864,7 +834,7 @@ struct DashboardView: View {
     
     // MARK: MLX Tests
     
-    // programmatically retrieve latest MLX version
+    /// Programmatically retrieve latest MLX version
     private func getLatestMLXVersion() async -> String? {
         let urlString = "https://pypi.org/pypi/mlx/json"
         guard let url = URL(string: urlString) else {
@@ -888,7 +858,7 @@ struct DashboardView: View {
         return nil
     }
     
-    // check if device can use metal
+    /// Check if device can use metal
     private func checkMLXBackend(for interpreter: PythonInterpreter) async -> (metalAvailable: Bool, deviceName: String?) {
         print("[MLX Backend] Checking backend for: \(interpreter.displayName)")
         
@@ -938,7 +908,7 @@ struct DashboardView: View {
         return (metalAvailable, deviceName)
     }
     
-    // check for MLX version mismatch between devices
+    /// Check for MLX version mismatch between devices
     func MLXMismatch(interpreter: PythonInterpreter)-> Bool {
         let currMLX = interpreter.mlxVersion
         
@@ -968,7 +938,7 @@ struct DashboardView: View {
     
     // MARK: Python Tests
     
-    // return the best python version for a version of MLX
+    /// Return the best python version for a version of MLX
     func getBestPythonVersion(for mlxVersion: String) -> (min: String, recommended: String, max: String)? {
         let components = mlxVersion.split(separator: ".").map(String.init)
         guard components.count >= 2,
@@ -977,20 +947,20 @@ struct DashboardView: View {
             return nil
         }
 
-        // MLX 0.31.x and 0.30.x
+        /// MLX 0.31.x and 0.30.x
         if major == 0 && minor >= 30 {
             return (min: "3.10", recommended: "3.11 or 3.12", max: "3.12")
         }
-        // MLX 0.20.x - 0.29.x
+        /// MLX 0.20.x - 0.29.x
         else if major == 0 && minor >= 20 {
             return (min: "3.10", recommended: "3.10 or 3.11", max: "3.11")
         }
 
-        // Default fallback based on official docs
+        /// Default fallback based on official docs
         return (min: "3.10", recommended: "3.11", max: "3.12")
     }
 
-    // check if the installed python is compatible with the installed MLX
+    /// Check if the installed python is compatible with the installed MLX
     func isPythonCompatibleWithMLX(interpreter: PythonInterpreter, mlxVersion: String) -> (compatible: Bool, reason: String) {
         guard let bestVersion = getBestPythonVersion(for: mlxVersion) else {
             return (false, "Could not determine compatibility")
@@ -1023,7 +993,7 @@ struct DashboardView: View {
         }
     }
     
-    // check for python version mismatches between nodes
+    /// Check for python version mismatches between nodes
     func PythonMismatch(interpreter: PythonInterpreter)-> Bool {
         let currPython = interpreter.version
         
@@ -1032,7 +1002,7 @@ struct DashboardView: View {
                 continue
             }
             
-            // peer doesn't have interpreter selected
+            /// Peer doesn't have interpreter selected
             guard let peerPython = peer["python_version"] as? String else {
                 return true
             }
@@ -1041,7 +1011,7 @@ struct DashboardView: View {
                 return true
             }
             
-            // peer has Python
+            /// Peer has Python
             if peerPython != currPython {
                 return true
             }

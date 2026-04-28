@@ -24,9 +24,9 @@ struct DiscoveryView: View {
     @ObservedObject private var clusterState = ClusterState.shared
     @ObservedObject private var graphState = GraphState.shared
     
-    // Debounced graph rebuild, cancelled and rescheduled on rapid peer updates.
+    /// Debounced graph rebuild, cancelled and rescheduled on rapid peer updates.
     @State private var graphRebuildWorkItem: DispatchWorkItem?
-    // Locked in on first build so node order stays stable across rebuilds.
+    /// Locked in on first build so node order stays stable across rebuilds.
     @State private var frozenNodeOrder: [String]? = nil
     
     @Environment(AreNodesFound.self) private var areNodesFound

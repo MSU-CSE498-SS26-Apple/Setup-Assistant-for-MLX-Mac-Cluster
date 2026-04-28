@@ -34,7 +34,7 @@ import IOKit
     }
 
     private func updateMetrics() {
-        // AGXAccelerator only works on Apple Silicon, so it won't work on the lab iMacs
+        /// AGXAccelerator only works on Apple Silicon, so it won't work on the lab iMacs
         let matchingDict = IOServiceMatching("AGXAccelerator")
         let service = IOServiceGetMatchingService(kIOMainPortDefault, matchingDict)
         
@@ -42,12 +42,11 @@ import IOKit
             if let performanceStatsCF = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0),
             let performanceStats = performanceStatsCF.takeRetainedValue() as? [String: Any] {
                 
-                // Int didn't work, so I changed it to NSNumber (which seems to be working)
                 if let utilization = performanceStats["Device Utilization %"] as? NSNumber {
                     self.gpuUtilization = utilization.doubleValue
                     self.gpuString = "\(utilization.intValue)%"
 
-                    // Adding data point to history tracker
+                    /// Adding data point to history tracker
                     let newPoint = TelemetryPoint(timestamp: Date(), value: self.gpuUtilization)
                     self.gpuHistory.append(newPoint)
 

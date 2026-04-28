@@ -14,18 +14,17 @@ struct Graph {
 
     
     func node(with uuid: UUID) -> Node {
-        // ! means node must be valid, change this later
         nodes.first { $0.id == uuid }!
     }
 
-    // resolve edge in to concrete coordinates
+    /// Resolve edge in to concrete coordinates
     func resolve(_ edge: Edge) -> ResolvedEdge {
         let s = node(with: edge.source)
         let d = node(with: edge.destination)
-        // use extention to find the center of the nodes to connect the edges
+        /// Use extention to find the center of the nodes to connect the edges
         let sPoint = s.frame[.center]
         let dPoint = d.frame[.center]
-        // return drawable edge
+        /// Return drawable edge
         return ResolvedEdge(from: sPoint, to: dPoint)
     }
     
@@ -51,13 +50,13 @@ struct Graph {
     }
 }
 
-// ready to draw edge
+/// Ready to draw edge
 struct ResolvedEdge {
     var from: CGPoint
     var to: CGPoint
 }
 
-// extention that helps pick an anchor point
+/// Extention that helps pick an anchor point
 extension CGRect {
     subscript(_ point: UnitPoint) -> CGPoint {
         return .init(

@@ -14,7 +14,7 @@ enum MemoryProfile: String, CaseIterable, Identifiable {
     
     var id: String { self.rawValue }
 
-    // The totalMemory here should be from ClusterState
+    /// The totalMemory here should be from ClusterState
     func getEnvironmentVariables(totalMemoryGB: Int) -> [String] {
         switch self {
         case .highPerformance:

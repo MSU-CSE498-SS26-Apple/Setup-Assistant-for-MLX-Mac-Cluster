@@ -11,19 +11,19 @@ struct NodeView: View {
     let node: Node
     
     private let size: CGFloat = 1.2
-    private let circleSize: CGFloat = 120 // diameter of the glass circle
-    private let imageSize: CGFloat = 80   // inner image size
+    private let circleSize: CGFloat = 120 /// diameter of the glass circle
+    private let imageSize: CGFloat = 80   /// inner image size
 
     var body: some View {
         ZStack (alignment: .bottom){
             ZStack {
-                // Circle / glass behind node
+                /// Circle / glass behind node
                 Circle()
                     .fill(.ultraThinMaterial)
                     .frame(width: circleSize * size, height: circleSize * size)
                     .glassEffectWithFallback()
                 
-                // Node image
+                /// Node image
                 Image(nsImage: NSImage(named: MacIdentifier.identifier[node.modelName]?[1] ?? "Mac Studio") ?? NSImage(named: "Mac Studio")!)
                     .resizable()
                     .scaledToFit()
@@ -48,7 +48,7 @@ struct NodeView: View {
 struct Edgeview: View {
     var edge: ResolvedEdge
     
-    // draws line between 2 points
+    /// Draws line between 2 points
     var body: some View {
         Path { p in
             p.move(to: edge.from)
@@ -75,19 +75,19 @@ struct MissingEdgeView: View {
 }
 
 struct GraphView: View {
-    // connects to graph backend code
+    /// Connects to graph backend code
     var graph: Graph
     
     var body: some View {
         
         ZStack(alignment: .topLeading) {
             Color.clear
-            // Missing ring edges - wait to test in lab
+            /// Missing ring edges - wait to test in lab
             ForEach(Array(graph.missingRingEdges().enumerated()), id: \.offset) { _, edge in
                 MissingEdgeView(edge: edge)
             }
             
-            // draw edges first so theyre behind the nodes
+            /// draw edges first so theyre behind the nodes
             ForEach(graph.edges) { edge in
                 let resolved = graph.resolve(edge)
                 Edgeview(edge: resolved)

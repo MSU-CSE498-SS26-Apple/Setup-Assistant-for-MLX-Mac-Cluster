@@ -2,13 +2,6 @@
 //  HelperProtocol.swift
 //  ClusterSetupAssistant
 //
-//  Created by cse498 on 3/29/26.
-//
-
-//
-//  HelperProtocol.swift
-//  ClusterSetupAssistant
-//
 //  Created by Paul Lin on 3/5/26.
 //
 

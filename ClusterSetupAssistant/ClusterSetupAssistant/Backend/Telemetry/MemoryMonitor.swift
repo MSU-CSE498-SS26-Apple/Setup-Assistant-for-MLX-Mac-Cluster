@@ -23,7 +23,7 @@ import Metal
 
     private var timer: Timer?
 
-    // Using Page ins and outs as a proxy for tracking bandwidth utilization
+    /// Using Page ins and outs as a proxy for tracking bandwidth utilization
     private var lastPageIns: UInt = 0
     private var lastPageOuts: UInt = 0
     private var isFirstTick = true
@@ -50,7 +50,7 @@ import Metal
         timer = nil
     }
 
-    // Consolidating both function calls here to avoid repetition
+    /// Consolidating both function calls here to avoid repetition
     private func updateMetrics() {
         updateMLXMemory()
         updateBandwidth()
@@ -58,7 +58,7 @@ import Metal
 
 
     private func updateMLXMemory() {
-        // Tracking global system memory so something actually shows up on screen
+        /// Tracking global system memory so something actually shows up on screen
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
 
@@ -70,7 +70,7 @@ import Metal
 
         guard result == KERN_SUCCESS else { return }
 
-        // Estimating system RAM usage
+        /// Estimating system RAM usage
         let pageSize = UInt64(vm_page_size)
 
         let activeBytes = UInt64(stats.active_count) * pageSize
@@ -96,7 +96,7 @@ import Metal
         guard result == KERN_SUCCESS else { return }
 
 
-        // Use page faults as an alternative proxy measure so that something is always showing up on the screen
+        /// Use page faults as an alternative proxy measure so that something is always showing up on the screen
         let currentFaults = UInt(stats.faults)
 
         if isFirstTick {
@@ -107,7 +107,7 @@ import Metal
 
         let deltaFaults = currentFaults.subtractingReportingOverflow(lastPageIns).partialValue
         
-        // 80,000 faults is an estimate of how many page faults maxes out the system
+        /// 80,000 faults is an estimate of how many page faults maxes out the system
         let rawProxy = (Double(deltaFaults) / 80_000.0) * 100.0 
         self.memoryBandwidthPercent = min(max(rawProxy, 0.0), 100.0)
         

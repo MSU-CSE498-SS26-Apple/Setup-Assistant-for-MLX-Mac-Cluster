@@ -8,14 +8,14 @@
 import SwiftUI
 
 
-// A struct to hold the info for each node
+/// A struct to hold the info for each node
 struct ClusterNode: Identifiable {
     let id: String
     let name: String
     let isLeader: Bool
     let isLocal: Bool
     
-    // Data from telemetry broadcast
+    /// Data from telemetry broadcast
     var gpuString: String = "0%"
     var memString: String = "0.0 GB"
     var bandwidthString: String = "0%"
@@ -24,12 +24,12 @@ struct ClusterNode: Identifiable {
     var sendRateString: String = "0 KB/s"
     var receiveRateString: String = "0 KB/s"
 
-    // History arrays from cluster state
+    /// History arrays from cluster state
     var gpuHistory: [TelemetryPoint] = []
     var bandwidthHistory: [TelemetryPoint] = []
 }
 
-// Row element for the info cards
+/// Row element for the info cards
 struct StatRow: View {
     let title: String
     let value: String
@@ -55,7 +55,7 @@ struct StatRow: View {
     }
 }
 
-// The sub-view that's going to show the info for each node
+/// The sub-view that's going to show the info for each node
 struct NodeCardView: View {
     let node: ClusterNode
 
@@ -117,8 +117,6 @@ struct NodeCardView: View {
             }
         }
         .padding(20)
-        // .background(Color.gray.opacity(0.08))
-        // .cornerRadius(8)
         .glassEffectWithFallback(radius: 16)
         
     }
@@ -127,7 +125,7 @@ struct NodeCardView: View {
 struct ClusterMonitorView: View {
     @ObservedObject private var clusterState = ClusterState.shared
     
-    // Telemetry singletons
+    /// Telemetry singletons
     @State private var throughput = ThroughputMonitor.shared
     @State private var thermals = ThermalMonitor.shared
     @State private var memoryStats = MemoryMonitor.shared
@@ -139,12 +137,12 @@ struct ClusterMonitorView: View {
             GridItem(.adaptive(minimum: 260, maximum: 320), spacing: 24)
         ]
     
-    // This segment grabs the data for all the nodes
+    /// This segment grabs the data for all the nodes
     var clusterNodes: [ClusterNode] {
         var nodes: [ClusterNode] = []
         let localName = Host.current().localizedName ?? "This Mac"
 
-        // For when there's just one device
+        /// For when there's just one device
         if clusterState.peers.isEmpty {
             nodes.append(ClusterNode(id: clusterState.localNodeID ?? UUID().uuidString, name: localName, isLeader: clusterState.isLeader, isLocal: true))
             return nodes
@@ -154,7 +152,7 @@ struct ClusterMonitorView: View {
             let id = peerDict["node_id"] as? String ?? UUID().uuidString
             let isLocal = id == clusterState.localNodeID
 
-            // Only show nodes connected via Thunderbolt (so the WiFi discovery devices don't get shown)
+            /// Only show nodes connected via Thunderbolt (so the WiFi discovery devices don't get shown)
             let tbPorts = peerDict["tb_ports"] as? [[String: Any]] ?? []
             if !isLocal && tbPorts.isEmpty {
                 continue
@@ -184,7 +182,7 @@ struct ClusterMonitorView: View {
             ))
         }
 
-        // Custom sort to ensure two this: the leader should be at the top, and the order should be the same on each device's dashboard
+        /// Custom sort to ensure two this: the leader should be at the top, and the order should be the same on each device's dashboard
         nodes.sort { a, b in
             if a.isLeader != b.isLeader {
                 return a.isLeader

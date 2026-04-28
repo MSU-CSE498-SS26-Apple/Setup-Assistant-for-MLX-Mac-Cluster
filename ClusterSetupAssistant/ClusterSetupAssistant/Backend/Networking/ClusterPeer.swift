@@ -29,7 +29,7 @@ final class ClusterPeer {
     private weak var navigationManager: NavigationManager?
     private weak var pythonEnvironment: PythonEnvironment?
     
-    // xpc
+    /// xpc
     private var _helperConnection: NSXPCConnection?
     private let connectionLock = NSLock()
 
@@ -39,7 +39,7 @@ final class ClusterPeer {
     // MARK: - Lifecycle
 
     init(connection: NWConnection, nodeID: String, onDisconnect: (() -> Void)? = nil) {
-        // Register root helper for ip commands
+        /// Register root helper for ip commands
         let daemonService = SMAppService.daemon(plistName: Self.helperServicePlist)
         do {
             if daemonService.status == .notRegistered {
@@ -167,7 +167,7 @@ final class ClusterPeer {
     }
     
 
-    // Send updated TB + interface info to leader, using the latest known ports
+    /// Send updated TB + interface info to leader, using the latest known ports
     private func sendPeerUpdate(ports: [TBPort]) {
         let tbPortsPayload: [[String: Any]] = ports.map { p in
             [
@@ -177,7 +177,7 @@ final class ClusterPeer {
             ]
         }
 
-        // Device telemetry info for cluster health section
+        /// Device telemetry info for cluster health section
         let telemetryPayload: [String: Any] = [
             "gpu": GPUMonitor.shared.gpuString,
             "mem": MemoryMonitor.shared.memoryUsageString,
@@ -188,7 +188,7 @@ final class ClusterPeer {
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
         
-        // interpreter info for warnings
+        /// interpreter info for warnings
             let pythonInterpreter = pythonEnvironment?.selectedInterpreter
             let pythonVersion = pythonInterpreter?.version ?? "None"
             let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
@@ -212,7 +212,7 @@ final class ClusterPeer {
     
     // MARK: - Device Info
 
-    // Gather device info for initial hello
+    /// Gather device info for initial hello
     private func getDeviceInfo(ports: [TBPort]) -> [String: Any] {
         let tbPortsPayload: [[String: Any]] = ports.map { p in
             [
@@ -222,7 +222,7 @@ final class ClusterPeer {
             ]
         }
 
-        // Initial telemetry info for first connection
+        /// Initial telemetry info for first connection
         let telemetryPayload: [String: Any] = [
             "gpu": GPUMonitor.shared.gpuString,
             "mem": MemoryMonitor.shared.memoryUsageString,
@@ -233,7 +233,7 @@ final class ClusterPeer {
             "receive_rate": ThroughputMonitor.shared.receiveRateString
         ]
         
-        // Python interpreter info for warnings section
+        /// Python interpreter info for warnings section
         let pythonInterpreter = pythonEnvironment?.selectedInterpreter
         let pythonVersion = pythonInterpreter?.version ?? "None"
         let mlxVersion = pythonInterpreter?.mlxVersion ?? "Not installed"
@@ -279,7 +279,7 @@ final class ClusterPeer {
         return info
     }
 
-    // Get IP addresses
+    /// Get IP addresses
     private func getIPAddresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return [] }
@@ -306,7 +306,7 @@ final class ClusterPeer {
         return addresses
     }
 
-    // For the telemetry timer updates
+    /// For the telemetry timer updates
     private var latestTBPorts: [TBPort] = []
     private var telemetryTimer: Timer?
     
@@ -333,12 +333,12 @@ final class ClusterPeer {
             self?.handleMessage(json)
         }
         
-        // Subscribe to ClusterState's thunderboltPorts
+        /// Subscribe to ClusterState's thunderboltPorts
         portsCancellable = ClusterState.shared.$thunderboltPorts
             .sink { [weak self] ports in
                 guard let self else { return }
 
-            // Stores latest thunderbolt data
+            /// Stores latest thunderbolt data
             self.latestTBPorts = ports
 
             if !self.didSendHello {
@@ -353,7 +353,7 @@ final class ClusterPeer {
             }
         }
 
-        // This timer is for updating the telemetry data
+        /// This timer is for updating the telemetry data
         self.telemetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self = self, self.didReceiveAck else { return }
             self.sendPeerUpdate(ports: self.latestTBPorts)
@@ -393,7 +393,7 @@ final class ClusterPeer {
                   let userInfo = notification.userInfo,
                   let nodeID = userInfo["node_id"] as? String else { return }
             
-            // Send request to leader
+            /// Send request to leader
             self.requestGraphScreen()
         }
         
@@ -406,7 +406,7 @@ final class ClusterPeer {
                   let userInfo = notification.userInfo,
                   let nodeID = userInfo["node_id"] as? String else { return }
             
-            // Send request to leader
+            /// Send request to leader
             self.requestLaunchScreen()
         }
     }
@@ -416,7 +416,7 @@ final class ClusterPeer {
     func handleMessage(_ json: [String: Any]) {
         guard let type = json["type"] as? String else { return }
 
-        // First try MLX protocol decoding
+        /// First try MLX protocol decoding
         do {
             let decoded = try MLXMsgDecoder().decode(from: json)
 
@@ -442,7 +442,7 @@ final class ClusterPeer {
                     
                     print("[\(ts())] [Peer] Calling jobRunner.start()")
 
-                    // Extracting performance profile selection
+                    /// Extracting performance profile selection
                     let profile = MemoryProfile(rawValue: launchMessage.job.performanceProfile) ?? .balanced
 
                     try RuntimeManager.shared.launch(launchMessage, profile: profile)
@@ -491,7 +491,7 @@ final class ClusterPeer {
 
             return
         } catch {
-            // Not an MLX message — fall back to normal protocol
+            /// Not an MLX message — fall back to normal protocol
         }
 
         switch type {
@@ -508,7 +508,7 @@ final class ClusterPeer {
                 }
                 if let leaderID {
                     ClusterState.shared.leaderNodeID = leaderID
-                    // if localNodeID is set, you can also compute isLeader immediately:
+                    /// if localNodeID is set, you can also compute isLeader immediately:
                     if let myID = ClusterState.shared.localNodeID {
                         ClusterState.shared.isLeader = (myID == leaderID)
                     }

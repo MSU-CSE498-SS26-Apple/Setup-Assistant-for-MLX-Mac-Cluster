@@ -12,7 +12,7 @@ import SwiftUI
 @Observable final class ThermalMonitor {
     static let shared = ThermalMonitor()
     
-    // Initial value of "nominal", but probably should be changed for testing purposes
+    /// Initial value of "nominal", but probably should be changed for testing purposes
     var thermalState: ProcessInfo.ThermalState = .nominal
     var thermalStateString: String = "Nominal"
 
