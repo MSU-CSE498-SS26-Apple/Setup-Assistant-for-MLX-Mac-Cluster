@@ -8,7 +8,7 @@
 
 import Foundation
 
-// Message Type Info
+/// Message Type Info
 enum MLXMessageType: String, Codable {
     case launch = "mlx_launch"
     case stop = "mlx_stop"
@@ -18,7 +18,7 @@ enum MLXMessageType: String, Codable {
     case error = "mlx_error"
 }
 
-// Launch Message Info
+/// Launch Message Info
 struct MLXLaunchMessage: Codable {
     let type: MLXMessageType
     let protocolVersion: Int
@@ -43,7 +43,7 @@ struct AssetFile: Codable {
 }
 
 
-// Job Info
+/// Job Info
 struct JobConfig: Codable {
     let jobID: String
     let scriptBase64: String
@@ -56,38 +56,38 @@ struct JobConfig: Codable {
 
 
 
-// Cluster Configuration
+/// Cluster Configuration
 struct ClusterConfig: Codable {
     let worldSize: Int
     let masterAddr: String
     let masterPort: Int
 }
 
-// Node Configuration
+/// Node Configuration
 struct NodeConfig: Codable {
     let rank: Int
     let nodeID: String
     let hostname: String
 }
 
-// Stop Message
+/// Stop Message
 struct MLXStopMessage: Codable {
     let type: MLXMessageType
     let jobID: String
 }
 
-// Status Message (Peer to Leader)
+/// Status Message (Peer to Leader)
 struct MLXStatusMessage: Codable {
     let type: MLXMessageType
     let jobID: String
     let nodeID: String
     let status: MLXJobStatus
     
-    // error string, human readable
+    /// Error string, human readable
     let message: String?
 }
 
-// Job Status Enum
+/// Job Status Enum
 enum MLXJobStatus: String, Codable {
     case starting
     case running
@@ -95,7 +95,7 @@ enum MLXJobStatus: String, Codable {
     case failed
 }
 
-// UI notifs
+/// UI notifs
 extension Notification.Name {
     static let mlxStatusUpdate = Notification.Name("mlxStatusUpdate")
     static let mlxLaunchError = Notification.Name("mlxLaunchError")

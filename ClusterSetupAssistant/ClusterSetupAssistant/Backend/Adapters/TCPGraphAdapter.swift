@@ -42,6 +42,7 @@ enum TCPGraphAdapter {
             }
         )
 
+        /// Decode TB port data for each peer.
         func decodePorts(_ peer: [String: Any]) -> [TBPort] {
             guard let raw = peer["tb_ports"] as? [[String: Any]] else { return [] }
 

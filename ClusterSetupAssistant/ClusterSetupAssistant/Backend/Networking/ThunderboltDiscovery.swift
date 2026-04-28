@@ -57,7 +57,7 @@ enum ThunderboltDiscovery {
         for device in root.SPThunderboltDataType {
             guard let uuid = device.domain_uuid_key, !uuid.isEmpty else { continue }
 
-            // receptacle_1_tag may be absent on some Type7 device tree nodes
+            /// Receptacle_1_tag may be absent on some Type7 device tree nodes
             guard let tag = device.receptacle_1_tag?.receptacle_id_key,
                   let iface = ifaceMap["Thunderbolt \(tag)"] else {
                 print("[ThunderboltDiscovery] No interface for device \(uuid) — skipping")

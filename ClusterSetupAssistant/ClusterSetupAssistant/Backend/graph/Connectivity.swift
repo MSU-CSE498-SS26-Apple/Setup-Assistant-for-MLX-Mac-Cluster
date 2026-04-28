@@ -7,9 +7,9 @@
 
 import Foundation
 
-// NxN connectivity matrix
-// rows and cols correspond to TBHosts in the same order as tbHosts array
-// entry [i][j] is number of ports on host i connected to host j
+/// NxN connectivity matrix.
+/// Rows and cols correspond to TBHosts in the same order as tbHosts array.
+/// Entry [i][j] is number of ports on host i connected to host j.
 func makeConnectivityMatrix(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) -> [[Int]] {
     let n = tbHosts.count
     var matrix = Array(repeating: Array(repeating: 0, count: n), count: n)
@@ -21,7 +21,7 @@ func makeConnectivityMatrix(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) -
                 continue
             }
 
-            // verify reverse connection
+            /// Verify reverse connection.
             let reverseHost = tbHosts[j]
 
             let isStillConnected = reverseHost.ports.contains {
@@ -37,8 +37,8 @@ func makeConnectivityMatrix(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) -
     return matrix
 }
 
-// Convert connectivity matrix to list of edges.
-// Each edge represents bidirectional connections between two hosts.
+/// Convert connectivity matrix to list of edges.
+/// Each edge represents bidirectional connections between two hosts.
 func edgesFromMatrix(_ m: [[Int]], type: String = "thunderbolt") -> [GraphEdge] {
     let n = m.count
     var edges: [GraphEdge] = []

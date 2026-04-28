@@ -9,6 +9,7 @@ import Foundation
 
 final class RuntimeManager {
 
+    /// Initialized once during app setup
     static var shared: RuntimeManager!
 
     private let jobRunner: MLXJobRunner

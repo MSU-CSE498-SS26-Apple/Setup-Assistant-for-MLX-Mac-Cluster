@@ -7,14 +7,14 @@
 
 import Foundation
 
-// logging/error msg for debug
+/// Logging/error msg for debug
 enum MLXDecodeError: Error, CustomStringConvertible {
     case missingType // field missing from JSON
     case unknownType(String)
     case invalidJSONObject
     case unsupportedProtocolVersion(Int)
     
-    // easier to understand msgs
+    /// Easier to understand msgs
     var description: String {
         switch self {
         case .missingType: return "Missing 'type' field"
@@ -25,41 +25,41 @@ enum MLXDecodeError: Error, CustomStringConvertible {
     }
 }
 
-// wrapper around MLX msgs
-// avoids returning Any type
+/// Wrapper around MLX msgs
+/// Avoids returning Any type
 enum MLXDecodedMessage {
     case launch(MLXLaunchMessage)
     case stop(MLXStopMessage)
     case status(MLXStatusMessage)
 }
 
-// decodes MLX protocol messages from the leader
-// supports the TCP we have
+/// Decodes MLX protocol messages from the leader
+/// Supports the TCP we have
 final class MLXMsgDecoder {
     private let decoder = JSONDecoder()
 
-    // decode raw JSON dict -> MLXDecodedMessage
+    /// Decode raw JSON dict -> MLXDecodedMessage
     func decode(from json: [String: Any]) throws -> MLXDecodedMessage {
-        // get msg type early so we can send to correct Codable struct
+        /// Get msg type early so we can send to correct Codable struct
         guard let typeString = json["type"] as? String else {
             throw MLXDecodeError.missingType
         }
         
-        // should always pass bc TCP layers works but just in case
-        // check dict can be serialized for JSON decoder
+        /// Should always pass bc TCP layers works but just in case
+        /// Check dict can be serialized for JSON decoder
         guard JSONSerialization.isValidJSONObject(json) else {
             throw MLXDecodeError.invalidJSONObject
         }
 
-        // dict -> Data
+        /// dict -> Data
         let data = try JSONSerialization.data(withJSONObject: json, options: [])
 
-        // route based on type + decode
+        /// Route based on type + decode
         switch typeString {
         case MLXMessageType.launch.rawValue:
             let msg = try decoder.decode(MLXLaunchMessage.self, from: data) // decode full launch msg
             
-            // enforce protocol compatibility
+            /// Enforce protocol compatibility
             if msg.protocolVersion != 1 {
                 throw MLXDecodeError.unsupportedProtocolVersion(msg.protocolVersion)
             }
@@ -77,7 +77,7 @@ final class MLXMsgDecoder {
             return .status(msg)
 
         default:
-            throw MLXDecodeError.unknownType(typeString) // don't decode if msg type unfamiliar
+            throw MLXDecodeError.unknownType(typeString) /// Don't decode if msg type unknown
         }
     }
 }

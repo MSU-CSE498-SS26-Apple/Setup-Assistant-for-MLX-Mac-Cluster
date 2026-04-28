@@ -30,6 +30,7 @@ func configure_ring(hosts: [Host_], ips: [String: [InterfaceIP]], ring: ([Int], 
     for (idx, node) in ring_list.enumerated() {
         let h = hosts[node]
 
+        /// Use previous node in the ring as this host's peer.
         let peer = ring_list[(idx - 1 + ring_list.count) % ring_list.count]
 
         let key = "\(node)->\(peer)"
@@ -66,6 +67,7 @@ func configure_ring(hosts: [Host_], ips: [String: [InterfaceIP]], ring: ([Int], 
 func checkValidMesh(connectivity: [[Int]]) -> Bool {
     let numNodes = connectivity.count
     
+    /// Valid mesh needs a connection between every pair of nodes.
     for i in 0..<numNodes {
         for j in 0..<numNodes where i != j {
             if connectivity[i][j] <= 0 {
@@ -135,6 +137,7 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
             guard let peerUUID = port.connectedToUUID else { continue }
             guard let (dstNode, dstPort) = uuidReverseIndex[peerUUID] else { continue }
 
+            /// Skip reverse side of an already assigned TB link.
             if assigned.contains(token(srcNode, srcPort)) { continue }
 
             let ipSrc = "192.168.\(ip0).\(ip1 + 1)"
@@ -145,11 +148,13 @@ func computeIPAssignments(tbHosts: [TBHost], uuidReverseIndex: ReverseIndex) thr
             let srcHostUUID = host.hostUUID
             let dstHostUUID = tbHosts[dstNode].hostUUID
 
-            // Key by hostUUID -> edgeIndex so ClusterLeader can look up by UUID
+            /// Key by hostUUID -> edgeIndex so ClusterLeader can look up by UUID.
             ips[srcHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceSrc, ip: ipSrc)
             ips[dstHostUUID, default: [:]]["\(srcHostUUID)-\(dstHostUUID)"] = InterfaceIP(interface: ifaceDst, ip: ipDst)
             assigned.insert(token(srcNode, srcPort))
             assigned.insert(token(dstNode, dstPort))
+            
+            /// Leave room for a small pair on each link.
             ip1 += 4
             if ip1 > 255 {
                 ip0 += 1

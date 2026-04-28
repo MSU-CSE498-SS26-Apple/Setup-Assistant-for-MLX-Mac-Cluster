@@ -14,13 +14,13 @@ final class ThunderboltMonitor {
     private var registeredObjects: [io_object_t] = []
     private var selfPtr: UnsafeMutableRawPointer?
 
-    // Match notifications: fires when a new link object appears (plug-in)
+    /// Match notifications: fires when a new link object appears (plug-in)
     private static let matchClasses = [
         "IOThunderboltXDomainLink",
         "AppleThunderboltIPService",   // MBP↔MBP peer links on Type7 hardware
     ]
 
-    // Interest notifications: fires on any state change including unplug
+    /// Interest notifications: fires on any state change including unplug
     private static let interestClasses = [
         "IOThunderboltControllerType7", // M4 / Mac16,x
         "AppleThunderboltNHIType7",
@@ -72,7 +72,7 @@ final class ThunderboltMonitor {
         }
 
         for className in Self.matchClasses {
-            // Appeared
+            /// Appeared
             var addIterator: io_iterator_t = 0
             let addResult = IOServiceAddMatchingNotification(
                 port, kIOMatchedNotification,
@@ -86,7 +86,7 @@ final class ThunderboltMonitor {
                 print("[ThunderboltMonitor] Watching matched: \(className)")
             }
 
-            // Terminated (unplug)
+            /// Terminated (unplug)
             var removeIterator: io_iterator_t = 0
             let removeResult = IOServiceAddMatchingNotification(
                 port, kIOTerminatedNotification,
@@ -164,8 +164,8 @@ final class ThunderboltMonitor {
         Task { [weak self] in
             guard let self else { return }
 
-            // Poll until state stabilizes — MBP↔MBP negotiation takes longer
-            // than Mac↔peripheral, so a fixed 250ms is not enough.
+            /// Poll until state stabilizes — MBP↔MBP negotiation takes longer
+            /// than Mac↔peripheral, so a fixed 250ms is not enough.
             var lastConnectedUUIDs: Set<String> = []
             var stableCount = 0
 
@@ -190,7 +190,7 @@ final class ThunderboltMonitor {
                 }
             }
 
-            // Timed out — emit whatever we last saw
+            /// Timed out — emit whatever we last saw
             let ports = (try? ThunderboltDiscovery.discoverLocalPorts()) ?? []
             await MainActor.run { self.onChange?(ports) }
         }

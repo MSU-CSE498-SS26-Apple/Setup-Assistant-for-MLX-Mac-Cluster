@@ -12,7 +12,7 @@ actor ThunderboltPreflight {
     static let shared = ThunderboltPreflight()
     private init() {}
     
-    // config interface
+    /// Config interface
     nonisolated func configureInterface(
         interface: String,
         ip: String,
@@ -27,12 +27,13 @@ actor ThunderboltPreflight {
         print("[TBPreflight] Configured \(interface): \(ip)/30, route to \(peerIP) via \(interface)")
     }
     
-    // admin runner
+    /// Admin runner
     nonisolated func runAdminScript(_ shell: String) async throws {
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
 
+        /// Run the network configuration script through an admin prompt
         let appleScript = "do shell script \"\(escaped)\" with administrator privileges"
 
         let process = Process()

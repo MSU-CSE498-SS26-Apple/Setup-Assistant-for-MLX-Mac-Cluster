@@ -14,6 +14,7 @@ enum GraphDecoder {
             let data = try JSONSerialization.data(withJSONObject: json)
             let graph = try JSONDecoder().decode(GraphModel.self, from: data)
             
+            /// Printdecoded graph before updating shared state
             printClusterSnapshot(graph)
 
             GraphState.shared.update(graph: graph)
@@ -51,6 +52,7 @@ enum GraphDecoder {
             print("  \(row)")
         }
 
+        /// IP assignments may not exist until after topo setup
         if let ips = graph.ipAssignments {
             print("\nIP info:")
             for (hostUUID, edgeDict) in ips {

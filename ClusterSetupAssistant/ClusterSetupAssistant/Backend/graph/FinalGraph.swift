@@ -31,7 +31,7 @@ enum FinalGraph {
             var ordered = ringOrder.compactMap { uuid in
                 nodes.first { $0.hostUUID == uuid }
             }
-            // append any nodes not reached by ring traversal (disconnected but still present)
+            /// Append any nodes not reached by ring traversal (disconnected but still present).
             let orderedUUIDs = Set(ordered.map { $0.hostUUID })
             for node in nodes where !orderedUUIDs.contains(node.hostUUID) {
                 ordered.append(node)
@@ -39,7 +39,7 @@ enum FinalGraph {
             return ordered
         }()
         
-        // rebuild edges using reorderedNodes indices instead of tbHosts indices
+        /// Rebuild edges using reorderedNodes indices instead of tbHosts indices.
         let reorderedEdges: [GraphEdge] = edges.compactMap { edge in
             let fromUUID = nodes[safe: edge.from]?.hostUUID ?? ""
             let toUUID = nodes[safe: edge.to]?.hostUUID ?? ""
@@ -76,10 +76,10 @@ enum FinalGraph {
             }
         }
 
-        // Start from an endpoint (degree-1 node) so the walk traverses the full chain.
-        // A middle node only has one unvisited neighbor after the first step, so starting
-        // there causes the walk to dead-end after 2 nodes and leave the rest unvisited.
-        // Prefer degree-1; fall back to any node if the topology is a closed ring.
+        /// Start from an endpoint (degree-1 node) so the walk traverses the full chain.
+        /// A middle node only has one unvisited neighbor after the first step, so starting
+        /// There causes the walk to dead-end after 2 nodes and leave the rest unvisited.
+        /// Prefer degree-1; fall back to any node if topo is a closed ring.
         let startHost = tbHosts.first(where: { (adjacency[$0.hostUUID]?.count ?? 0) == 1 })
             ?? tbHosts.first
         guard let start = startHost?.hostUUID else { return [] }

@@ -41,6 +41,7 @@ final class MLXJobRunner {
             withIntermediateDirectories: true
         )
         
+        /// Recreate bundled assets inside temporary job folder
         for asset in launch.job.assets {
             
             let fileURL = jobFolder.appendingPathComponent(asset.relativePath)
@@ -71,10 +72,11 @@ final class MLXJobRunner {
         
         var envExports: [String] = []
 
-        // For performance profiles
+        /// Apply memory settings before launching the job
         let totalMem = ClusterState.shared.totalMemory
         envExports.append(contentsOf: profile.getEnvironmentVariables(totalMemoryGB: totalMem))
         
+        /// Multi-device jobs need hostfile so each rank can find its ring peer
         if launch.cluster.worldSize > 1 {
             print("Launching in distributed ring mode")
             
@@ -144,6 +146,7 @@ final class MLXJobRunner {
             ofItemAtPath: shellURL.path
         )
         
+        /// Open generated script in terminal so users can see live job output
         let terminalProcess = Process()
         terminalProcess.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         terminalProcess.arguments = ["-a", "Terminal", shellURL.path]
@@ -183,10 +186,13 @@ final class MLXJobRunner {
         
         for i in 0 ..< n {
             let current = rankedPeers[i]
+            
+            /// Each rank connects through the previous peer in the ring
             let prev = rankedPeers[(i + n - 1) % n]
             let fwd = "\(prev.nodeID)-\(current.nodeID)"
             let rev = "\(current.nodeID)-\(prev.nodeID)"
 
+            /// Check both UUID edge directions because the same link may be stored either way
             guard let ip =
                     graph.ipAssignments?[current.nodeID]?[fwd]?.ip ??
                     graph.ipAssignments?[current.nodeID]?[rev]?.ip

@@ -12,6 +12,7 @@ func sendJSON(_ message: [String: Any], over connection: NWConnection) {
     do {
            let payload = try JSONSerialization.data(withJSONObject: message) //turn JSON message into raw bytes
         
+           /// Prefix each msg with its byte length so the receiver knows how much to read
            var length = UInt32(payload.count).bigEndian
         
            let header = Data(bytes: &length, count: 4)
@@ -30,7 +31,7 @@ func receiveJSON(
     from connection: NWConnection,
     handler: @escaping ([String: Any]) -> Void
 ) {
-    // Read header.
+    /// Read header
     connection.receive(minimumIncompleteLength: 4, maximumLength: 4) {
         header, _, _, error in
 
@@ -47,7 +48,7 @@ func receiveJSON(
 
         let payloadLength = UInt32(bigEndian: rawLength)
 
-        // Read JSON payload
+        /// Read JSON payload
         connection.receive(
             minimumIncompleteLength: Int(payloadLength),
             maximumLength: Int(payloadLength)
@@ -68,7 +69,7 @@ func receiveJSON(
 
             handler(json)
 
-            // Keep listening
+            /// Keep listening
             receiveJSON(from: connection, handler: handler)
         }
     }

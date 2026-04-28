@@ -7,14 +7,14 @@
 
 import Foundation
 
-// mapping from port UUID to (host index, port index)
+/// Mapping from port UUID to (host index, port index)
 func buildReverseIndex(tbHosts: [TBHost]) -> ReverseIndex {
     var index = ReverseIndex() // init empty idx
 
-    // build reverse idx
+    /// Build reverse idx
     for (hostIdx, host) in tbHosts.enumerated() {
         for (portIdx, port) in host.ports.enumerated() {
-            index[port.portUUID] = (hostIdx, portIdx) // map port UUID to (host index, port index)
+            index[port.portUUID] = (hostIdx, portIdx) /// Map port UUID to (host index, port index)
         }
     }
     return index
